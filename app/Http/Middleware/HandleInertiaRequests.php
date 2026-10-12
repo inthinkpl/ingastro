@@ -21,7 +21,7 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
-        $restaurantName    = 'InGastro SaaS';
+        $restaurantName    = 'Ingastro';
         $restaurantPhone   = '';
         $restaurantAddress = '';
         

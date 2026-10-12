@@ -11,7 +11,7 @@
 
         <title inertia>{{ config('app.name', 'Laravel') }}</title>
         <script>
-                window.customAppName = "{{ config('app.name', 'InGastro SaaS') }}";
+                window.customAppName = "{{ config('app.name', 'Ingastro') }}";
         </script>
         <!-- Fonts -->
         <link rel="preconnect" href="https://fonts.bunny.net">

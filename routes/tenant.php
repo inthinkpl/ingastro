@@ -22,6 +22,7 @@ use App\Http\Controllers\Admin\DiscountCodeController;
 use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\OrderAdminController;
 use App\Http\Controllers\Admin\WarehouseController;
+use App\Http\Controllers\Admin\PyszneIntegrationController;
 
 use App\Http\Controllers\Manager\ProductController;
 use App\Http\Controllers\Manager\DeliveryZoneController;
@@ -72,6 +73,13 @@ Route::middleware([
 
         return response()->file($filePath);
     })->where('path', '.*')->name('tenant.asset');
+
+    /*
+    |--------------------------------------------------------------------------
+    | 🔗 PUBLICZNE WEBHOOKI EXTERNAL API (PYSZNE.PL / SYSTEMY ZEWNĘTRZNE)
+    |--------------------------------------------------------------------------
+    */
+    Route::post('/webhook/pyszne', [PyszneIntegrationController::class, 'webhook'])->name('pyszne.webhook');
 
     /*
     |--------------------------------------------------------------------------
@@ -167,6 +175,12 @@ Route::middleware([
             Route::get('/settings', [SettingsController::class, 'edit'])->middleware('permission:settings.general')->name('settings.edit');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('permission:settings.general')->name('settings.save');
             Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->middleware('permission:settings.general')->name('settings.notifications.update');
+
+            // 🔗 Integracja Pyszne.pl
+            Route::get('/integrations/pyszne', [PyszneIntegrationController::class, 'index'])->name('integrations.pyszne');
+            Route::put('/integrations/pyszne', [PyszneIntegrationController::class, 'update'])->name('integrations.pyszne.update');
+            Route::post('/integrations/pyszne/push-menu', [PyszneIntegrationController::class, 'pushMenu'])->name('integrations.pyszne.push');
+            Route::get('/integrations/pyszne/preview-json', [PyszneIntegrationController::class, 'previewJson'])->name('integrations.pyszne.preview');
 
             // 🔐 Zapis Macierzy Uprawnień Ról
             Route::post('/permissions', [UserController::class, 'updatePermissions'])->name('permissions.update');

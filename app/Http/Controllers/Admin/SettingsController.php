@@ -12,7 +12,8 @@ use App\Models\RolePermission;
 use App\Http\Controllers\Admin\RolePermissionController;
 use Illuminate\Support\Carbon;
 use App\Models\SubscriptionInvoice;
-use App\Models\SystemModule; // 👈 POBIERAMY MODEL MODUŁÓW SYSTEMOWYCH
+use App\Models\SystemModule;
+use App\Models\PyszneIntegration; // 👈 IMPORT MODELU PYSZNE INTEGRATION
 
 class SettingsController extends Controller
 {
@@ -33,6 +34,13 @@ class SettingsController extends Controller
                 ->get();
         } catch (\Throwable $e) {
             $allModules = collect([]);
+        }
+
+        // 🔗 Pobranie konfiguracji Pyszne.pl dla lokalnego tenanta
+        try {
+            $pyszneIntegration = PyszneIntegration::first() ?? new PyszneIntegration();
+        } catch (\Throwable $e) {
+            $pyszneIntegration = new PyszneIntegration();
         }
 
         // 💳 Informacje o subskrypcji oraz historii faktur z bazy centralnej
@@ -113,9 +121,10 @@ class SettingsController extends Controller
             'rolePermissions'       => $savedPermissions,
             'authRole'              => $request->user()->role,
 
-            // 💳 Przypisanie subskrypcji oraz pobranej listy modułów dla kalkulatora w widoku Vue
+            // 💳 Subskrypcja, moduły i Pyszne.pl
             'subscription'          => $subscriptionInfo,
-            'allModules'            => $allModules, // 👈 PRZEKAZANIE KOLEKCJI SYSTEMMODULE
+            'allModules'            => $allModules,
+            'pyszneIntegration'     => $pyszneIntegration, // 👈 PRZEKAZANIE DANYCH PYSZNE.PL
         ]);
     }
 

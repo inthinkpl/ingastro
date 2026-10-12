@@ -1,5 +1,5 @@
 <script setup>
-import { Utensils, ShoppingBag, Truck, Play, CheckCircle2, ArrowRight, Plus, Minus, PackageCheck } from 'lucide-vue-next';
+import { Utensils, ShoppingBag, Truck, Play, CheckCircle2, ArrowRight, Plus, Minus, PackageCheck, Share2 } from 'lucide-vue-next';
 
 const props = defineProps({
     order: Object,
@@ -33,8 +33,18 @@ const getOrderTypeBadge = (type) => {
         <div class="space-y-4">
             <!-- NAGŁÓWEK BONU -->
             <div class="flex justify-between items-center border-b border-slate-800 pb-3">
-                <div class="flex items-center space-x-2">
+                <div class="flex items-center space-x-2 flex-wrap gap-y-1">
                     <span class="font-black text-lg text-amber-500 font-mono">#{{ order.id }}</span>
+                    
+                    <!-- 🚀 ETYKIETA ŹRÓDŁA ZAMÓWIENIA PYSZNE.PL -->
+                    <span 
+                        v-if="order.source === 'pyszne'" 
+                        class="bg-[#FF5A00]/20 text-[#FF5A00] border border-[#FF5A00]/40 px-2 py-0.5 rounded-md text-[10px] font-black uppercase tracking-wider flex items-center space-x-1"
+                    >
+                        <Share2 class="w-3 h-3" />
+                        <span>Pyszne.pl</span>
+                    </span>
+
                     <span v-if="order.table_number" class="text-xs font-bold text-slate-400 bg-[#0B0F19] px-2 py-0.5 rounded-md border border-slate-800">
                         Stolik {{ order.table_number }}
                     </span>
@@ -63,7 +73,7 @@ const getOrderTypeBadge = (type) => {
                         <span class="text-slate-100 text-sm">{{ item.variant?.product?.name || 'Produkt' }}</span>
                     </div>
 
-                    <div class="text-[11px] text-slate-400 font-medium pl-5">
+                    <div v-if="item.variant?.size_name" class="text-[11px] text-slate-400 font-medium pl-5">
                         Rozmiar: <span class="text-slate-200">{{ item.variant?.size_name }}</span>
                     </div>
 

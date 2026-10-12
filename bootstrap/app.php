@@ -17,13 +17,14 @@ return Application::configure(basePath: dirname(__DIR__))
         // 🛡️ Włączamy obsługę domen stanowych (Sanctum / Inertia) dla subdomen .localhost
         $middleware->statefulApi();
 
-        // 💳 Wykluczenie webhooków Stripe oraz płatności z weryfikacji CSRF
+        // 💳 Wykluczenie webhooków Stripe, płatności oraz Pyszne.pl z weryfikacji CSRF
         $middleware->validateCsrfTokens(except: [
             'stripe/*',
             'stripe/webhook',
             'api/webhooks/stripe',
             'payment/webhook',
             'payment/payu/webhook',
+            'webhook/pyszne', // 👈 Wykluczenie webhooka Pyszne.pl
         ]);
 
         // Rejestracja aliasów middleware dla ról, uprawnień, modułów oraz planów subskrypcji

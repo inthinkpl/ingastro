@@ -113,7 +113,7 @@ const calculatedTotal = computed(() => {
 </script>
 
 <template>
-    <Head title="InGastro SaaS - Elastyczny System ERP dla Kebaba, Pizzerii i Gastronomii" />
+    <Head title="Inastro - Elastyczny System ERP dla Kebaba, Pizzerii i Gastronomii" />
 
     <div class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
         
@@ -148,7 +148,7 @@ const calculatedTotal = computed(() => {
                     </div>
 
                     <h1 class="text-4xl sm:text-6xl font-black text-slate-900 leading-[1.1] tracking-tight">
-                        Nowoczesny system dla całej Gastronomii. <br />
+                        Nowoczesny system dla lokali gastronomicznych. <br />
                         <span class="text-amber-600">
                             Płacisz tylko za wybrane moduły.
                         </span>
@@ -371,7 +371,7 @@ const calculatedTotal = computed(() => {
 
         <!-- FOOTER -->
         <footer class="bg-white border-t border-slate-200 py-8 text-center text-xs text-slate-500">
-            &copy; 2026 InGastro SaaS. Kompleksowe rozwiązania dla gastronomi małej i dużej.
+            &copy; 2026 Ingastro. Kompleksowe rozwiązania dla gastronomi małej i dużej.
         </footer>
 
     </div>

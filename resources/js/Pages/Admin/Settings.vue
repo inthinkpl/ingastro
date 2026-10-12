@@ -1,12 +1,13 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue';
-import { Head, Link } from '@inertiajs/vue3';
+import { Head, Link, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { 
     MapPin, Ticket, Bell, CreditCard, ShieldCheck, Tag, Sparkles, 
     CheckCircle2, Lock, ArrowUpRight, Loader2, FileText, Check, Star,
-    ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator
+    ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator,
+    Share2, RefreshCw, Code, Copy, X
 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
@@ -39,11 +40,65 @@ const props = defineProps({
     
     // 💳 Dane subskrypcji oraz pobrana lista modułów z cennika w bazie centralnej
     subscription: { type: Object, default: () => null },
-    allModules: { type: Array, default: () => [] }
+    allModules: { type: Array, default: () => [] },
+    
+    // 🔗 Ustawienia integracji Pyszne.pl
+    pyszneIntegration: { type: Object, default: () => null }
 });
 
 const activeTab = ref('general');
 const isProcessingPayment = ref(false);
+
+// Formularz Pyszne.pl
+const pyszneForm = useForm({
+    restaurant_id: props.pyszneIntegration?.restaurant_id || '',
+    api_key: props.pyszneIntegration?.api_key || '',
+    api_secret: props.pyszneIntegration?.api_secret || '',
+    is_active: !!props.pyszneIntegration?.is_active,
+    auto_accept_orders: props.pyszneIntegration?.auto_accept_orders ?? true,
+});
+
+const pushForm = useForm({});
+
+// Stan i metody dla podglądu JSON
+const showJsonModal = ref(false);
+const jsonPreviewContent = ref('');
+const isLoadingJson = ref(false);
+
+const submitPyszneSettings = () => {
+    pyszneForm.put('/admin/integrations/pyszne', {
+        preserveScroll: true,
+    });
+};
+
+const triggerPushMenu = () => {
+    if (confirm('Czy na pewno chcesz wysłać aktualne Menu do Pyszne.pl?')) {
+        pushForm.post('/admin/integrations/pyszne/push-menu', {
+            preserveScroll: true,
+        });
+    }
+};
+
+const fetchJsonPreview = async () => {
+    isLoadingJson.value = true;
+    try {
+        const response = await axios.get('/admin/integrations/pyszne/preview-json');
+        if (response.data?.json) {
+            jsonPreviewContent.value = response.data.json;
+            showJsonModal.value = true;
+        }
+    } catch (e) {
+        const errorDetails = e.response?.data?.message || e.message;
+        alert('Błąd generowania JSON: ' + errorDetails);
+    } finally {
+        isLoadingJson.value = false;
+    }
+};
+
+const copyJsonToClipboard = () => {
+    navigator.clipboard.writeText(jsonPreviewContent.value);
+    alert('Struktura JSON została skopiowana do schowka!');
+};
 
 // Mapowanie ikonek dla modułów
 const moduleIcons = {
@@ -56,7 +111,7 @@ const moduleIcons = {
     rcp: Clock,
 };
 
-// Aktualnie wybrane klucze modułów w kalkulatorze (domyślnie obecne moduły tenanta lub pusta tablica)
+// Aktualnie wybrane klucze modułów w kalkulatorze
 const selectedModuleKeys = ref(props.subscription?.features || ['pos', 'shop', 'kds']);
 
 // Włączanie/wyłączanie modułu w kalkulatorze
@@ -187,6 +242,17 @@ const handleCheckoutModules = async () => {
                 >
                     <ShieldCheck class="w-4 h-4 text-amber-500" />
                     <span>Uprawnienia Ról</span>
+                </button>
+
+                <!-- ZAKŁADKA INTEGRACJA PYSZNE.PL -->
+                <button 
+                    v-if="hasPermission('settings.general')"
+                    @click="activeTab = 'pyszne'"
+                    :class="activeTab === 'pyszne' ? 'bg-red-600 text-white font-bold border-red-500 shadow-lg shadow-red-600/30' : 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white'"
+                    class="px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold border transition-all flex items-center space-x-2 cursor-pointer"
+                >
+                    <Share2 class="w-4 h-4 text-amber-500" />
+                    <span>Integracja Pyszne.pl</span>
                 </button>
             </div>
 
@@ -381,6 +447,150 @@ const handleCheckoutModules = async () => {
                     :available-permissions="availablePermissions"
                     :role-permissions="rolePermissions"
                 />
+
+                <!-- 🔗 ZAKŁADKA INTEGRACJA PYSZNE.PL -->
+                <div v-if="activeTab === 'pyszne' && hasPermission('settings.general')" class="space-y-6">
+                    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6 shadow-xl">
+                        <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+                            <div>
+                                <h3 class="text-base font-bold text-white uppercase tracking-wider flex items-center space-x-2">
+                                    <Share2 class="w-5 h-5 text-amber-500" />
+                                    <span>Konfiguracja Integracji Pyszne.pl (PUSH Menu)</span>
+                                </h3>
+                                <p class="text-xs text-slate-400 mt-0.5">Eksport menu (kategorie, produkty, SKU, warianty, dodatki) w formacie JSON.</p>
+                                
+                                <!-- OSTATNI PUSH STATS -->
+                                <div class="mt-3 flex items-center space-x-2 text-xs">
+                                    <span class="text-slate-400">Ostatni push:</span>
+                                    <span class="font-mono font-bold text-white">
+                                        {{ pyszneIntegration?.last_menu_synced_at || 'Brak danych' }}
+                                    </span>
+                                    <span 
+                                        v-if="pyszneIntegration?.last_sync_status"
+                                        :class="[
+                                            'px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase border',
+                                            pyszneIntegration.last_sync_status === 'success' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
+                                            pyszneIntegration.last_sync_status === 'simulated' ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' :
+                                            'bg-red-500/10 text-red-400 border-red-500/20'
+                                        ]"
+                                    >
+                                        {{ pyszneIntegration.last_sync_status }}
+                                    </span>
+                                </div>
+                            </div>
+                            
+                            <div class="flex items-center space-x-2">
+                                <!-- PRZYCISK PODGLĄDU JSON -->
+                                <button 
+                                    type="button"
+                                    @click="fetchJsonPreview" 
+                                    :disabled="isLoadingJson"
+                                    class="bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+                                >
+                                    <Loader2 v-if="isLoadingJson" class="w-3.5 h-3.5 animate-spin" />
+                                    <Code v-else class="w-3.5 h-3.5 text-amber-500" />
+                                    <span>Podgląd JSON</span>
+                                </button>
+
+                                <!-- PRZYCISK WYPYCHANIU MENU -->
+                                <button 
+                                    type="button"
+                                    @click="triggerPushMenu" 
+                                    :disabled="pushForm.processing"
+                                    class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition flex items-center space-x-2 cursor-pointer disabled:opacity-50 shadow-lg shadow-amber-500/10"
+                                >
+                                    <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': pushForm.processing }" />
+                                    <span>Wypchnij menu</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <form @submit.prevent="submitPyszneSettings" class="space-y-5">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">ID Restauracji w Pyszne.pl</label>
+                                    <input 
+                                        type="text" 
+                                        v-model="pyszneForm.restaurant_id" 
+                                        placeholder="np. REST-102938" 
+                                        class="w-full bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:ring-2 focus:ring-amber-500 focus:border-transparent p-2.5" 
+                                    />
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Klucz API (API Key)</label>
+                                    <input 
+                                        type="password" 
+                                        v-model="pyszneForm.api_key" 
+                                        placeholder="••••••••••••••••" 
+                                        class="w-full bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:ring-2 focus:ring-amber-500 focus:border-transparent p-2.5" 
+                                    />
+                                </div>
+                            </div>
+
+                            <div>
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">API Secret (Opcjonalnie)</label>
+                                <input 
+                                    type="password" 
+                                    v-model="pyszneForm.api_secret" 
+                                    placeholder="••••••••••••••••" 
+                                    class="w-full bg-slate-950 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-600 focus:ring-2 focus:ring-amber-500 focus:border-transparent p-2.5" 
+                                />
+                            </div>
+
+                            <div class="pt-4 border-t border-slate-800/80 space-y-3">
+                                <label class="flex items-center space-x-3 cursor-pointer select-none">
+                                    <input type="checkbox" v-model="pyszneForm.is_active" class="w-4 h-4 text-amber-500 bg-slate-950 border-slate-800 rounded focus:ring-amber-500" />
+                                    <span class="text-sm font-bold text-slate-200">Integracja aktywna</span>
+                                </label>
+
+                                <label class="flex items-center space-x-3 cursor-pointer select-none">
+                                    <input type="checkbox" v-model="pyszneForm.auto_accept_orders" class="w-4 h-4 text-amber-500 bg-slate-950 border-slate-800 rounded focus:ring-amber-500" />
+                                    <span class="text-sm font-bold text-slate-200">Automatycznie przesyłaj zamówienia z Pyszne.pl na KDS Kuchni</span>
+                                </label>
+                            </div>
+
+                            <div class="pt-4 flex justify-end border-t border-slate-800/80">
+                                <button 
+                                    type="submit" 
+                                    :disabled="pyszneForm.processing" 
+                                    class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-6 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition cursor-pointer"
+                                >
+                                    Zapisz Ustawienia Pyszne.pl
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <!-- MODAL PODGLĄDU STRUKTURY JSON -->
+                    <div v-if="showJsonModal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+                        <div class="bg-slate-900 border border-slate-800 rounded-2xl max-w-4xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+                            <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-950">
+                                <div class="flex items-center space-x-2">
+                                    <Code class="w-5 h-5 text-amber-500" />
+                                    <h3 class="text-sm font-bold text-white uppercase tracking-wider">Podgląd wygenerowanego ciągu JSON (Pyszne.pl PUSH Menu)</h3>
+                                </div>
+                                <button @click="showJsonModal = false" class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer">
+                                    <X class="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <div class="p-4 overflow-y-auto font-mono text-xs text-amber-300 bg-[#0B0F19] flex-1 select-all">
+                                <pre class="whitespace-pre-wrap">{{ jsonPreviewContent }}</pre>
+                            </div>
+
+                            <div class="p-4 border-t border-slate-800 bg-slate-950 flex justify-between items-center">
+                                <span class="text-xs text-slate-500">Karta dań zostanie wyeksportowana dokładnie w tej strukturze.</span>
+                                <button 
+                                    @click="copyJsonToClipboard" 
+                                    class="bg-amber-500 hover:bg-amber-400 text-slate-950 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition flex items-center space-x-2 cursor-pointer"
+                                >
+                                    <Copy class="w-4 h-4" />
+                                    <span>Skopiuj JSON</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </main>
 
         </div>
