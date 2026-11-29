@@ -7,36 +7,51 @@ use App\Models\Tenant;
 use App\Models\Plan;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 
 class TenantRegisterController extends Controller
 {
+    private function getCentralHost(): string
+    {
+        return config('tenancy.central_domains')[0]
+            ?? parse_url(config('app.url'), PHP_URL_HOST)
+            ?? 'ingastro.pl';
+    }
+
     public function create()
     {
-        return Inertia::render('Central/Register');
+        return Inertia::render('Central/Register', [
+            'centralDomain' => $this->getCentralHost(),
+        ]);
     }
 
     public function store(Request $request)
     {
+        $centralHost = $this->getCentralHost();
+
         $validated = $request->validate([
             'restaurant_name' => ['required', 'string', 'max:255'],
             'subdomain' => [
-                'required', 
-                'string', 
-                'alpha_dash', 
-                'max:50', 
-                Rule::unique('domains', 'domain')
+                'required',
+                'string',
+                'alpha_dash',
+                'max:50',
+                function ($attribute, $value, $fail) use ($centralHost) {
+                    $candidateDomain = Str::slug($value) . '.' . $centralHost;
+                    if (DB::table('domains')->where('domain', $candidateDomain)->exists()) {
+                        $fail('Ten adres subdomeny jest już zajęty.');
+                    }
+                },
             ],
             'admin_name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255'],
-            'password' => ['required', 'string', 'min:8', 'confirmed'],
-            'plan_id'  => ['nullable', 'exists:plans,id'], // Opcjonalny wybór planu z formularza
+            'email'      => ['required', 'string', 'email', 'max:255'],
+            'password'   => ['required', 'string', 'min:8', 'confirmed'],
+            'plan_id'    => ['nullable', 'exists:plans,id'],
         ]);
 
-        $subdomain = Str::slug($validated['subdomain']);
-        $centralHost = config('app.central_domain', 'localhost');
+        $subdomain  = Str::slug($validated['subdomain']);
         $fullDomain = "{$subdomain}.{$centralHost}";
 
         // Pobieramy wybrany plan lub pierwszy dostępny z bazy centralnej jako domyślny
@@ -47,15 +62,15 @@ class TenantRegisterController extends Controller
             'id'                   => $subdomain,
             'tenancy_db_name'      => 'tenant_' . $subdomain,
             'plan_id'              => $defaultPlanId,
-            'subscription_status'  => 'trialing',            // 👈 Aktywujemy trial
-            'subscription_ends_at' => now()->addDays(14),    // 👈 Daty ważności: 14 dni od teraz
+            'subscription_status'  => 'trialing',
+            'subscription_ends_at' => now()->addDays(14),
         ]);
 
         $tenant->createDomain(['domain' => $fullDomain]);
 
         // 2. Kopiowanie plików z wykorzystaniem kontekstu tenanta
         $sourcePath = storage_path('app/public/products');
-        
+
         $tenantStorageDir = storage_path("tenant_{$subdomain}/app/public/products");
         if (!File::exists(storage_path("tenant_{$subdomain}"))) {
             $tenantStorageDir = storage_path("tenant{$subdomain}/app/public/products");
@@ -75,7 +90,7 @@ class TenantRegisterController extends Controller
                 'role'     => 'admin',
             ]);
 
-            \Illuminate\Support\Facades\DB::table('system_settings')->updateOrInsert(
+            DB::table('system_settings')->updateOrInsert(
                 ['key' => 'restaurant_name'],
                 ['value' => $validated['restaurant_name'], 'created_at' => now(), 'updated_at' => now()]
             );

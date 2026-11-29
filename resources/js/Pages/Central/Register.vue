@@ -31,7 +31,7 @@ const handleSubdomainInput = (e) => {
 // Generowanie podglądu docelowego adresu URL
 const previewUrl = computed(() => {
     const sub = form.subdomain || 'twoja-pizzeria';
-    return `http://${sub}.localhost`;
+    return `https://${sub}.ingastro.pl`;
 });
 
 const submit = () => {
@@ -110,7 +110,7 @@ const submit = () => {
                                     required 
                                 />
                                 <span class="bg-slate-100 px-3.5 py-3 border border-l-0 border-slate-200 rounded-r-xl text-slate-500 text-sm font-mono whitespace-nowrap shrink-0">
-                                    .localhost
+                                    .ingastro.pl
                                 </span>
                             </div>
                             <div class="mt-1.5 text-xs text-slate-500 flex items-center gap-1 font-mono">
