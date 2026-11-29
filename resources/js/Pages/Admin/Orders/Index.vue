@@ -84,23 +84,23 @@ const handleUpdateOrderStatus = ({ orderId, status }) => {
     <Head title="Menedżer Zamówień - Savona Admin" />
 
     <AuthenticatedLayout>
-        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-[#0B0F19] text-slate-300 min-h-screen">
+        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">
             
             <!-- NAGŁÓWEK -->
-            <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-800 pb-4">
+            <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                 <div class="flex items-center space-x-3">
-                    <div class="h-10 w-10 rounded-2xl bg-red-600/10 border border-red-500/20 flex items-center justify-center text-red-500">
+                    <div class="h-10 w-10 rounded-2xl bg-red-500/10 dark:bg-red-600/10 border border-red-500/20 flex items-center justify-center text-red-600 dark:text-red-500">
                         <ShoppingBag class="w-6 h-6" />
                     </div>
                     <div>
-                        <h1 class="text-xl font-black text-amber-500 uppercase tracking-wider">Menedżer & Lista Zamówień</h1>
-                        <p class="text-xs text-slate-400">Podgląd, filtrowanie oraz zarządzenie procesem kuchennym i dostawami.</p>
+                        <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Menedżer & Lista Zamówień</h1>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Podgląd, filtrowanie oraz zarządzanie procesem kuchennym i dostawami.</p>
                     </div>
                 </div>
 
                 <button 
                     @click="applyFilters" 
-                    class="bg-slate-900 hover:bg-slate-800 text-slate-200 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition flex items-center space-x-2 border border-slate-800 cursor-pointer shadow-lg"
+                    class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 px-4 py-2.5 rounded-xl font-bold text-xs uppercase tracking-wider transition flex items-center space-x-2 border border-slate-200 dark:border-slate-800 cursor-pointer shadow-md dark:shadow-lg"
                 >
                     <RefreshCw class="w-4 h-4 text-amber-500" />
                     <span>Odśwież Listę</span>

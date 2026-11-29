@@ -7,7 +7,7 @@ self.addEventListener('push', function (event) {
 
     const data = event.data ? event.data.json() : {};
     
-    const title = data.title || 'Pizzeria Savona 🍕';
+    const title = data.title || 'Ingastro';
     const options = {
         body: data.body || 'Masz nowe powiadomienie dotyczące Twojego zamówienia!',
         icon: data.icon || '/images/icon-192.png',

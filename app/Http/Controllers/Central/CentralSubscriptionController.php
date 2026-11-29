@@ -8,7 +8,6 @@ use App\Models\SystemModule;
 use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
-// Dodany import potrzebny po odkomentowaniu wysyłki maila z fakturą:
 use App\Services\SaaSMailer; 
 
 class CentralSubscriptionController extends Controller
@@ -86,7 +85,7 @@ class CentralSubscriptionController extends Controller
                 ];
             }
 
-            // Utworzenie sesji Checkout w Stripe z 14-dniowym trialem
+            // Utworzenie sesji Checkout w Stripe
             $session = \Stripe\Checkout\Session::create([
                 'customer'             => $tenant->stripe_customer_id,
                 'payment_method_types' => ['card'],
@@ -144,8 +143,9 @@ class CentralSubscriptionController extends Controller
                     $tenant = Tenant::on('mysql')->find($tenantId);
                     if ($tenant) {
                         $tenantData = [
-                            'subscription_status'    => 'trialing',
-                            'subscription_ends_at'   => now()->addDays(14),
+                            'subscription_status'    => 'active',
+                            'archived_at'            => null, // 👈 Automatyczne zdjęcie flagi archiwizacji
+                            'subscription_ends_at'   => now()->addMonth(),
                             'stripe_subscription_id' => $session->subscription,
                         ];
 
@@ -165,10 +165,16 @@ class CentralSubscriptionController extends Controller
 
                 if ($tenant) {
                     $newStatus = $subscription->status === 'active' ? 'active' : $subscription->status;
-                    $tenant->update([
+                    $updateData = [
                         'subscription_status'  => $newStatus,
                         'subscription_ends_at' => \Carbon\Carbon::createFromTimestamp($subscription->current_period_end),
-                    ]);
+                    ];
+
+                    if ($newStatus === 'active') {
+                        $updateData['archived_at'] = null; // 👈 Zdjęcie archiwizacji po odnowieniu
+                    }
+
+                    $tenant->update($updateData);
                 }
                 break;
 
@@ -179,28 +185,12 @@ class CentralSubscriptionController extends Controller
                 $tenant = Tenant::on('mysql')->where('stripe_customer_id', $customerId)->first();
 
                 if ($tenant) {
-                    /* =========================================================================
-                     * ODKOMENTUJ TEN BLOK KIEDY WDROŻYSZ GENEROWANIE PLIKU PDF FAKTURY
-                     * =========================================================================
-                     * W tym miejscu musisz mieć logikę generującą plik faktury (albo pobierającą go ze Stripe).
-                     * Przykładowo, jeśli masz wygenerowany plik pod zmienną $pdfPath:
-                     */
-
-                    /*
-                    $pdfPath = storage_path('app/invoices/' . $invoice->number . '.pdf');
-                    // ... kod zapisujący plik PDF w $pdfPath ...
-
-                    $tenant->run(function () use ($invoice, $pdfPath) {
-                        $admin = \App\Models\User::where('role', 'admin')->first();
-                        
-                        if ($admin) {
-                            SaaSMailer::send('invoice_generated', $admin->email, [
-                                'invoice_number' => $invoice->number,
-                                'invoice_amount' => number_format($invoice->amount_paid / 100, 2, ',', ' ')
-                            ], [$pdfPath]); // 👈 Przekazujemy ścieżkę do pliku w tablicy
-                        }
-                    });
-                    */
+                    // Płatność zakończona sukcesem – odnawiamy konto i wyjmujemy z archiwum
+                    $tenant->update([
+                        'subscription_status'  => 'active',
+                        'archived_at'           => null,
+                        'subscription_ends_at' => now()->addMonth(),
+                    ]);
                 }
                 break;
 

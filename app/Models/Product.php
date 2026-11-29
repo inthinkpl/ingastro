@@ -2,17 +2,21 @@
 
 namespace App\Models;
 
+use App\Traits\BelongsToLocation; // 👈 1. IMPORT TRAITA
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
+    use BelongsToLocation; // 👈 2. PODPIĘCIE TRAITA
+
     protected $fillable = [
         'name',
         'category',
         'description',
         'image_path',
         'is_active',
+        'location_id', // 👈 3. DODANO location_id
     ];
 
     protected $casts = [

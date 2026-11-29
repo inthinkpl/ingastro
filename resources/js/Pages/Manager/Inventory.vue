@@ -64,26 +64,26 @@ const handleDelete = (id) => {
     <Head title="Magazyn Surowców ERP - Savona Admin" />
 
     <AuthenticatedLayout>
-        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-[#0B0F19] text-slate-300 min-h-screen">
+        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">
             
             <!-- NAGŁÓWEK -->
-            <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-800 pb-4">
+            <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                 <div class="flex items-center space-x-3">
-                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500">
+                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-500">
                         <Package class="w-6 h-6" />
                     </div>
                     <div>
-                        <h1 class="text-xl font-black text-amber-500 uppercase tracking-wider">Magazyn Surowców ERP</h1>
-                        <p class="text-xs text-slate-400">Gospodarka dwumagazynowa: Magazyn Główny oraz Magazyn Lokalny (Pizzeria).</p>
+                        <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Magazyn Surowców ERP</h1>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Gospodarka dwumagazynowa: Magazyn Główny oraz Magazyn Lokalny (Pizzeria).</p>
                     </div>
                 </div>
 
                 <div class="flex flex-wrap items-center gap-3">
                     <!-- Przełącznik Zakładek Widoku -->
-                    <div class="flex space-x-1 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                    <div class="flex space-x-1 bg-white dark:bg-slate-900 p-1 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm">
                         <button 
                             @click="activeTab = 'stocks'"
-                            :class="activeTab === 'stocks' ? 'bg-slate-800 text-white font-bold' : 'text-slate-400 hover:text-white'"
+                            :class="activeTab === 'stocks' ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
                             class="px-3 py-1.5 rounded-lg text-xs transition flex items-center space-x-1.5 cursor-pointer"
                         >
                             <Package class="w-3.5 h-3.5" />
@@ -91,7 +91,7 @@ const handleDelete = (id) => {
                         </button>
                         <button 
                             @click="activeTab = 'transfers'"
-                            :class="activeTab === 'transfers' ? 'bg-slate-800 text-white font-bold' : 'text-slate-400 hover:text-white'"
+                            :class="activeTab === 'transfers' ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white font-bold' : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'"
                             class="px-3 py-1.5 rounded-lg text-xs transition flex items-center space-x-1.5 cursor-pointer"
                         >
                             <History class="w-3.5 h-3.5" />
@@ -120,8 +120,8 @@ const handleDelete = (id) => {
             </header>
 
             <!-- KOMUNIKAT FLASH -->
-            <div v-if="successMessage" class="bg-emerald-950/60 border border-emerald-900 text-emerald-400 p-3.5 rounded-2xl text-xs font-bold flex items-center space-x-2">
-                <CheckCircle2 class="w-4 h-4 text-emerald-400 shrink-0" />
+            <div v-if="successMessage" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 p-3.5 rounded-2xl text-xs font-bold flex items-center space-x-2">
+                <CheckCircle2 class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{{ successMessage }}</span>
             </div>
 
@@ -136,15 +136,15 @@ const handleDelete = (id) => {
             </div>
 
             <!-- WIDOK 2: HISTORIA PRZESUNIĘĆ MM -->
-            <div v-if="activeTab === 'transfers'" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 shadow-xl">
-                <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider border-b border-slate-800 pb-3">
+            <div v-if="activeTab === 'transfers'" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4 shadow-lg dark:shadow-xl transition-colors duration-200">
+                <h3 class="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800 pb-3">
                     Dokumenty Przesunięć Międzymagazynowych (Magazyn Główny ➔ Lokalny)
                 </h3>
 
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs">
                         <thead>
-                            <tr class="border-b border-slate-800 text-slate-400 uppercase text-[10px] tracking-wider">
+                            <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 uppercase text-[10px] font-bold tracking-wider">
                                 <th class="p-3">Data i Godzina</th>
                                 <th class="p-3">Surowiec</th>
                                 <th class="p-3 text-right">Przekazana Ilość</th>
@@ -152,26 +152,26 @@ const handleDelete = (id) => {
                                 <th class="p-3">Uwagi / Notatka</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-800/60">
-                            <tr v-for="t in transfers.data" :key="t.id" class="hover:bg-slate-800/30 transition">
-                                <td class="p-3 font-mono text-slate-400">
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60">
+                            <tr v-for="t in transfers.data" :key="t.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                                <td class="p-3 font-mono text-slate-500 dark:text-slate-400">
                                     {{ new Date(t.created_at).toLocaleString('pl-PL') }}
                                 </td>
-                                <td class="p-3 font-bold text-white">
+                                <td class="p-3 font-bold text-slate-900 dark:text-white">
                                     {{ t.ingredient?.name || 'Surowiec Usunięty' }}
                                 </td>
-                                <td class="p-3 text-right font-mono font-bold text-emerald-400">
+                                <td class="p-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
                                     +{{ Number(t.quantity).toFixed(3) }} {{ t.unit }}
                                 </td>
-                                <td class="p-3 text-slate-300">
+                                <td class="p-3 text-slate-700 dark:text-slate-300">
                                     {{ t.user?.name || 'Administrator' }}
                                 </td>
-                                <td class="p-3 text-slate-500 italic">
+                                <td class="p-3 text-slate-400 dark:text-slate-500 italic">
                                     {{ t.notes || '---' }}
                                 </td>
                             </tr>
                             <tr v-if="!transfers.data || transfers.data.length === 0">
-                                <td colspan="5" class="text-center py-8 text-slate-500 italic">Brak zarejestrowanych przesunięć magazynowych.</td>
+                                <td colspan="5" class="text-center py-8 text-slate-400 dark:text-slate-500 italic">Brak zarejestrowanych przesunięć magazynowych.</td>
                             </tr>
                         </tbody>
                     </table>

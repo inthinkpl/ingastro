@@ -11,6 +11,7 @@ use App\Events\OrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Services\Payment\PaymentFactory;
 use App\Services\LoyaltyService;
+use App\Services\PyszneMenuService; // 👈 Import serwisu Pyszne.pl
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -105,7 +106,7 @@ class OrderController extends Controller
     /**
      * Aktualizacja statusu zamówienia przez kucharza na monitorze KDS, dostawcę lub managera.
      */
-    public function updateStatus(Request $request, Order $order, LoyaltyService $loyaltyService)
+    public function updateStatus(Request $request, Order $order, LoyaltyService $loyaltyService, PyszneMenuService $pyszneService)
     {
         $validated = $request->validate([
             'status' => 'required|string'
@@ -115,15 +116,13 @@ class OrderController extends Controller
         $requestedStatus = $validated['status'];
 
         // 🎯 OBSŁUGA PRZEPŁYWU KDS I DOSTAWY:
-        // 1. Jeśli to wydanie z kuchni lub odbiór przez dostawcę:
         if (in_array($requestedStatus, ['wydane', 'w_dostawie', 'odbierz_z_kuchni'])) {
             if ($order->type === 'dostawa') {
-                $newStatus = 'w_dostawie'; // Zamówienie z dostawą wyrusza w trasę (znika z KDS)
+                $newStatus = 'w_dostawie'; 
             } else {
-                $newStatus = 'zrealizowane'; // Odbiór osobisty / na miejscu zostaje wydany i zrealizowany (znika z KDS)
+                $newStatus = 'zrealizowane'; 
             }
         } else {
-            // Dla pozostałych akcji (np. 'gotowe', 'w_przygotowaniu', 'dostarczone', 'anulowane')
             $newStatus = $requestedStatus;
         }
 
@@ -133,52 +132,17 @@ class OrderController extends Controller
 
         event(new OrderStatusUpdated($order));
 
-        // 📦 AUTOMATYKA BOM: Zdejmij surowce z Magazynu Lokalnego przy przejściu na 'gotowe', 'w_dostawie' lub 'zrealizowane'
-        if (in_array($newStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'])) {
-            $order->load(['items.variant.ingredients', 'items.modifiers']);
-
-            foreach ($order->items as $item) {
-                $variant = $item->variant;
-                if (!$variant) continue;
-
-                // 1. Analiza bazowej receptury dania z tabeli ingredient_variant
-                foreach ($variant->ingredients as $ingredient) {
-                    $recipeQty = $ingredient->pivot->amount_needed;
-
-                    // Modyfikator "BEZ" (np. bez cebuli)
-                    $isRemoved = $item->modifiers
-                        ->where('ingredient_id', $ingredient->id)
-                        ->where('action', 'REMOVE')
-                        ->isNotEmpty();
-
-                    if ($isRemoved) {
-                        continue; 
-                    }
-
-                    // Łączne zużycie (z przepisu × liczba zamówionych dań)
-                    $totalDeduction = $recipeQty * $item->quantity;
-
-                    // 🎯 Odejmowanie z Magazynu Lokalnego
-                    $ingredient->decrement('stock_local', $totalDeduction);
-                }
-
-                // 2. Modyfikatory "DODATKOWO" (np. ekstra ser)
-                $addModifiers = $item->modifiers->where('action', 'ADD');
-                foreach ($addModifiers as $modifier) {
-                    $extraIngredient = Ingredient::find($modifier->ingredient_id);
-                    if ($extraIngredient) {
-                        $extraQty = $modifier->quantity ?? $modifier->amount ?? 0.05; 
-                        $totalExtraDeduction = $extraQty * $item->quantity;
-
-                        // 🎯 Odejmowanie z Magazynu Lokalnego
-                        $extraIngredient->decrement('stock_local', $totalExtraDeduction);
-                    }
-                }
-            }
+        // 🚀 DWUKIERUNKOWA SYNCHRONIZACJA Z PYSZNE.PL
+        if ($order->source === 'pyszne') {
+            $pyszneService->updateOrderStatus($order->id, $newStatus);
         }
 
-        // 🎁 AUTOMATYKA PROGRAMU LOJALNOŚCIOWEGO:
-        // Naliczenie punktów po wydaniu / wysłaniu zamówienia w trasę
+        // 📦 AUTOMATYKA BOM: Zdejmij surowce z Magazynu Lokalnego
+        if (in_array($newStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'])) {
+            $this->deductStockForOrder($order);
+        }
+
+        // 🎁 AUTOMATYKA PROGRAMU LOJALNOŚCIOWEGO
         if (in_array($newStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane'])) {
             try {
                 $loyaltyService->addPointsForOrder($order);
@@ -217,5 +181,44 @@ class OrderController extends Controller
         $variant->ingredients()->sync($syncData);
 
         return redirect()->back()->with('success', 'Receptura dla wariantu została zapisana!');
+    }
+
+    /**
+     * Wewnętrzna metoda ściągająca surowce ze stanu (BOM).
+     */
+    public function deductStockForOrder(Order $order): void
+    {
+        $order->load(['items.variant.ingredients', 'items.modifiers']);
+
+        foreach ($order->items as $item) {
+            $variant = $item->variant;
+            if (!$variant) continue;
+
+            // 1. Analiza bazowej receptury
+            foreach ($variant->ingredients as $ingredient) {
+                $recipeQty = $ingredient->pivot->amount_needed;
+
+                $isRemoved = $item->modifiers
+                    ->where('ingredient_id', $ingredient->id)
+                    ->where('action', 'REMOVE')
+                    ->isNotEmpty();
+
+                if ($isRemoved) continue; 
+
+                $totalDeduction = $recipeQty * $item->quantity;
+                $ingredient->decrement('stock_local', $totalDeduction);
+            }
+
+            // 2. Modyfikatory "DODATKOWO"
+            $addModifiers = $item->modifiers->where('action', 'ADD');
+            foreach ($addModifiers as $modifier) {
+                $extraIngredient = Ingredient::find($modifier->ingredient_id);
+                if ($extraIngredient) {
+                    $extraQty = $modifier->quantity ?? $modifier->amount ?? 0.05; 
+                    $totalExtraDeduction = $extraQty * $item->quantity;
+                    $extraIngredient->decrement('stock_local', $totalExtraDeduction);
+                }
+            }
+        }
     }
 }

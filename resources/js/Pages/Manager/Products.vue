@@ -70,17 +70,17 @@ const handleDeleteProduct = (id) => {
     <Head title="Kreator Menu & BOM - Savona Admin" />
 
     <AuthenticatedLayout>
-        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-[#0B0F19] text-slate-300 min-h-screen">
+        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">
             
             <!-- NAGŁÓWEK -->
-            <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-800 pb-4">
+            <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                 <div class="flex items-center space-x-3">
-                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500 shrink-0">
+                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-500 shrink-0">
                         <Pizza class="w-6 h-6" />
                     </div>
                     <div>
-                        <h1 class="text-xl font-black text-amber-500 uppercase tracking-wider">Kreator Menu & Karta Dań</h1>
-                        <p class="text-xs text-slate-400">Zarządzaj pozycjami w menu, opisami potraw oraz recepturami produkcyjnymi BOM.</p>
+                        <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Kreator Menu & Karta Dań</h1>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Zarządzaj pozycjami w menu, opisami potraw oraz recepturami produkcyjnymi BOM.</p>
                     </div>
                 </div>
 
@@ -94,13 +94,13 @@ const handleDeleteProduct = (id) => {
             </header>
 
             <!-- KOMUNIKAT FLASH -->
-            <div v-if="$page.props.flash?.success" class="bg-emerald-950/60 border border-emerald-900 text-emerald-400 p-3.5 rounded-2xl text-xs font-bold">
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 p-3.5 rounded-2xl text-xs font-bold">
                 {{ $page.props.flash.success }}
             </div>
 
             <!-- PASEK FILTROWANIA KATEGORII -->
-            <div class="bg-slate-900 border border-slate-800 p-4 rounded-2xl flex flex-wrap items-center gap-2 shadow-xl">
-                <div class="flex items-center space-x-2 text-slate-400 font-bold text-xs uppercase tracking-wider mr-2 shrink-0">
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 rounded-2xl flex flex-wrap items-center gap-2 shadow-lg dark:shadow-xl transition-colors duration-200">
+                <div class="flex items-center space-x-2 text-slate-500 dark:text-slate-400 font-bold text-xs uppercase tracking-wider mr-2 shrink-0">
                     <Filter class="w-4 h-4 text-amber-500" />
                     <span>Kategoria:</span>
                 </div>
@@ -108,11 +108,11 @@ const handleDeleteProduct = (id) => {
                 <!-- Przycisk "Wszystko" -->
                 <button 
                     @click="selectedCategory = 'Wszystko'"
-                    :class="selectedCategory === 'Wszystko' ? 'bg-amber-500 text-slate-950 font-black border-amber-500' : 'bg-[#0B0F19] text-slate-400 border-slate-800 hover:text-white'"
+                    :class="selectedCategory === 'Wszystko' ? 'bg-amber-500 text-slate-950 font-black border-amber-500' : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white'"
                     class="px-3.5 py-1.5 rounded-xl text-xs uppercase font-bold tracking-wider border transition cursor-pointer flex items-center space-x-1.5"
                 >
                     <span>Wszystko</span>
-                    <span class="bg-black/20 px-1.5 py-0.5 rounded-full text-[10px]">{{ products.length }}</span>
+                    <span class="bg-black/10 dark:bg-black/20 px-1.5 py-0.5 rounded-full text-[10px]">{{ products.length }}</span>
                 </button>
 
                 <!-- Przyciski poszczególnych kategorii -->
@@ -120,11 +120,11 @@ const handleDeleteProduct = (id) => {
                     v-for="cat in categories" 
                     :key="cat"
                     @click="selectedCategory = cat"
-                    :class="selectedCategory === cat ? 'bg-amber-500 text-slate-950 font-black border-amber-500' : 'bg-[#0B0F19] text-slate-400 border-slate-800 hover:text-white'"
+                    :class="selectedCategory === cat ? 'bg-amber-500 text-slate-950 font-black border-amber-500' : 'bg-slate-100 dark:bg-[#0B0F19] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white'"
                     class="px-3.5 py-1.5 rounded-xl text-xs uppercase font-bold tracking-wider border transition cursor-pointer flex items-center space-x-1.5"
                 >
                     <span>{{ cat }}</span>
-                    <span class="bg-black/20 px-1.5 py-0.5 rounded-full text-[10px]">
+                    <span class="bg-black/10 dark:bg-black/20 px-1.5 py-0.5 rounded-full text-[10px]">
                         {{ products.filter(p => p.category === cat).length }}
                     </span>
                 </button>

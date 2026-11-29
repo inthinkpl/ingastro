@@ -17,7 +17,19 @@ class UserController extends Controller
      */
     public function index()
     {
-        $users = User::orderBy('name', 'asc')->get();
+        $activeLocationId = session('active_location_id');
+
+        // Pobieramy pracowników przypisanych do wybranego lokalu lub konta ogólne (np. admini bez location_id)
+        $usersQuery = User::orderBy('name', 'asc');
+
+        if ($activeLocationId) {
+            $usersQuery->where(function ($query) use ($activeLocationId) {
+                $query->where('location_id', $activeLocationId)
+                      ->orWhereNull('location_id');
+            });
+        }
+
+        $users = $usersQuery->get();
 
         // Słownik opisów modułów dla komponentu Vue
         $availablePermissions = [
@@ -102,6 +114,12 @@ class UserController extends Controller
         $user->email = $validated['email'];
         $user->role = $validated['role'];
         $user->password = Hash::make($validated['password']);
+        
+        // Przypisanie pracownika do aktywnego lokalu
+        if (session()->has('active_location_id')) {
+            $user->location_id = session('active_location_id');
+        }
+
         $user->save();
 
         return redirect()->back()->with('success', "Konto pracownika {$user->name} zostało pomyślnie utworzone.");

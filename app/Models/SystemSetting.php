@@ -2,23 +2,39 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 
 class SystemSetting extends Model
 {
-    // Jawne wskazanie tabeli w bazie danych (liczba mnoga)
+    use HasFactory;
+
     protected $table = 'system_settings';
 
-    // Pola, które zezwalamy masowo zapisywać
     protected $fillable = ['key', 'value'];
 
     /**
-     * Inteligentna funkcja pomocnicza do szybkiego wyciągania ustawień.
-     * Zwraca wartość lub opcjonalny fallback, jeśli klucza nie ma jeszcze w bazie.
+     * Pobiera wartość ustawienia z bazy / cache.
      */
     public static function get(string $key, $default = null)
     {
-        $setting = self::where('key', $key)->first();
-        return $setting ? $setting->value : $default;
+        return Cache::remember("system_setting_{$key}", 3600, function () use ($key, $default) {
+            $setting = static::where('key', $key)->first();
+            return $setting ? $setting->value : $default;
+        });
+    }
+
+    /**
+     * Zapisuje lub aktualizuje ustawienie i czyści cache.
+     */
+    public static function set(string $key, $value): void
+    {
+        static::updateOrCreate(
+            ['key' => $key],
+            ['value' => (string) $value]
+        );
+
+        Cache::forget("system_setting_{$key}");
     }
 }

@@ -24,15 +24,16 @@ return Application::configure(basePath: dirname(__DIR__))
             'api/webhooks/stripe',
             'payment/webhook',
             'payment/payu/webhook',
-            'webhook/pyszne', // 👈 Wykluczenie webhooka Pyszne.pl
+            'webhook/pyszne',
         ]);
 
-        // Rejestracja aliasów middleware dla ról, uprawnień, modułów oraz planów subskrypcji
+        // Rejestracja aliasów middleware dla ról, uprawnień, modułów, planów subskrypcji i archiwum
         $middleware->alias([
-            'role'             => \App\Http\Middleware\RoleMiddleware::class,
-            'permission'       => \App\Http\Middleware\CheckPermission::class,
-            'ecommerce.active' => \App\Http\Middleware\EnsureEcommerceIsActive::class,
-            'feature'          => \App\Http\Middleware\EnsureFeatureEnabled::class,
+            'role'               => \App\Http\Middleware\RoleMiddleware::class,
+            'permission'         => \App\Http\Middleware\CheckPermission::class,
+            'ecommerce.active'   => \App\Http\Middleware\EnsureEcommerceIsActive::class,
+            'feature'            => \App\Http\Middleware\EnsureFeatureEnabled::class,
+            'tenant.not_archived' => \App\Http\Middleware\CheckArchivedTenant::class,
         ]);
 
         $middleware->web(append: [

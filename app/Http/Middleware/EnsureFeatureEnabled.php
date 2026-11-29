@@ -13,35 +13,62 @@ class EnsureFeatureEnabled
      */
     protected array $featureNames = [
         'shop'           => 'Sklep E-Commerce & Zamówienia Online',
+        'ecommerce'      => 'Sklep E-Commerce & Zamówienia Online',
+        'online_orders'  => 'Zamówienia Online',
         'pos'            => 'System POS do przyjmowania zamówień w lokalu',
         'kds'            => 'Ekran Kuchenny (KDS)',
         'delivery'       => 'Moduł i Aplikacja dla Kurierów',
         'inventory_bom'  => 'Gospodarka Magazynowa & Receptury BOM',
+        'inventory'      => 'Gospodarka Magazynowa & Receptury BOM',
         'loyalty'        => 'Program Lojalnościowy i Kody Rabatowe',
+        'promotions'     => 'Promocje i Gratisy',
         'rcp'            => 'Ewidencja i Czas Pracy (RCP)',
         'multi_location' => 'Wsparcie dla wielu lokalizacji',
         'custom_domain'  => 'Własna domena',
     ];
 
     /**
-     * Obsługuje nadchodzące żądanie i weryfikuje dostępność funkcji w planie subskrypcji.
+     * Obsługuje nadchodzące żądanie i weryfikuje dostępność funkcji dla tenanta.
      */
     public function handle(Request $request, Closure $next, string $feature): Response
     {
         $tenant = tenant();
 
-        // 1. Jeśli brak kontekstu tenanta (np. domeny centralne), przepuszczamy żądanie dalej
+        // 1. Jeśli brak kontekstu tenanta (np. domeny centralne), przepuszczamy żądanie
         if (!$tenant) {
             return $next($request);
         }
 
-        // 2. Jeśli model Tenant posiada już własną metodę hasFeature(), używamy jej w pierwszej kolejności
+        // 2. Pobieramy aktywne moduły przypisane do tenanta z bazy centralnej
+        $rawFeatures = $tenant->getAttribute('enabled_features')
+            ?? $tenant->enabled_features
+            ?? $tenant->getAttribute('modules')
+            ?? $tenant->getAttribute('features')
+            ?? $tenant->modules
+            ?? $tenant->features
+            ?? null;
+
+        // Fallback dla danych zapisanych w obiekcie/polu JSON data
+        if ($rawFeatures === null) {
+            $tenantData = $tenant->data ?? [];
+            if (is_string($tenantData)) {
+                $tenantData = json_decode($tenantData, true) ?? [];
+            }
+            if (is_array($tenantData)) {
+                $rawFeatures = $tenantData['enabled_features'] ?? $tenantData['modules'] ?? $tenantData['features'] ?? null;
+            }
+        }
+
+        if (is_string($rawFeatures)) {
+            $rawFeatures = json_decode($rawFeatures, true);
+        }
+
+        // 3. Sprawdzamy dostęp na podstawie odczytanych modułów
         $hasAccess = false;
 
-        if (method_exists($tenant, 'hasFeature')) {
-            $hasAccess = $tenant->hasFeature($feature);
+        if (is_array($rawFeatures)) {
+            $hasAccess = in_array($feature, $rawFeatures, true);
         } else {
-            // Fallback: Weryfikacja bezpośrednio z planu przypisanego do tenanta z bazy centralnej
             $tenant->loadMissing('plan');
             $plan = $tenant->plan;
 
@@ -54,12 +81,23 @@ class EnsureFeatureEnabled
             }
         }
 
-        // 3. Jeśli moduł jest niedostępny w planie
+        // 4. Jeśli moduł jest nieaktywny, blokujemy dostęp
         if (!$hasAccess) {
             $readableName = $this->featureNames[$feature] ?? $feature;
-            $message = "Moduł \"{$readableName}\" nie jest dostępny w Twoim aktualnym planie subskrypcji. Zwiększ plan, aby z niego korzystać.";
+            $message = "Moduł \"{$readableName}\" nie jest aktywny na Twoim koncie.";
 
-            // Dla zapytań AJAX / API / Inertia
+            // Nawigacja Inertia (<Link> lub router.visit) -> poprawny redirect z danymi do popupa
+            if ($request->header('X-Inertia')) {
+                return redirect()
+                    ->back(fallback: route('dashboard'))
+                    ->with('locked_feature', [
+                        'message' => $message,
+                        'feature' => $feature,
+                        'name'    => $readableName,
+                    ]);
+            }
+
+            // Czyste zapytania API / Axios (bez Inertia)
             if ($request->wantsJson() || $request->expectsJson()) {
                 return response()->json([
                     'message' => $message,
@@ -67,10 +105,14 @@ class EnsureFeatureEnabled
                 ], 403);
             }
 
-            // Dla standardowych żądań HTML -> Pr przekierowanie do zakładki subskrypcji
+            // Tradycyjne wejście z paska adresu (pełne przeładowanie strony)
             return redirect()
-                ->route('admin.settings.edit')
-                ->with('error', $message);
+                ->route('dashboard')
+                ->with('locked_feature', [
+                    'message' => $message,
+                    'feature' => $feature,
+                    'name'    => $readableName,
+                ]);
         }
 
         return $next($request);

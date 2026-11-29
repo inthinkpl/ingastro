@@ -25,4 +25,25 @@ class SubscriptionController extends Controller
 
         return back()->with('error', 'Nie udało się wygenerować sesji płatności Stripe.');
     }
+
+    /**
+     * 💳 Obsługa powrotu z udanej płatności Stripe (Success Callback)
+     * Automatyczne wyjęcie konta z archiwum i przedłużenie dostępu.
+     */
+    public function success(Request $request)
+    {
+        $tenant = tenant();
+
+        if ($tenant) {
+            // Reaktywacja konta: czyszczenie daty archiwizacji i zmiana statusu
+            $tenant->update([
+                'archived_at' => null,
+                'subscription_status' => 'active',
+                'subscription_ends_at' => now()->addMonth()->format('Y-m-d H:i:s'),
+            ]);
+        }
+
+        return redirect()->route('admin.settings.edit', ['tab' => 'subscription'])
+            ->with('success', 'Płatność zaksięgowana! Twoje konto zostało pomyślnie przywrócone z archiwum.');
+    }
 }

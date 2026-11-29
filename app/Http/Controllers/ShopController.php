@@ -5,10 +5,17 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Models\Ingredient;
 use App\Models\SystemSetting;
+use App\Models\Location;
+use App\Models\Order;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ShopController extends Controller
 {
+    /**
+     * Formatowanie ścieżki zdjęcia produktu na potrzeby tenanta
+     */
     private function formatProductImage($product)
     {
         if ($product->image) {
@@ -22,9 +29,41 @@ class ShopController extends Controller
         return $product;
     }
 
+        /**
+         * Sprawdza, czy tenant ma wykupiony i aktywny moduł E-Commerce / Zamówienia Online
+         */
+        private function isEcommerceEnabled(): bool
+        {
+            // Pobieramy moduły przypisane do tenanta z centralnej bazy (sprawdzamy klucze 'modules' oraz 'features')
+            $tenantModules = tenant('modules') ?? tenant('features') ?? [];
+
+            if (is_string($tenantModules)) {
+                $tenantModules = json_decode($tenantModules, true) ?? [];
+            }
+
+            // Jeśli tenant nie ma żadnych modułów lub ma pustą tablicę -> E-commerce WYŁĄCZONY
+            if (empty($tenantModules) || !is_array($tenantModules)) {
+                return false;
+            }
+
+            // Sprawdzamy czy na liście wykupionych modułów tenanta jest 'ecommerce' lub 'online_orders'
+            return in_array('ecommerce', $tenantModules) || in_array('online_orders', $tenantModules);
+        }
+
+    /**
+     * Strona główna sklepu e-commerce / cyfrowego menu
+     */
     public function index()
     {
-        $products = Product::with(['variants' => function($query) {
+        $hasEcommerceModule = $this->isEcommerceEnabled();
+
+        // Pobieramy produkty z pominięciem ewentualnych filtrów lokalu z panelu admina
+        $productsQuery = Product::query();
+        if (method_exists(Product::class, 'hasGlobalScope') && Product::hasGlobalScope('location_filter')) {
+            $productsQuery->withoutGlobalScope('location_filter');
+        }
+
+        $products = $productsQuery->with(['variants' => function($query) {
                 $query->where('is_active', true);
             }, 'variants.ingredients'])
             ->where('is_active', true)
@@ -32,8 +71,18 @@ class ShopController extends Controller
             ->get()
             ->map(fn($p) => $this->formatProductImage($p));
 
+        // Pobieramy aktywne lokale tenanta
+        $locations = Schema::hasTable('locations') 
+            ? Location::where('is_active', true)->get() 
+            : collect([]);
+
+        $hasMultiLocation = $locations->count() > 1;
+
         return Inertia::render('Shop/Index', [
+            'hasEcommerceModule'   => $hasEcommerceModule,
             'products'             => $products,
+            'locations'            => $locations,
+            'hasMultiLocation'     => $hasMultiLocation,
             'minOrderAmount'       => (float) SystemSetting::get('min_order_amount', 40.00),
             'freeDeliverySettings' => [
                 'enabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
@@ -48,9 +97,19 @@ class ShopController extends Controller
         ]);
     }
 
+    /**
+     * Strona karty dań / menu (podgląd bez koszyka lub pełny)
+     */
     public function menu()
     {
-        $products = Product::with(['variants' => function($query) {
+        $hasEcommerceModule = $this->isEcommerceEnabled();
+
+        $productsQuery = Product::query();
+        if (method_exists(Product::class, 'hasGlobalScope') && Product::hasGlobalScope('location_filter')) {
+            $productsQuery->withoutGlobalScope('location_filter');
+        }
+
+        $products = $productsQuery->with(['variants' => function($query) {
                 $query->where('is_active', true);
             }, 'variants.ingredients'])
             ->where('is_active', true)
@@ -58,8 +117,15 @@ class ShopController extends Controller
             ->get()
             ->map(fn($p) => $this->formatProductImage($p));
 
+        $locations = Schema::hasTable('locations') 
+            ? Location::where('is_active', true)->get() 
+            : collect([]);
+
         return Inertia::render('Shop/Menu', [
+            'hasEcommerceModule'   => $hasEcommerceModule,
             'products'             => $products,
+            'locations'            => $locations,
+            'hasMultiLocation'     => $locations->count() > 1,
             'ingredients'          => Ingredient::all(),
             'minOrderAmount'       => (float) SystemSetting::get('min_order_amount', 40.00),
             'freeDeliverySettings' => [
@@ -75,12 +141,16 @@ class ShopController extends Controller
         ]);
     }
 
+    /**
+     * Śledzenie statusu zamówienia klienta po tokenie
+     */
     public function orderStatus(string $token)
     {
-        $order = \App\Models\Order::with([
+        $order = Order::with([
                 'items.variant.product',
                 'items.modifiers.ingredient',
-                'deliveryZone'
+                'deliveryZone',
+                'location'
             ])
             ->where('tracking_token', $token)
             ->firstOrFail();

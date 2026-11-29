@@ -1,6 +1,18 @@
 <script setup>
 import { ref, computed } from 'vue';
 import { useForm, usePage } from '@inertiajs/vue3';
+import { 
+    Pizza, 
+    AlertCircle, 
+    CheckCircle2, 
+    ChevronUp, 
+    ChevronDown, 
+    X, 
+    Plus, 
+    Minus, 
+    ShoppingBag, 
+    Utensils 
+} from 'lucide-vue-next';
 
 const props = defineProps({
     products: Array,
@@ -96,61 +108,76 @@ const submitOrder = () => {
 </script>
 
 <template>
-    <div class="min-h-screen bg-gray-900 text-white p-6">
-        <header class="mb-6 border-b border-gray-800 pb-4 flex justify-between items-center">
-            <h1 class="text-2xl font-bold tracking-wider text-orange-500">🍕 Pizzeria CloudPOS</h1>
-            <span class="bg-gray-800 px-3 py-1 rounded text-sm text-gray-400">Moduł: POS + Modyfikatory</span>
+    <div class="min-h-screen bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 p-6 transition-colors duration-200">
+        <header class="mb-6 border-b border-slate-200 dark:border-slate-800 pb-4 flex justify-between items-center">
+            <h1 class="text-2xl font-bold tracking-wider text-orange-600 dark:text-orange-500 flex items-center space-x-2">
+                <Pizza class="w-7 h-7 text-orange-600 dark:text-orange-500 shrink-0" />
+                <span>Ingastro</span>
+            </h1>
+            <span class="bg-slate-200 dark:bg-slate-800 px-3 py-1 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400">
+                Moduł: POS + Modyfikatory
+            </span>
         </header>
 
-        <div v-if="successMessage" class="mb-4 p-4 bg-green-600 text-white rounded-lg font-bold">
-            {{ successMessage }}
+        <div v-if="successMessage" class="mb-4 p-4 bg-emerald-600 text-white rounded-xl font-bold shadow flex items-center space-x-2">
+            <CheckCircle2 class="w-5 h-5 shrink-0" />
+            <span>{{ successMessage }}</span>
         </div>
-        <div v-if="errorMessage" class="mb-4 p-4 bg-red-600 text-white rounded-lg font-bold">
-            ⚠️ {{ errorMessage }}
+        <div v-if="errorMessage" class="mb-4 p-4 bg-red-600 text-white rounded-xl font-bold shadow flex items-center space-x-2">
+            <AlertCircle class="w-5 h-5 shrink-0" />
+            <span>{{ errorMessage }}</span>
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
             
-            <div class="lg:col-span-2 bg-gray-800 p-6 rounded-xl border border-gray-700">
-                <h2 class="text-xl font-semibold mb-4 text-gray-300">Menu Restauracji</h2>
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-lg dark:shadow-xl transition-colors duration-200">
+                <h2 class="text-xl font-semibold mb-4 text-slate-800 dark:text-slate-300 flex items-center space-x-2">
+                    <Utensils class="w-5 h-5 text-orange-600 dark:text-orange-500" />
+                    <span>Menu Restauracji</span>
+                </h2>
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div v-for="product in products" :key="product.id" class="p-4 rounded-lg border border-gray-700 bg-gray-850">
-                        <div class="font-bold text-lg mb-2 text-orange-400">{{ product.name }}</div>
-                        <div class="text-xs text-gray-400 mb-3 uppercase tracking-wider">{{ product.category }}</div>
+                    <div v-for="product in products" :key="product.id" class="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 transition-colors">
+                        <div class="font-bold text-lg mb-1 text-orange-600 dark:text-orange-400">{{ product.name }}</div>
+                        <div class="text-xs text-slate-500 dark:text-slate-400 mb-3 uppercase tracking-wider font-semibold">{{ product.category }}</div>
                         
                         <div class="space-y-2">
                             <button 
                                 v-for="variant in product.variants" 
                                 :key="variant.id"
                                 @click="addToCart(product, variant)"
-                                class="w-full text-left bg-gray-700 hover:bg-orange-600 transition-colors px-3 py-2 rounded flex justify-between items-center text-sm"
+                                class="w-full text-left bg-slate-100 hover:bg-orange-600 hover:text-white dark:bg-slate-800 dark:hover:bg-orange-600 transition-colors px-3 py-2 rounded-xl flex justify-between items-center text-sm text-slate-800 dark:text-slate-200 cursor-pointer group"
                             >
                                 <span>{{ variant.size_name }}</span>
-                                <span class="font-bold text-orange-300">{{ variant.price }} zł</span>
+                                <span class="font-bold text-orange-600 dark:text-orange-400 group-hover:text-white transition-colors font-mono">{{ variant.price }} zł</span>
                             </button>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="bg-gray-800 p-6 rounded-xl border border-gray-700 flex flex-col justify-between">
+            <div class="bg-white dark:bg-slate-900 p-6 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-lg dark:shadow-xl flex flex-col justify-between transition-colors duration-200">
                 <div>
-                    <h2 class="text-xl font-semibold mb-4 text-gray-300">Aktualny Koszyk</h2>
+                    <h2 class="text-xl font-semibold mb-4 text-slate-800 dark:text-slate-300 flex items-center space-x-2">
+                        <ShoppingBag class="w-5 h-5 text-orange-600 dark:text-orange-500" />
+                        <span>Aktualny Koszyk</span>
+                    </h2>
 
-                    <div v-if="cart.length === 0" class="text-gray-500 text-center py-8">
+                    <div v-if="cart.length === 0" class="text-slate-400 dark:text-slate-500 text-center py-8 italic">
                         Koszyk jest pusty.
                     </div>
                     
                     <div v-else class="space-y-3 max-h-[28rem] overflow-y-auto pr-2 mb-4">
-                        <div v-for="(item, index) in cart" :key="index" class="bg-gray-900 rounded border border-gray-700 p-3">
+                        <div v-for="(item, index) in cart" :key="index" class="bg-slate-50 dark:bg-slate-950/60 rounded-xl border border-slate-200 dark:border-slate-800 p-3 transition-colors">
                             <div class="flex justify-between items-center">
                                 <div>
-                                    <div class="font-bold text-sm">{{ item.product_name }}</div>
-                                    <div class="text-xs text-gray-400">{{ item.size_name }}</div>
+                                    <div class="font-bold text-sm text-slate-900 dark:text-white">{{ item.product_name }}</div>
+                                    <div class="text-xs text-slate-500 dark:text-slate-400">{{ item.size_name }}</div>
                                 </div>
                                 <div class="flex items-center space-x-3">
-                                    <span class="font-bold text-sm text-orange-400">{{ item.price.toFixed(2) }} zł</span>
-                                    <button @click="removeFromCart(index)" class="text-red-400 hover:text-red-600 text-sm">✕</button>
+                                    <span class="font-bold text-sm text-orange-600 dark:text-orange-400 font-mono">{{ item.price.toFixed(2) }} zł</span>
+                                    <button @click="removeFromCart(index)" class="text-red-500 hover:text-red-700 dark:text-red-400 dark:hover:text-red-600 p-1 rounded-lg transition cursor-pointer">
+                                        <X class="w-4 h-4" />
+                                    </button>
                                 </div>
                             </div>
 
@@ -158,39 +185,42 @@ const submitOrder = () => {
                                 <span 
                                     v-for="mod in item.modifiers" 
                                     :key="mod.ingredient_id"
-                                    :class="mod.action === 'ADD' ? 'bg-green-900/60 text-green-300 border-green-700' : 'bg-red-900/60 text-red-300 border-red-700'"
-                                    class="text-[10px] px-2 py-0.5 rounded border font-semibold uppercase"
+                                    :class="mod.action === 'ADD' ? 'bg-emerald-100 text-emerald-800 border-emerald-300 dark:bg-emerald-900/60 dark:text-emerald-300 dark:border-emerald-700' : 'bg-red-100 text-red-800 border-red-300 dark:bg-red-900/60 dark:text-red-300 dark:border-red-700'"
+                                    class="text-[10px] px-2 py-0.5 rounded-md border font-semibold uppercase"
                                 >
                                     {{ mod.action === 'ADD' ? '+' : 'bez:' }} {{ mod.name }}
                                 </span>
                             </div>
 
-                            <div class="mt-2 pt-2 border-t border-gray-800 flex justify-between items-center">
+                            <div class="mt-2 pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-between items-center">
                                 <button 
                                     @click="activeModifierIndex = activeModifierIndex === index ? null : index"
-                                    class="text-xs font-semibold text-orange-400 hover:text-orange-300 flex items-center"
+                                    class="text-xs font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-700 dark:hover:text-orange-300 flex items-center space-x-1 cursor-pointer"
                                 >
-                                    {{ activeModifierIndex === index ? '🔼 Ukryj modyfikatory' : '🔽 Składniki / Modyfikacje' }}
+                                    <component :is="activeModifierIndex === index ? ChevronUp : ChevronDown" class="w-4 h-4 shrink-0" />
+                                    <span>{{ activeModifierIndex === index ? 'Ukryj modyfikatory' : 'Składniki / Modyfikacje' }}</span>
                                 </button>
                             </div>
 
-                            <div v-if="activeModifierIndex === index" class="mt-3 pt-3 border-t border-gray-800 space-y-2 bg-gray-950 p-2 rounded">
+                            <div v-if="activeModifierIndex === index" class="mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2 bg-slate-100 dark:bg-slate-950 p-2.5 rounded-xl transition-colors">
                                 <div v-for="ing in ingredients" :key="ing.id" class="flex justify-between items-center text-xs">
-                                    <span class="text-gray-300 font-medium">{{ ing.name }}</span>
+                                    <span class="text-slate-700 dark:text-slate-300 font-medium">{{ ing.name }}</span>
                                     <div class="flex space-x-1">
                                         <button 
                                             @click="toggleModifier(index, ing, 'ADD')"
-                                            :class="hasModifier(index, ing.id, 'ADD') ? 'bg-green-600 text-white font-bold' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'"
-                                            class="px-2 py-1 rounded text-[10px] transition-colors"
+                                            :class="hasModifier(index, ing.id, 'ADD') ? 'bg-emerald-600 text-white font-bold' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700'"
+                                            class="px-2 py-1 rounded-md text-[10px] transition-colors cursor-pointer flex items-center space-x-0.5"
                                         >
-                                            + EXTRA
+                                            <Plus class="w-3 h-3" />
+                                            <span>EXTRA</span>
                                         </button>
                                         <button 
                                             @click="toggleModifier(index, ing, 'REMOVE')"
-                                            :class="hasModifier(index, ing.id, 'REMOVE') ? 'bg-red-600 text-white font-bold' : 'bg-gray-800 text-gray-400 hover:bg-gray-700'"
-                                            class="px-2 py-1 rounded text-[10px] transition-colors"
+                                            :class="hasModifier(index, ing.id, 'REMOVE') ? 'bg-red-600 text-white font-bold' : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-400 hover:bg-slate-300 dark:hover:bg-slate-700'"
+                                            class="px-2 py-1 rounded-md text-[10px] transition-colors cursor-pointer flex items-center space-x-0.5"
                                         >
-                                            BEZ
+                                            <Minus class="w-3 h-3" />
+                                            <span>BEZ</span>
                                         </button>
                                     </div>
                                 </div>
@@ -199,42 +229,42 @@ const submitOrder = () => {
                         </div>
                     </div>
 
-                    <div class="border-t border-gray-700 pt-4 space-y-4">
+                    <div class="border-t border-slate-200 dark:border-slate-800 pt-4 space-y-4">
                         <div>
-                            <label class="block text-xs font-semibold text-gray-400 uppercase mb-2">Typ Zamówienia</label>
-                            <select v-model="form.type" class="w-full bg-gray-700 border border-gray-650 rounded p-2 text-sm focus:bg-gray-800 focus:border-orange-500 text-white cursor-pointer font-medium">
-                                <option value="lokal">Konsumpcja na miejscu</option>
-                                <option value="wynos">Na wynos</option>
-                                <option value="dostawa">Dostawa pod adres</option>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-2">Typ Zamówienia</label>
+                            <select v-model="form.type" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-sm focus:outline-none focus:border-orange-500 text-slate-900 dark:text-white cursor-pointer font-medium transition">
+                                <option value="lokal" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Konsumpcja na miejscu</option>
+                                <option value="wynos" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Na wynos</option>
+                                <option value="dostawa" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Dostawa pod adres</option>
                             </select>
                         </div>
 
                         <div v-if="form.type === 'dostawa'">
-                            <label class="block text-xs font-semibold text-gray-400 uppercase mb-2">Adres Dostawy (Białystok)</label>
-                            <input v-model="form.delivery_address" type="text" placeholder="np. ul. Legionowa 10/2" class="w-full bg-gray-700 border border-gray-650 rounded p-2 text-sm focus:border-orange-500 text-white" />
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-2">Adres Dostawy (Białystok)</label>
+                            <input v-model="form.delivery_address" type="text" placeholder="np. ul. Legionowa 10/2" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-sm focus:outline-none focus:border-orange-500 text-slate-900 dark:text-white placeholder-slate-400 transition" />
                         </div>
 
                         <div>
-                            <label class="block text-xs font-semibold text-gray-400 uppercase mb-2">Płatność</label>
-                            <select v-model="form.payment_method" class="w-full bg-gray-700 border border-gray-650 rounded p-2 text-sm focus:bg-gray-800 focus:border-orange-500 text-white cursor-pointer font-medium">
-                                <option value="karta">Karta płatnicza</option>
-                                <option value="gotowka">Gotówka</option>
-                                <option value="BLIK">BLIK</option>
+                            <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase mb-2">Płatność</label>
+                            <select v-model="form.payment_method" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-sm focus:outline-none focus:border-orange-500 text-slate-900 dark:text-white cursor-pointer font-medium transition">
+                                <option value="karta" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Karta płatnicza</option>
+                                <option value="gotowka" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">Gotówka</option>
+                                <option value="BLIK" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">BLIK</option>
                             </select>
                         </div>
                     </div>
                 </div>
 
-                <div class="border-t border-gray-700 pt-4 mt-6">
+                <div class="border-t border-slate-200 dark:border-slate-800 pt-4 mt-6">
                     <div class="flex justify-between items-center mb-4">
-                        <span class="text-gray-400 font-semibold">Razem do zapłaty:</span>
-                        <span class="text-2xl font-black text-orange-500">{{ cartTotal }} zł</span>
+                        <span class="text-slate-500 dark:text-slate-400 font-semibold">Razem do zapłaty:</span>
+                        <span class="text-2xl font-black text-orange-600 dark:text-orange-500 font-mono">{{ cartTotal }} zł</span>
                     </div>
 
                     <button 
                         @click="submitOrder"
                         :disabled="cart.length === 0 || form.processing"
-                        class="w-full bg-orange-600 hover:bg-orange-500 disabled:bg-gray-700 disabled:text-gray-500 font-bold py-3 px-4 rounded-lg transition-colors tracking-wide uppercase text-sm"
+                        class="w-full bg-orange-600 hover:bg-orange-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 dark:disabled:text-slate-500 text-white font-bold py-3 px-4 rounded-xl transition-colors tracking-wide uppercase text-sm cursor-pointer shadow-md"
                     >
                         {{ form.processing ? 'Przetwarzanie...' : 'Zatwierdź i Wyślij (Zapisz w DB)' }}
                     </button>

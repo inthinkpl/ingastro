@@ -91,13 +91,29 @@ const googleMapsUrl = computed(() => {
 const getStatusBadge = (status) => {
     switch (status) {
         case 'w_dostawie':
-            return { label: 'W trasie', bg: 'bg-emerald-950 text-emerald-400 border-emerald-800', icon: Car };
+            return { 
+                label: 'W trasie', 
+                bg: 'bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800', 
+                icon: Car 
+            };
         case 'gotowe':
-            return { label: 'Gotowe do odbioru', bg: 'bg-amber-950 text-amber-400 border-amber-800', icon: CheckCircle2 };
+            return { 
+                label: 'Gotowe do odbioru', 
+                bg: 'bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-800', 
+                icon: CheckCircle2 
+            };
         case 'w_przygotowaniu':
-            return { label: 'W piecu', bg: 'bg-orange-950 text-orange-400 border-orange-800', icon: Flame };
+            return { 
+                label: 'W piecu', 
+                bg: 'bg-orange-50 dark:bg-orange-950 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-800', 
+                icon: Flame 
+            };
         default:
-            return { label: 'Nowe', bg: 'bg-blue-950 text-blue-400 border-blue-800', icon: Sparkles };
+            return { 
+                label: 'Nowe', 
+                bg: 'bg-blue-50 dark:bg-blue-950 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-800', 
+                icon: Sparkles 
+            };
     }
 };
 
@@ -194,26 +210,28 @@ const completeOrder = (orderId) => {
 </script>
 
 <template>
-    <div class="min-h-screen bg-slate-950 text-white p-4 font-sans space-y-4">
+    <div class="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white p-4 font-sans space-y-4 transition-colors duration-200">
         
         <!-- NAGŁÓWEK KIEROWCY -->
-        <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800 space-y-3 shadow-xl">
+        <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 shadow-md dark:shadow-xl transition-colors">
             <div class="flex justify-between items-center">
                 <div class="flex items-center space-x-2.5">
-                    <div class="p-2 bg-amber-500/10 border border-amber-500/20 text-amber-500 rounded-xl">
+                    <div class="p-2 bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-500 rounded-xl shrink-0">
                         <Car class="w-5 h-5" />
                     </div>
                     <div>
-                        <h1 class="text-base font-black text-amber-400 uppercase tracking-wider">
+                        <h1 class="text-base font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">
                             Panel Kuriera
                         </h1>
-                        <p class="text-[11px] text-slate-400">Aktywne pozycje na trasie: <strong class="text-white font-mono">{{ orders?.length || 0 }}</strong></p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Aktywne pozycje na trasie: <strong class="text-slate-900 dark:text-white font-mono">{{ orders?.length || 0 }}</strong></p>
                     </div>
                 </div>
                 
                 <button 
                     @click="enableAudio" 
-                    :class="isAudioEnabled ? 'bg-emerald-950/80 text-emerald-400 border-emerald-800' : 'bg-amber-600 text-white font-black animate-pulse'"
+                    :class="isAudioEnabled 
+                        ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' 
+                        : 'bg-amber-600 text-white border-amber-600 font-black animate-pulse'"
                     class="px-3 py-2 rounded-xl text-xs border flex items-center space-x-1.5 transition shadow cursor-pointer"
                 >
                     <Volume2 v-if="isAudioEnabled" class="w-4 h-4" />
@@ -234,15 +252,15 @@ const completeOrder = (orderId) => {
         </div>
 
         <!-- MAPA -->
-        <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden h-56 w-full relative z-10 shadow-md">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden h-56 w-full relative z-10 shadow-md transition-colors">
             <div id="driver-map" class="h-full w-full"></div>
         </div>
 
         <!-- LISTA PUNKTÓW -->
         <div class="space-y-3">
-            <h2 class="text-xs font-black text-slate-400 uppercase tracking-wider pl-1">Lista Zamówień:</h2>
+            <h2 class="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider pl-1">Lista Zamówień:</h2>
 
-            <div v-for="(order, idx) in (orders || [])" :key="order.id" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-md">
+            <div v-for="(order, idx) in (orders || [])" :key="order.id" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-md transition-colors">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-start space-x-3">
                         <div :class="order.status === 'w_dostawie' ? 'bg-emerald-600' : 'bg-amber-500'" class="h-8 w-8 rounded-full text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5 shadow">
@@ -251,7 +269,7 @@ const completeOrder = (orderId) => {
 
                         <div class="space-y-1">
                             <div class="flex items-center space-x-2 flex-wrap gap-1">
-                                <h3 class="font-bold text-xs uppercase text-white flex items-center space-x-1">
+                                <h3 class="font-bold text-xs uppercase text-slate-900 dark:text-white flex items-center space-x-1">
                                     <MapPin class="w-3.5 h-3.5 text-amber-500 shrink-0" />
                                     <span>{{ order.delivery_address }}</span>
                                 </h3>
@@ -262,19 +280,19 @@ const completeOrder = (orderId) => {
                                 </span>
                             </div>
 
-                            <p class="text-[11px] text-slate-400 font-medium">
-                                Zamówienie #{{ order.id }} — <span class="text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span> ({{ order.payment_method }})
+                            <p class="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                                Zamówienie #{{ order.id }} — <span class="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span> ({{ order.payment_method }})
                             </p>
 
-                            <p v-if="order.phone" class="text-[11px] text-amber-400 font-mono font-bold flex items-center space-x-1 pt-0.5">
+                            <p v-if="order.phone" class="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-bold flex items-center space-x-1 pt-0.5">
                                 <Phone class="w-3 h-3 text-amber-500" />
-                                <a :href="'tel:' + order.phone" class="underline hover:text-amber-300">{{ order.phone }}</a>
+                                <a :href="'tel:' + order.phone" class="underline hover:text-amber-700 dark:hover:text-amber-300">{{ order.phone }}</a>
                             </p>
                         </div>
                     </div>
                 </div>
 
-                <div class="pt-2 border-t border-slate-800 flex justify-end">
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                     <button 
                         v-if="order.status !== 'w_dostawie'"
                         @click="pickupOrder(order.id)" 
@@ -295,8 +313,8 @@ const completeOrder = (orderId) => {
                 </div>
             </div>
 
-            <div v-if="(orders?.length || 0) === 0" class="text-center py-12 text-slate-500 italic text-xs bg-slate-900/50 rounded-2xl border border-slate-800 flex flex-col items-center justify-center space-y-2">
-                <Utensils class="w-8 h-8 text-slate-600" />
+            <div v-if="(orders?.length || 0) === 0" class="text-center py-12 text-slate-500 dark:text-slate-400 italic text-xs bg-white dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center space-y-2 shadow-sm transition-colors">
+                <Utensils class="w-8 h-8 text-slate-400 dark:text-slate-600" />
                 <span>Brak aktywnych dostaw. Odpocznij chwilę w pizzerii!</span>
             </div>
         </div>

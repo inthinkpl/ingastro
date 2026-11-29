@@ -120,4 +120,46 @@ class PyszneMenuService
 
         return true; // Symulacja udanego eksportu na czas testów
     }
+
+    /**
+     * Wysyła aktualizację statusu zamówienia do API Pyszne.pl
+     */
+    public function updateOrderStatus(string $orderId, string $internalStatus): bool
+    {
+        $integration = \App\Models\PyszneIntegration::first();
+        if (!$integration || !$integration->api_key) {
+            return false;
+        }
+
+        // Mapowanie naszych wewnętrznych statusów na statusy akceptowane przez API dostawców (Hubrise / Takeaway API)
+        $pyszneStatus = match ($internalStatus) {
+            'w_przygotowaniu' => 'accepted', // Kucharz kliknął "Rozpocznij pracę"
+            'gotowe'          => 'ready',    // Kucharz kliknął "Oznacz jako gotowe"
+            'wydane'          => 'dispatched', // Zamówienie opuściło kuchnię / wydane kurierowi
+            default           => null,
+        };
+
+        if (!$pyszneStatus) return false;
+
+        try {
+            // Symulacja wysyłki do API (odkomentuj w produkcji)
+            /*
+            $response = \Illuminate\Support\Facades\Http::withHeaders([
+                'Authorization' => 'Bearer ' . $integration->api_key,
+                'Content-Type'  => 'application/json',
+            ])->post("https://api.pyszne.pl/v1/orders/{$orderId}/status", [
+                'status' => $pyszneStatus
+            ]);
+            
+            return $response->successful();
+            */
+            
+            \Illuminate\Support\Facades\Log::info("Symulacja: Wysłano status [{$pyszneStatus}] dla zamówienia #{$orderId} do Pyszne.pl");
+            return true;
+
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::error("Błąd aktualizacji statusu w Pyszne.pl: " . $e->getMessage());
+            return false;
+        }
+    }
 }

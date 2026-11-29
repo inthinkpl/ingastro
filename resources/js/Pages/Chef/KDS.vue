@@ -43,15 +43,15 @@ onUnmounted(() => {
 
     <!-- Ukrywamy sidebar tylko jeśli zalogowany użytkownik ma rolę 'chef' -->
     <AuthenticatedLayout :hide-sidebar="isChef">
-        <div class="min-h-screen bg-[#0B0F19] text-slate-300 p-6 font-sans">
+        <div class="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 p-6 font-sans transition-colors duration-200">
             
             <KdsHeader :active-orders-count="orders.length" :show-logout="isChef" />
 
             <div v-if="orders.length === 0" class="flex flex-col items-center justify-center py-28 text-center space-y-3">
-                <div class="h-16 w-16 rounded-full bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-600">
+                <div class="h-16 w-16 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-400 dark:text-slate-600 shadow-sm transition-colors">
                     <UtensilsCrossed class="w-8 h-8" />
                 </div>
-                <p class="text-sm text-slate-500 font-medium">Brak aktywnych zamówień do realizacji. Kuchnia jest czysta!</p>
+                <p class="text-sm text-slate-500 dark:text-slate-400 font-medium">Brak aktywnych zamówień do realizacji. Kuchnia jest czysta!</p>
             </div>
 
             <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">

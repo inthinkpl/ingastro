@@ -109,7 +109,7 @@ const handleClose = () => {
 const submitAdd = () => {
     addForm.post(route('manager.products.store'), {
         preserveScroll: true,
-        forceFormData: true, // 👈 KLUCZOWE: Wymusza poprawne przesyłanie plików i tablic
+        forceFormData: true,
         onSuccess: () => {
             isCustomCategory.value = false;
             addForm.reset();
@@ -123,15 +123,16 @@ const submitAdd = () => {
 </script>
 
 <template>
-    <div v-if="isOpen" class="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-lg shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto">
+    <div v-if="isOpen" class="fixed inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-lg shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto transition-colors duration-200">
             
-            <div class="border-b border-slate-800 pb-3 flex justify-between items-center sticky top-0 bg-slate-900 z-10">
-                <h3 class="text-xs font-bold text-amber-500 uppercase tracking-widest flex items-center space-x-2">
+            <!-- HEADER MODALA -->
+            <div class="border-b border-slate-100 dark:border-slate-800 pb-3 flex justify-between items-center sticky top-0 bg-white dark:bg-slate-900 z-10">
+                <h3 class="text-xs font-bold text-amber-600 dark:text-amber-500 uppercase tracking-widest flex items-center space-x-2">
                     <Plus class="w-4 h-4" />
                     <span>Dodaj Nową Pozycję w Menu</span>
                 </h3>
-                <button type="button" @click="handleClose" class="text-slate-500 hover:text-white p-1 cursor-pointer">
+                <button type="button" @click="handleClose" class="text-slate-400 hover:text-slate-600 dark:hover:text-white p-1 cursor-pointer transition">
                     <X class="w-5 h-5" />
                 </button>
             </div>
@@ -139,19 +140,25 @@ const submitAdd = () => {
             <form @submit.prevent="submitAdd" class="space-y-4 text-xs">
                 <!-- NAZWA POTRAWY -->
                 <div>
-                    <label class="block font-bold text-slate-400 uppercase mb-1">Nazwa potrawy</label>
-                    <input v-model="addForm.name" type="text" placeholder="np. Spaghetti Carbonara / Pizza Capricciosa" class="w-full bg-[#0B0F19] border border-slate-800 rounded-xl p-2.5 text-white font-medium focus:border-red-500" required />
-                    <span v-if="addForm.errors.name" class="text-red-400 block mt-1">{{ addForm.errors.name }}</span>
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Nazwa potrawy</label>
+                    <input 
+                        v-model="addForm.name" 
+                        type="text" 
+                        placeholder="np. Spaghetti Carbonara / Pizza Capricciosa" 
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition" 
+                        required 
+                    />
+                    <span v-if="addForm.errors.name" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.name }}</span>
                 </div>
 
                 <!-- KATEGORIA -->
                 <div>
                     <div class="flex justify-between items-center mb-1">
-                        <label class="block font-bold text-slate-400 uppercase">Kategoria</label>
+                        <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase">Kategoria</label>
                         <button 
                             type="button" 
                             @click="toggleCategoryMode" 
-                            class="text-[11px] text-amber-500 hover:text-amber-400 font-bold uppercase transition cursor-pointer"
+                            class="text-[11px] text-amber-600 dark:text-amber-500 hover:text-amber-500 dark:hover:text-amber-400 font-bold uppercase transition cursor-pointer"
                         >
                             {{ isCustomCategory ? '← Wybierz z listy' : '+ Wpisz nową' }}
                         </button>
@@ -160,10 +167,12 @@ const submitAdd = () => {
                     <select 
                         v-if="!isCustomCategory" 
                         v-model="addForm.category" 
-                        class="w-full bg-[#0B0F19] border border-slate-800 rounded-xl p-2.5 text-white font-medium focus:border-red-500 cursor-pointer" 
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-medium focus:border-red-500 focus:outline-none cursor-pointer transition" 
                         required
                     >
-                        <option v-for="cat in categories" :key="cat" :value="cat">{{ cat }}</option>
+                        <option v-for="cat in categories" :key="cat" :value="cat" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                            {{ cat }}
+                        </option>
                     </select>
 
                     <input 
@@ -171,20 +180,20 @@ const submitAdd = () => {
                         v-model="addForm.category" 
                         type="text" 
                         placeholder="np. Makarony, Desery, Burger..." 
-                        class="w-full bg-[#0B0F19] border border-slate-800 rounded-xl p-2.5 text-white font-medium focus:border-red-500" 
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition" 
                         required 
                     />
-                    <span v-if="addForm.errors.category" class="text-red-400 block mt-1">{{ addForm.errors.category }}</span>
+                    <span v-if="addForm.errors.category" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.category }}</span>
                 </div>
 
                 <!-- WARIANTY ROZMIARÓW I CEN -->
-                <div class="space-y-2 border-t border-b border-slate-800 py-3">
+                <div class="space-y-2 border-t border-b border-slate-100 dark:border-slate-800 py-3">
                     <div class="flex justify-between items-center">
-                        <label class="block font-bold text-amber-500 uppercase">Warianty i Ceny (np. Mała / Duża / Porcja)</label>
+                        <label class="block font-bold text-amber-600 dark:text-amber-500 uppercase">Warianty i Ceny (np. Mała / Duża / Porcja)</label>
                         <button 
                             type="button" 
                             @click="applyPreset" 
-                            class="text-[10px] text-slate-400 hover:text-amber-400 font-bold uppercase flex items-center space-x-1 cursor-pointer"
+                            class="text-[10px] text-slate-500 dark:text-slate-400 hover:text-amber-600 dark:hover:text-amber-400 font-bold uppercase flex items-center space-x-1 cursor-pointer transition"
                         >
                             <Wand2 class="w-3 h-3 text-amber-500" />
                             <span>Załaduj warianty dla: {{ addForm.category || 'Kategorii' }}</span>
@@ -192,12 +201,12 @@ const submitAdd = () => {
                     </div>
 
                     <div class="space-y-2">
-                        <div v-for="(v, idx) in addForm.variants" :key="idx" class="flex items-center space-x-2 bg-[#0B0F19] p-2 rounded-xl border border-slate-800">
+                        <div v-for="(v, idx) in addForm.variants" :key="idx" class="flex items-center space-x-2 bg-slate-50 dark:bg-[#0B0F19] p-2 rounded-xl border border-slate-200 dark:border-slate-800">
                             <input 
                                 v-model="v.size_name" 
                                 type="text" 
                                 placeholder="Rozmiar / Porcja (np. 350g, 42cm, 0.5l)" 
-                                class="w-2/3 bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-white" 
+                                class="w-2/3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none" 
                                 required 
                             />
                             
@@ -207,29 +216,29 @@ const submitAdd = () => {
                                     type="number" 
                                     step="0.01" 
                                     placeholder="Cena" 
-                                    class="w-full bg-slate-900 border border-slate-800 rounded-lg p-2 text-xs text-amber-400 font-mono font-bold pr-6 text-right" 
+                                    class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-xs text-amber-600 dark:text-amber-400 font-mono font-bold pr-6 text-right focus:outline-none" 
                                     required 
                                 />
-                                <span class="absolute right-2 top-2 text-[10px] text-slate-500 font-bold">zł</span>
+                                <span class="absolute right-2 top-2 text-[10px] text-slate-400 dark:text-slate-500 font-bold">zł</span>
                             </div>
 
                             <button 
                                 type="button" 
                                 @click="removeVariantRow(idx)" 
                                 :disabled="addForm.variants.length === 1"
-                                class="text-slate-600 hover:text-red-400 disabled:opacity-20 p-1 cursor-pointer"
+                                class="text-slate-400 hover:text-red-500 dark:hover:text-red-400 disabled:opacity-20 p-1 cursor-pointer transition"
                             >
                                 <Trash2 class="w-4 h-4" />
                             </button>
                         </div>
                     </div>
 
-                    <span v-if="addForm.errors.variants" class="text-red-400 block mt-1">{{ addForm.errors.variants }}</span>
+                    <span v-if="addForm.errors.variants" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.variants }}</span>
 
                     <button 
                         type="button" 
                         @click="addVariantRow" 
-                        class="w-full border border-dashed border-slate-800 hover:border-slate-700 text-slate-400 py-2 rounded-xl text-xs font-bold uppercase transition flex items-center justify-center space-x-1 cursor-pointer"
+                        class="w-full border border-dashed border-slate-300 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-700 text-slate-600 dark:text-slate-400 py-2 rounded-xl text-xs font-bold uppercase transition flex items-center justify-center space-x-1 cursor-pointer"
                     >
                         <Plus class="w-3.5 h-3.5 text-amber-500" />
                         <span>Dodaj kolejny wariant / rozmiar</span>
@@ -238,35 +247,35 @@ const submitAdd = () => {
 
                 <!-- OPIS DANIA -->
                 <div>
-                    <label class="block font-bold text-slate-400 uppercase mb-1">Opis dania</label>
-                    <textarea v-model="addForm.description" rows="2" placeholder="Składniki, opis na stronę..." class="w-full bg-[#0B0F19] border border-slate-800 rounded-xl p-2.5 text-white font-medium focus:border-red-500"></textarea>
-                    <span v-if="addForm.errors.description" class="text-red-400 block mt-1">{{ addForm.errors.description }}</span>
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Opis dania</label>
+                    <textarea v-model="addForm.description" rows="2" placeholder="Składniki, opis na stronę..." class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition"></textarea>
+                    <span v-if="addForm.errors.description" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.description }}</span>
                 </div>
 
                 <!-- ZDJĘCIE -->
                 <div>
-                    <label class="block font-bold text-slate-400 uppercase mb-1 flex items-center space-x-1">
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1 flex items-center space-x-1">
                         <Upload class="w-3.5 h-3.5 text-amber-500" />
                         <span>Zdjęcie potrawy</span>
                     </label>
                     <input 
-    type="file" 
-    @change="e => addForm.image = e.target.files[0]" 
-    class="w-full bg-[#0B0F19] border border-slate-800 rounded-xl p-2 text-white font-medium focus:border-red-500" 
-    accept="image/*" 
-/>
-                    <span v-if="addForm.errors.image" class="text-red-400 block mt-1">{{ addForm.errors.image }}</span>
+                        type="file" 
+                        @change="e => addForm.image = e.target.files[0]" 
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-slate-900 dark:text-white font-medium focus:border-red-500 transition" 
+                        accept="image/*" 
+                    />
+                    <span v-if="addForm.errors.image" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.image }}</span>
                 </div>
 
                 <!-- AKTYWNY -->
                 <div class="flex items-center space-x-2 py-1">
-                    <input type="checkbox" v-model="addForm.is_active" id="add_active" class="rounded border-slate-800 bg-[#0B0F19] text-red-600 focus:ring-0 h-4 w-4 cursor-pointer" />
-                    <label for="add_active" class="font-bold text-slate-300 uppercase select-none cursor-pointer">Pozycja aktywna w menu</label>
+                    <input type="checkbox" v-model="addForm.is_active" id="add_active" class="rounded border-slate-300 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] text-red-600 focus:ring-0 h-4 w-4 cursor-pointer" />
+                    <label for="add_active" class="font-bold text-slate-700 dark:text-slate-300 uppercase select-none cursor-pointer">Pozycja aktywna w menu</label>
                 </div>
 
-                <!-- PRZYCISKI -->
-                <div class="flex space-x-3 pt-3 border-t border-slate-800">
-                    <button type="button" @click="handleClose" class="w-1/3 bg-[#0B0F19] hover:bg-slate-800 border border-slate-800 text-slate-400 py-3 rounded-xl font-bold uppercase transition cursor-pointer">
+                <!-- PRZYCISK FOOTER -->
+                <div class="flex space-x-3 pt-3 border-t border-slate-100 dark:border-slate-800">
+                    <button type="button" @click="handleClose" class="w-1/3 bg-slate-100 dark:bg-[#0B0F19] hover:bg-slate-200 dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 py-3 rounded-xl font-bold uppercase transition cursor-pointer">
                         Anuluj
                     </button>
                     <button type="submit" :disabled="addForm.processing" class="w-2/3 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-700 hover:to-amber-600 font-bold text-white py-3 rounded-xl uppercase tracking-wider transition shadow-lg cursor-pointer disabled:opacity-50">

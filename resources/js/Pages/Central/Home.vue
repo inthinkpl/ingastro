@@ -4,7 +4,7 @@ import { Head, Link } from '@inertiajs/vue3';
 import { 
     Utensils, ShoppingCart, ChefHat, Truck, PackageCheck, 
     Gift, Clock, CheckCircle2, ArrowRight, ShieldCheck, Sparkles, Zap, Calculator,
-    Building2, Store, Coffee, Pizza, Flame, Check, Monitor, Smartphone, Layers
+    Building2, Store, Coffee, Pizza, Flame, Check, Monitor, Smartphone, Layers, Share2
 } from 'lucide-vue-next';
 
 // Domyślne moduły w ofercie z cenami dla każdego typu gastronomii
@@ -16,6 +16,8 @@ const modules = ref([
     { key: 'inventory_bom', name: 'Magazyn & Receptury BOM', price: 49, icon: PackageCheck, desc: 'Automatyczne schodzenie surowców ze stanu po każdym sprzedanym daniu, kebabie, pizzie czy napoju.' },
     { key: 'loyalty', name: 'Program Lojalnościowy & Kody', price: 39, icon: Gift, desc: 'Karty stałego klienta, punkty za zakupy, SMS OTP i automatyczne rabaty powracające.' },
     { key: 'rcp', name: 'Rejestracja Czasu Pracy (RCP)', price: 29, icon: Clock, desc: 'Ewidencja godzin pracy kelnerów, kucharzy i kurierów, kontrola pauz i wyliczanie wypłat.' },
+    { key: 'pyszne_integration', name: 'Integracja Pyszne.pl (KDS & BOM)', price: 79, icon: Share2, desc: 'Automatyczny odbiór zamówień z Pyszne.pl na Ekran Kuchenny (KDS) oraz zdejmowanie surowców ze stanu (BOM). Dwukierunkowa synchronizacja statusów.' },
+    { key: 'multi_location', name: 'Moduł Sieciowy Multi-Lokal', price: 99, icon: Building2, desc: 'Zarządzanie wieloma punktami gastronomicznymi z jednego konta. Osobne KDS, magazyny i rozliczenia.' }
 ]);
 
 // Aktywna zakładka w podglądzie ekranów modułów
@@ -34,7 +36,7 @@ const modulePreviews = [
     },
     {
         key: 'kds',
-        title: 'Ekran Kuchenny KDS (Kitchen Display System)',
+        title: 'Ekran Kuchenny KDS',
         tagline: 'Koniec z gubieniem papierowych bonów na kuchni',
         description: 'Zamówienia z kasy POS i sklepu online natychmiast trafiają na ekrany kucharzy i pizzaiolo. Domyślny timer podświetla dania wymagające natychmiastowej uwagi, co drastycznie skraca czas oczekiwania gości.',
         bullets: ['Grupowanie dań według sekcji (grill, piec, zimna płyta)', 'Statusy przygotowania w czasie rzeczywistym', 'Sygnał dźwiękowy dla nowych zamówień'],
@@ -43,7 +45,7 @@ const modulePreviews = [
     },
     {
         key: 'delivery',
-        title: 'Moduł & Aplikacja dla Kurierów',
+        title: 'Aplikacja dla Kurierów',
         tagline: 'Brak pomyłek w adresach i pełna kontrola nad gotówką',
         description: 'Aplikacja mobilna dla kierowców pokazuje trasę, nawiguje do klienta i pozwala na szybki kontakt telefoniczny 1 kliknięciem. Menedżer w lokalu widzi pozycję kurierów na mapie oraz rozlicza zebraną gotówkę.',
         bullets: ['Automatyczne przydzielanie stref dostaw z opłatami', 'Interaktywna mapa i GPS dla kierowców', 'Szybkie rozliczanie zmian i zebranej gotówki'],
@@ -76,6 +78,24 @@ const modulePreviews = [
         bullets: ['Osobiste kody PIN dla pracowników', 'Kontrola pauz i nadgodzin', 'Eksport raportów do rozliczeń wypłat'],
         badge: 'Kadry & Zespół',
         image: 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80'
+    },
+    {
+        key: 'pyszne_integration',
+        title: 'Integracja Pyszne.pl',
+        tagline: 'Automatyzacja zamówień ze znanego portalu bez przepisywania',
+        description: 'Zamówienia z Pyszne.pl wpadają bezpośrednio na ekran kuchni (KDS) z zachowaniem wszystkich modyfikatorów. Po przygotowaniu dania, system automatycznie aktualizuje status u klienta i zdejmuje składniki z magazynu lokalnego.',
+        bullets: ['Brak ręcznego przepisywania zamówień na kasę', 'Dwukierunkowa synchronizacja statusów (Klient wie, że pizza w piecu)', 'Pełne rozliczenie zużycia surowców z receptur'],
+        badge: 'Integracje & Automatyzacja',
+        image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80' // Możesz podmienić link do zdjęcia na własny
+    },
+    {
+        key: 'multi_location',
+        title: 'Moduł Sieciowy Multi-Lokal (Sieciówki & Multi-Branch)',
+        tagline: 'Zarządzaj całą siecią lokali z jednego panela centrali',
+        description: 'Prowadzisz restaurację w kilku punktach miasta lub sieć franczyzową? Moduł Multi-Lokal pozwala na przełączanie się między lokalami jednym kliknięciem, osobne ekrany KDS dla każdej kuchni oraz niezależne bazy magazynowe.',
+        bullets: ['Centralne zarządzanie menu dla wszystkich punktów', 'Osobne KDS, stany magazynowe i raporty dla każdego lokalu', 'Szybkie przełączanie kontekstu punktu w panelu'],
+        badge: 'Sieciówki & Multi-Branch',
+        image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80'
     }
 ];
 
@@ -113,7 +133,7 @@ const calculatedTotal = computed(() => {
 </script>
 
 <template>
-    <Head title="Inastro - Elastyczny System ERP dla Kebaba, Pizzerii i Gastronomii" />
+    <Head title="Inastro - Elastyczny System do zarządzania lokalami gastronomicznymi" />
 
     <div class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
         

@@ -43,17 +43,23 @@ foreach ($centralDomains as $index => $domain) {
 
         // 👑 Panel Centralny Super Admina (Central HQ)
         Route::prefix('super-admin')->group(function () use ($index) {
-            $dashRoute = Route::get('/', [CentralAdminController::class, 'index']);
-            $storeRoute = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
-            $updateRoute = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
-            $updateModuleRoute = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
-            $updateEmailRoute = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
-            $testEmailRoute = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
+            $dashRoute          = Route::get('/', [CentralAdminController::class, 'index']);
+            $storeRoute         = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
+            $updateRoute        = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
+            $archiveRoute       = Route::put('/tenants/{tenant}/archive', [CentralAdminController::class, 'archiveTenant']);
+            $restoreRoute       = Route::put('/tenants/{id}/restore', [CentralAdminController::class, 'restoreTenant']);
+            $forceDeleteRoute   = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
+            $updateModuleRoute  = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
+            $updateEmailRoute   = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
+            $testEmailRoute     = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
 
             if ($index === 0) {
                 $dashRoute->name('central.admin.dashboard');
                 $storeRoute->name('central.admin.tenants.store');
                 $updateRoute->name('central.admin.tenants.subscription.update');
+                $archiveRoute->name('central.admin.tenants.archive');
+                $restoreRoute->name('central.admin.tenants.restore');
+                $forceDeleteRoute->name('central.admin.tenants.force_delete');
                 $updateModuleRoute->name('central.admin.modules.update');
                 $updateEmailRoute->name('central.admin.email-templates.update');
                 $testEmailRoute->name('central.admin.email-templates.test');

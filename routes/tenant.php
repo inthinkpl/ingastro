@@ -17,12 +17,14 @@ use App\Http\Controllers\Shop\LoyaltyShopController;
 
 // IMPORTY KONTROLERÓW PANELU ERP
 use App\Http\Controllers\Admin\SettingsController;
+use App\Http\Controllers\Admin\StoreAppearanceController; // 👈 DODANY IMPORT
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\DiscountCodeController;
 use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\OrderAdminController;
 use App\Http\Controllers\Admin\WarehouseController;
 use App\Http\Controllers\Admin\PyszneIntegrationController;
+use App\Http\Controllers\Admin\LocationController;
 
 use App\Http\Controllers\Manager\ProductController;
 use App\Http\Controllers\Manager\DeliveryZoneController;
@@ -132,7 +134,16 @@ Route::middleware([
     */
     Route::middleware(['auth', 'verified'])->group(function () {
 
-        Route::get('/dashboard', function () { return Inertia::render('Dashboard'); })->name('dashboard');
+       Route::get('/dashboard', function () {
+        $role = auth()->user()?->role;
+
+            return match ($role) {
+                'chef'   => redirect()->route('kds.index'),
+                'driver' => redirect()->route('driver.dashboard'),
+                'staff'  => redirect()->route('pos.index'),
+                default  => app(\App\Http\Controllers\TenantDashboardController::class)->index(),
+            };
+        })->name('dashboard');
 
         /*
          * ─── 💳 INICJALIZACJA PŁATNOŚCI ZA SUBSKRYPCJĘ SAAS DLA TENANTA (A LA CARTE) ───
@@ -161,6 +172,12 @@ Route::middleware([
 
         Route::middleware(['role:admin,manager'])->prefix('admin')->name('admin.')->group(function () {
 
+            // 🏢 Zarządzanie Lokalami (Moduł Multi-Location)
+            Route::get('/locations', [LocationController::class, 'index'])->name('locations.index');
+            Route::post('/locations', [LocationController::class, 'store'])->name('locations.store');
+            Route::put('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
+            Route::post('/locations/switch', [LocationController::class, 'switchLocation'])->name('locations.switch');
+
             // 📄 Pobieranie Faktury Subskrypcyjnej PDF
             Route::get('/subscription/invoice/{invoice}/download', [SubscriptionInvoiceController::class, 'download'])->name('subscription.invoice.download');
 
@@ -175,6 +192,9 @@ Route::middleware([
             Route::get('/settings', [SettingsController::class, 'edit'])->middleware('permission:settings.general')->name('settings.edit');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('permission:settings.general')->name('settings.save');
             Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->middleware('permission:settings.general')->name('settings.notifications.update');
+            
+            // 🎨 Ustawienia Motywu Sklepu E-Commerce
+            Route::patch('/settings/theme', [StoreAppearanceController::class, 'updateTheme'])->middleware('permission:settings.general')->name('settings.updateTheme');
 
             // 🔗 Integracja Pyszne.pl
             Route::get('/integrations/pyszne', [PyszneIntegrationController::class, 'index'])->name('integrations.pyszne');

@@ -6,6 +6,7 @@ use App\Models\Ingredient;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
+use App\Models\SystemSetting;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -97,15 +98,16 @@ class TenantDatabaseSeeder extends Seeder
             ]
         );
 
-        // 6. Ustawienia lokalu
+        // 6. Ustawienia lokalu (w tym domyślny motyw e-commerce)
         $settings = [
-            ['key' => 'restaurant_name', 'value' => 'Pizzeria ' . ucfirst($tenantDomain)],
+            ['key' => 'restaurant_name', 'value' => 'Lokal ' . ucfirst($tenantDomain)],
             ['key' => 'restaurant_address', 'value' => 'ul. Legionowa 10, Białystok'],
             ['key' => 'restaurant_phone', 'value' => '+48 85 123 45 67'],
             ['key' => 'payment_gateway', 'value' => 'simulation'],
             ['key' => 'currency', 'value' => 'PLN'],
             ['key' => 'tax_rate', 'value' => '8'],
             ['key' => 'is_open', 'value' => '1'],
+            ['key' => 'theme_mode', 'value' => 'dark'], // 🎨 Domyślny motyw e-commerce tenanta ('dark' lub 'light')
         ];
 
         foreach ($settings as $setting) {

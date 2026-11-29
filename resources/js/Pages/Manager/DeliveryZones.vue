@@ -43,17 +43,16 @@ const handleDelete = (zoneId) => {
     <Head title="Strefy Dostaw - Savona Admin" />
 
     <AuthenticatedLayout>
-        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-[#0B0F19] text-slate-300 min-h-screen">
+        <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">
             
             <!-- NAGŁÓWEK -->
-            <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-800 pb-4">
+            <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                 <div class="flex items-center space-x-3">
-                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-500">
-                        <Map class="w-6 h-6" />
+                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-500">
                     </div>
                     <div>
-                        <h1 class="text-xl font-black text-amber-500 uppercase tracking-wider">Zarządzanie Strefami Dostaw</h1>
-                        <p class="text-xs text-slate-400">Definiuj opłaty, darmowe dostawy oraz przypisuj kierowców do rejonów miasta.</p>
+                        <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Zarządzanie Strefami Dostaw</h1>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Definiuj opłaty, darmowe dostawy oraz przypisuj kierowców do rejonów miasta.</p>
                     </div>
                 </div>
 
@@ -67,8 +66,8 @@ const handleDelete = (zoneId) => {
             </header>
 
             <!-- KOMUNIKAT FLASH -->
-            <div v-if="successMessage" class="bg-emerald-950/60 border border-emerald-900 text-emerald-400 p-3.5 rounded-2xl text-xs font-bold flex items-center space-x-2">
-                <CheckCircle2 class="w-4 h-4 text-emerald-400 shrink-0" />
+            <div v-if="successMessage" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 p-3.5 rounded-2xl text-xs font-bold flex items-center space-x-2">
+                <CheckCircle2 class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>{{ successMessage }}</span>
             </div>
 

@@ -3,19 +3,20 @@
 namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
+use Illuminate\Mail\Mailables\Attachment;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Mail\Mailables\Attachment;
 
-class DynamicSaaSMail extends Mailable
+class DynamicSaaSMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
-    public $subjectLine;
-    public $htmlBody;
-    public $attachmentsPaths;
+    public string $subjectLine;
+    public string $htmlBody;
+    public array $attachmentsPaths;
 
     public function __construct(string $subjectLine, string $htmlBody, array $attachmentsPaths = [])
     {
@@ -33,18 +34,18 @@ class DynamicSaaSMail extends Mailable
 
     public function content(): Content
     {
-        // Budujemy prosty, estetyczny globalny szablon HTML dla wszystkich maili InGastro
+        // Globalny, estetyczny szablon HTML dla wszystkich maili wychodzących InGastro
         $wrappedBody = '
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333; line-height: 1.5;">
             <div style="text-align: center; padding: 20px 0;">
-                <h2 style="color: #f59e0b; margin: 0;">InGastro</h2>
-                <p style="color: #64748b; font-size: 12px; margin: 0;">Twój system gastronomiczny</p>
+                <h2 style="color: #f59e0b; margin: 0; font-size: 24px; font-weight: 800;">InGastro</h2>
+                <p style="color: #64748b; font-size: 12px; margin: 4px 0 0 0;">Twój system gastronomiczny</p>
             </div>
-            <div style="background: #ffffff; padding: 30px; border: 1px solid #e2e8f0; border-radius: 8px;">
+            <div style="background: #ffffff; padding: 30px; border: 1px solid #e2e8f0; border-radius: 12px; shadow: 0 1px 3px rgba(0,0,0,0.1);">
                 ' . $this->htmlBody . '
             </div>
             <div style="text-align: center; padding: 20px; font-size: 11px; color: #94a3b8;">
-                &copy; ' . date('Y') . ' InGastro.pl<br>Wiadomość wygenerowana automatycznie.
+                &copy; ' . date('Y') . ' InGastro.pl &bull; Wszelkie prawa zastrzeżone.<br>Wiadomość wygenerowana automatycznie.
             </div>
         </div>';
 

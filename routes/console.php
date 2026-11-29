@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Schedule;
 |--------------------------------------------------------------------------
 */
 
+Schedule::command('tenants:purge-archived')->daily();
+
 // Uruchamianie weryfikacji subskrypcji codziennie o północy
 Schedule::command('app:check-subscriptions')
     ->daily()

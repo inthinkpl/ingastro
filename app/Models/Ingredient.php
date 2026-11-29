@@ -2,18 +2,22 @@
 
 namespace App\Models;
 
+use App\Traits\BelongsToLocation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Ingredient extends Model
 {
+    use BelongsToLocation;
+
     protected $fillable = [
         'name', 
         'stock_main', 
         'stock_local', 
         'min_stock_local', 
         'unit', 
-        'purchase_price'
+        'purchase_price',
+        'location_id',
     ];
 
     // Relacja wiele-do-wielu: Składnik należy do wielu wariantów produktów

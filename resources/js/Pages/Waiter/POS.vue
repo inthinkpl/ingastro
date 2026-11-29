@@ -110,15 +110,17 @@ const cancelOrderWithMissingStock = () => {
     <Head title="Kasa POS - Savona Admin" />
 
     <AuthenticatedLayout>
-        <div class="min-h-screen bg-[#0B0F19] text-slate-300 flex flex-col lg:flex-row font-sans">
+        <div class="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 flex flex-col lg:flex-row font-sans transition-colors duration-200">
             
             <!-- LEWA STRONA: MENU PRODUKTÓW -->
             <div class="flex-1 p-6 overflow-y-auto max-h-[calc(100vh-2rem)]">
-                <header class="mb-6 border-b border-slate-800 pb-4 flex items-center space-x-3">
-                    <ShoppingCart class="w-6 h-6 text-amber-500" />
+                <header class="mb-6 border-b border-slate-200 dark:border-slate-800 pb-4 flex items-center space-x-3 transition-colors">
+                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-500 shrink-0">
+                        <ShoppingCart class="w-5 h-5" />
+                    </div>
                     <div>
-                        <h1 class="text-xl font-black text-amber-500 uppercase tracking-wider">Kasa Kelnerska POS</h1>
-                        <p class="text-xs text-slate-400">Wybierz wariant i skomponuj pozycję rachunku.</p>
+                        <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Kasa Kelnerska POS</h1>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Wybierz wariant i skomponuj pozycję rachunku.</p>
                     </div>
                 </header>
 
@@ -129,7 +131,7 @@ const cancelOrderWithMissingStock = () => {
             </div>
 
             <!-- PRAWA STRONA: RACHUNEK KELNERSKI -->
-            <div class="w-full lg:w-96 bg-slate-900 border-l border-slate-800 p-6 flex flex-col justify-between max-h-screen shrink-0 shadow-2xl">
+            <div class="w-full lg:w-96 bg-white dark:bg-slate-900 border-t lg:border-t-0 lg:border-l border-slate-200 dark:border-slate-800 p-6 flex flex-col justify-between max-h-screen shrink-0 shadow-xl dark:shadow-2xl transition-colors duration-200">
                 <OrderReceiptPanel 
                     :cart="cart"
                     v-model:orderType="orderType"

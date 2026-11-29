@@ -9,6 +9,7 @@ use App\Models\RolePermission;
 use App\Models\WorkShift;
 use App\Models\Plan;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Log;
 
 class HandleInertiaRequests extends Middleware
 {
@@ -24,6 +25,7 @@ class HandleInertiaRequests extends Middleware
         $restaurantName    = 'Ingastro';
         $restaurantPhone   = '';
         $restaurantAddress = '';
+        $themeMode         = 'dark'; // Domyślny motyw e-commerce tenanta
         
         $tenantFeatures = [];
         $subscriptionInfo = [
@@ -33,6 +35,7 @@ class HandleInertiaRequests extends Middleware
             'status'    => 'expired',
         ];
 
+        $archiveInfo = null;
         $permissions = [];
         $activeShift = null;
         $user = $request->user();
@@ -40,11 +43,12 @@ class HandleInertiaRequests extends Middleware
         // 🛡️ WYKONUJEMY TYLKO W KONTEKŚCIE TENANTA (SUBDOMENA)
         if (tenant()) {
             
-            // Pobieranie ustawień lokalu
+            // Pobieranie ustawień lokalu i motywu e-commerce
             try {
                 $restaurantName    = SystemSetting::get('restaurant_name', 'ingastro');
                 $restaurantPhone   = SystemSetting::get('restaurant_phone', '');
                 $restaurantAddress = SystemSetting::get('restaurant_address', '');
+                $themeMode         = SystemSetting::get('theme_mode', 'dark');
             } catch (\Throwable $e) {}
 
             // Pobieranie danych subskrypcji i modułów z bazy centralnej
@@ -53,6 +57,27 @@ class HandleInertiaRequests extends Middleware
                 if ($tenant) {
                     $status = $tenant->subscription_status ?? 'expired';
                     
+                    // ⏳ WYLICZANIE CZASU ARCHIWIZACJI DLA TENANTA
+                    if ($tenant->archived_at) {
+                        $archivedAt = $tenant->archived_at instanceof \DateTimeInterface 
+                            ? Carbon::instance($tenant->archived_at) 
+                            : Carbon::parse($tenant->archived_at);
+
+                        $purgeDate = $archivedAt->copy()->addDays(60);
+                        $now = Carbon::now();
+
+                        $daysLeft = max(0, (int) $now->diffInDays($purgeDate, false));
+                        $hoursLeft = max(0, (int) $now->diffInHours($purgeDate, false) % 24);
+
+                        $archiveInfo = [
+                            'is_archived' => true,
+                            'archived_at' => $archivedAt->format('Y-m-d H:i'),
+                            'purge_date'  => $purgeDate->format('Y-m-d H:i'),
+                            'days_left'   => $daysLeft,
+                            'hours_left'  => $hoursLeft,
+                        ];
+                    }
+
                     // Weryfikacja daty wygaśnięcia
                     $endsAtRaw = $tenant->subscription_ends_at ?? $tenant->trial_ends_at ?? null;
                     $endsAt = 'Bezterminowo';
@@ -64,50 +89,75 @@ class HandleInertiaRequests extends Middleware
 
                         $endsAt = $endsAtCarbon->format('Y-m-d');
 
-                        // Jeśli data wygaśnięcia minęła, zmień status na expired
                         if ($endsAtCarbon->isPast() && $status !== 'active') {
                             $status = 'expired';
                         }
                     }
 
-                    // Sprawdzamy status okresu próbnego
                     $isOnTrial = in_array($status, ['on_trial', 'trialing'], true);
-                    $isActive = $status === 'active' || $isOnTrial;
+                    $isActive  = $status === 'active' || $isOnTrial;
 
-                    // 1. POBIERANIE AKTYWNYCH MODUŁÓW (FEATURES)
                     if ($isActive) {
-                        // Ładujemy plan z bazy centralnej
-                        $plan = $tenant->plan_id ? Plan::on('mysql')->find($tenant->plan_id) : null;
-                        $rawFeatures = $plan?->features ?? [];
-                        
-                        if (is_string($rawFeatures)) {
-                            $rawFeatures = json_decode($rawFeatures, true) ?? [];
+                        // 1. ODBIÓR Z DEDYKOWANEJ KOLUMNY 'enabled_features'
+                        $rawFeatures = $tenant->getAttribute('enabled_features')
+                            ?? $tenant->enabled_features
+                            ?? $tenant->getAttribute('modules') 
+                            ?? $tenant->getAttribute('features')
+                            ?? $tenant->modules 
+                            ?? $tenant->features 
+                            ?? null;
+
+                        // 2. ODBIÓR Z POLA JSON DATA (FALLBACK)
+                        if ($rawFeatures === null) {
+                            $tenantData = $tenant->data ?? [];
+                            if (is_string($tenantData)) {
+                                $tenantData = json_decode($tenantData, true) ?? [];
+                            }
+                            if (is_array($tenantData)) {
+                                $rawFeatures = $tenantData['enabled_features'] ?? $tenantData['modules'] ?? $tenantData['features'] ?? null;
+                            }
                         }
 
-                        // Jeśli to trial ALBO brak zdefiniowanych funkcji w planie — udostępniamy PEŁNY PAKIET
-                        if ($isOnTrial || empty($rawFeatures)) {
-                            $tenantFeatures = [
-                                'shop', 'pos', 'kds', 'delivery', 
-                                'inventory_bom', 'loyalty', 'rcp', 
-                                'multi_location', 'custom_domain'
-                            ];
+                        if (is_string($rawFeatures)) {
+                            $rawFeatures = json_decode($rawFeatures, true);
+                        }
+
+                        // 3. AKCEPTACJA ZAPISANEJ LISTY (W TYM PUSTEJ TABLICY [])
+                        if (is_array($rawFeatures)) {
+                            $tenantFeatures = array_values($rawFeatures);
                         } else {
-                            $tenantFeatures = $rawFeatures;
+                            // 4. FALLBACK DO PLANU SUBSKRYPCJI
+                            $plan = $tenant->plan_id ? Plan::on('mysql')->find($tenant->plan_id) : null;
+                            $planFeatures = $plan?->features ?? [];
+
+                            if (is_string($planFeatures)) {
+                                $planFeatures = json_decode($planFeatures, true) ?? [];
+                            }
+
+                            if ($isOnTrial && empty($planFeatures)) {
+                                $planFeatures = [
+                                    'shop', 'ecommerce', 'online_orders', 'pos', 'kds', 
+                                    'delivery', 'inventory_bom', 'inventory', 'loyalty', 
+                                    'rcp', 'multi_location', 'custom_domain'
+                                ];
+                            }
+
+                            $tenantFeatures = is_array($planFeatures) ? array_values($planFeatures) : [];
                         }
                     }
 
                     $subscriptionInfo = [
                         'plan_id'   => $tenant->plan_id ?? 1,
-                        'plan_name' => $plan?->name ?? ($isOnTrial ? 'Pakiet Próbny (14 Dni)' : 'Brak planu'),
+                        'plan_name' => $plan?->name ?? ($isOnTrial ? 'Pakiet Próbny (14 Dni)' : 'Starter'),
                         'ends_at'   => $endsAt,
                         'status'    => $isOnTrial ? 'trialing' : $status,
                     ];
                 }
             } catch (\Throwable $e) {
-                \Illuminate\Support\Facades\Log::error('Błąd w middleware HandleInertiaRequests: ' . $e->getMessage());
+                Log::error('Błąd w middleware HandleInertiaRequests: ' . $e->getMessage());
             }
 
-            // Pobieranie uprawnień i aktywnej zmiany (RCP)
+            // Pobieranie uprawnień użytkownika i aktywnej zmiany (RCP)
             if ($user) {
                 try {
                     $activeShift = WorkShift::where('user_id', $user->id)
@@ -128,7 +178,6 @@ class HandleInertiaRequests extends Middleware
             }
         }
         
-        // Aktualizacja nazwy aplikacji
         config(['app.name' => $restaurantName]);
 
         return array_merge(parent::share($request), [
@@ -139,6 +188,11 @@ class HandleInertiaRequests extends Middleware
                 'active_shift'    => $activeShift,
                 'tenant_features' => $tenantFeatures,
             ],
+            'tenant_modules' => $tenantFeatures,
+            'archive_info'   => $archiveInfo,
+            'storeSettings'  => [
+                'theme_mode' => $themeMode, // 👈 Udostępnienie preferencji motywu w Inertii
+            ],
             'restaurant' => [
                 'name'         => $restaurantName,
                 'address'      => $restaurantAddress,
@@ -146,8 +200,10 @@ class HandleInertiaRequests extends Middleware
                 'subscription' => $subscriptionInfo,
             ],
             'flash' => [
-                'success' => fn () => $request->session()->get('success'),
-                'error'   => fn () => $request->session()->get('error'),
+                'success'        => fn () => $request->session()->get('success'),
+                'error'          => fn () => $request->session()->get('error'),
+                'warning'        => fn () => $request->session()->get('warning'),
+                'locked_feature' => fn () => $request->session()->get('locked_feature'),
             ],
         ]);
     }
