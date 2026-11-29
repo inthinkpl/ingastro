@@ -4,7 +4,6 @@ import { useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import { ShoppingBag } from 'lucide-vue-next';
 
-// Importowanie wydzielonych kroków
 import CartStep1Cart from './Partials/CartStep1Cart.vue';
 import CartStep2Delivery from './Partials/CartStep2Delivery.vue';
 import CartStep3Payment from './Partials/CartStep3Payment.vue';
@@ -14,12 +13,17 @@ const props = defineProps({
     products: { type: Array, default: () => [] },
     minOrderAmount: { type: Number, default: 40.00 },
     freeDeliverySettings: { type: Object, default: () => ({ enabled: true, minAmount: 60.00 }) },
-    upsellSettings: { type: Object, default: () => ({ enabled: true }) }
+    upsellSettings: { type: Object, default: () => ({ enabled: true }) },
+    selectedLocation: { type: Object, default: null },
+    hasOnlinePayment: { type: Boolean, default: false },
+    themeMode: { type: String, default: 'dark' }
 });
 
-const emit = defineEmits(['remove-item', 'add-to-cart', 'clear-cart']);
+const emit = defineEmits(['remove-item', 'add-to-cart', 'clear-cart', 'open-privacy']);
 
-// Nawigacja Krokowa
+const isLight = computed(() => props.themeMode === 'light');
+
+// Nawigacja krokowa
 const currentStep = ref(1);
 
 const goToStep = (step) => {
@@ -30,7 +34,7 @@ const goToStep = (step) => {
     currentStep.value = step;
 };
 
-// Automatyczne Promocje
+// Automatyczne promocje
 const autoDiscount = ref(0.00);
 const freeItemsFromPromo = ref([]);
 
@@ -75,7 +79,7 @@ const freeDeliveryProgress = computed(() => {
 const upsellProducts = computed(() => {
     if (!props.upsellSettings?.enabled) return [];
     const categoriesToSuggest = ['sos', 'nap', 'doda', 'deser', 'sałat', 'pasta', 'drink'];
-    
+
     let matched = props.products.filter(p => {
         const catName = p.category?.toLowerCase() || '';
         return categoriesToSuggest.some(c => catName.includes(c)) && p.variants?.length > 0;
@@ -98,6 +102,7 @@ const addUpsellItem = (product) => {
         size: variant.size_name,
         price: parseFloat(variant.price),
         quantity: 1,
+        locationId: props.selectedLocation?.id || null,
         modifiers: []
     });
 };
@@ -105,7 +110,8 @@ const addUpsellItem = (product) => {
 // Formularz zamówienia
 const form = useForm({
     type: 'dostawa',
-    payment_method: 'blik',
+    payment_method: props.hasOnlinePayment ? 'blik' : 'gotówka',
+    location_id: props.selectedLocation?.id || null,
     phone: '',
     delivery_address: '',
     discount_code: '',
@@ -113,7 +119,17 @@ const form = useForm({
     items: []
 });
 
-// Program Lojalnościowy
+watch(() => props.selectedLocation, (loc) => {
+    form.location_id = loc?.id || null;
+});
+
+watch(() => props.hasOnlinePayment, (enabled) => {
+    if (!enabled) {
+        form.payment_method = 'gotówka';
+    }
+});
+
+// Program lojalnościowy
 const earnRate = ref(1.00);
 const isLoyaltyEligible = ref(false);
 const showOtpInput = ref(false);
@@ -123,14 +139,11 @@ const loyaltyMessage = ref('');
 const isSendingOtp = ref(false);
 const isVerifyingOtp = ref(false);
 
-// Bezpieczny montaż bez wysyłania pustego zapytania wywołującego 422
 onMounted(() => {
     if (form.phone && form.phone.replace(/\D/g, '').length >= 9) {
         checkPhoneLoyalty(form.phone);
     }
 });
-
-const pointsToEarn = computed(() => Math.floor(cartTotal.value * earnRate.value));
 
 const checkPhoneLoyalty = async (phoneVal) => {
     const cleaned = (phoneVal || '').replace(/\D/g, '');
@@ -173,9 +186,9 @@ const handleVerifyOtp = async () => {
     isVerifyingOtp.value = true;
     loyaltyMessage.value = '';
     try {
-        const res = await axios.post(route('loyalty.verify-otp'), { 
+        const res = await axios.post(route('loyalty.verify-otp'), {
             phone: form.phone,
-            code: otpCode.value 
+            code: otpCode.value
         });
         loyaltyDiscountAmount.value = parseFloat(res.data.discount_amount);
         form.loyalty_discount = loyaltyDiscountAmount.value;
@@ -188,7 +201,7 @@ const handleVerifyOtp = async () => {
     }
 };
 
-// Kody Rabatowe
+// Kody rabatowe
 const discountCodeInput = ref('');
 const appliedDiscount = ref(null);
 const discountError = ref(null);
@@ -206,6 +219,8 @@ const cartTotal = computed(() => {
     const totalAfterDiscounts = subtotal.value - autoDiscount.value - discountValue.value - loyaltyDiscountAmount.value;
     return Math.max(0, totalAfterDiscounts);
 });
+
+const pointsToEarn = computed(() => Math.floor(cartTotal.value * earnRate.value));
 
 const minOrderWarning = computed(() => {
     if (form.type !== 'dostawa') return null;
@@ -247,10 +262,14 @@ const removeDiscountCode = () => {
 const checkout = () => {
     if (props.cart.length === 0 || minOrderWarning.value) return;
 
+    if (!props.hasOnlinePayment) {
+        form.payment_method = 'gotówka';
+    }
+
     form.items = props.cart.map(item => ({
         product_variant_id: item.variantId,
         quantity: item.quantity,
-        modifiers: item.modifiers.map(m => ({
+        modifiers: (item.modifiers || []).map(m => ({
             ingredient_id: m.ingredient_id,
             action: m.action
         }))
@@ -262,6 +281,7 @@ const checkout = () => {
             emit('clear-cart');
 
             form.reset('delivery_address', 'discount_code', 'phone', 'loyalty_discount');
+            form.payment_method = props.hasOnlinePayment ? 'blik' : 'gotówka';
             appliedDiscount.value = null;
             discountCodeInput.value = '';
             loyaltyDiscountAmount.value = 0;
@@ -277,37 +297,60 @@ const checkout = () => {
 </script>
 
 <template>
-    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 sticky top-24 shadow-2xl space-y-4">
-        
+    <div
+        :class="isLight
+            ? 'bg-white border-slate-200 shadow-xl'
+            : 'bg-slate-900 border-slate-800 shadow-2xl'"
+        class="border rounded-2xl p-6 sticky top-24 space-y-4 transition-colors duration-200"
+    >
         <!-- NAGŁÓWEK KOSZYKA Z PASEM KROKÓW -->
-        <div class="border-b border-slate-800 pb-3 space-y-2">
-            <h3 class="text-sm font-bold text-slate-300 uppercase tracking-wider flex items-center justify-between">
+        <div
+            :class="isLight ? 'border-slate-200' : 'border-slate-800'"
+            class="border-b pb-3 space-y-2"
+        >
+            <h3
+                :class="isLight ? 'text-slate-800' : 'text-slate-300'"
+                class="text-sm font-bold uppercase tracking-wider flex items-center justify-between"
+            >
                 <span>Twoje Zamówienie</span>
                 <ShoppingBag class="w-4 h-4 text-amber-500" />
             </h3>
 
             <div class="grid grid-cols-3 gap-1.5 pt-1">
                 <button 
+                    type="button"
                     @click="goToStep(1)"
-                    :class="currentStep === 1 ? 'bg-amber-500 text-slate-950 font-black' : (currentStep > 1 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-[#0B0F19] text-slate-500 border border-slate-800')"
+                    :class="currentStep === 1
+                        ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                        : (currentStep > 1
+                            ? (isLight ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40')
+                            : (isLight ? 'bg-slate-100 text-slate-500 border border-slate-200' : 'bg-[#0B0F19] text-slate-500 border border-slate-800'))"
                     class="py-1.5 rounded-lg text-[10px] uppercase font-bold transition flex items-center justify-center space-x-1 cursor-pointer"
                 >
                     <span>1. Koszyk</span>
                 </button>
 
                 <button 
+                    type="button"
                     @click="goToStep(2)"
                     :disabled="cart.length === 0"
-                    :class="currentStep === 2 ? 'bg-amber-500 text-slate-950 font-black' : (currentStep > 2 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40' : 'bg-[#0B0F19] text-slate-500 border border-slate-800')"
+                    :class="currentStep === 2
+                        ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                        : (currentStep > 2
+                            ? (isLight ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40')
+                            : (isLight ? 'bg-slate-100 text-slate-500 border border-slate-200' : 'bg-[#0B0F19] text-slate-500 border border-slate-800'))"
                     class="py-1.5 rounded-lg text-[10px] uppercase font-bold transition flex items-center justify-center space-x-1 cursor-pointer disabled:opacity-40"
                 >
                     <span>2. Dostawa</span>
                 </button>
 
                 <button 
+                    type="button"
                     @click="goToStep(3)"
                     :disabled="!form.phone || (form.type === 'dostawa' && !form.delivery_address)"
-                    :class="currentStep === 3 ? 'bg-amber-500 text-slate-950 font-black' : 'bg-[#0B0F19] text-slate-500 border border-slate-800'"
+                    :class="currentStep === 3
+                        ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
+                        : (isLight ? 'bg-slate-100 text-slate-500 border border-slate-200' : 'bg-[#0B0F19] text-slate-500 border border-slate-800')"
                     class="py-1.5 rounded-lg text-[10px] uppercase font-bold transition flex items-center justify-center space-x-1 cursor-pointer disabled:opacity-40"
                 >
                     <span>3. Płatność</span>
@@ -328,7 +371,8 @@ const checkout = () => {
             :upsell-settings="upsellSettings"
             :upsell-products="upsellProducts"
             :points-to-earn="pointsToEarn"
-            @remove-item="$emit('remove-item', $event)"
+            :theme-mode="themeMode"
+            @remove-item="$emit('remove-item',$event)"
             @add-upsell="addUpsellItem"
             @go-to-step2="goToStep(2)"
         />
@@ -338,6 +382,7 @@ const checkout = () => {
             v-if="currentStep === 2"
             :form="form"
             :min-order-warning="minOrderWarning"
+            :theme-mode="themeMode"
             @go-to-step1="goToStep(1)"
             @go-to-step3="goToStep(3)"
         />
@@ -346,6 +391,7 @@ const checkout = () => {
         <CartStep3Payment 
             v-if="currentStep === 3"
             :form="form"
+            :has-online-payment="hasOnlinePayment"
             :is-loyalty-eligible="isLoyaltyEligible"
             :loyalty-discount-amount="loyaltyDiscountAmount"
             :show-otp-input="showOtpInput"
@@ -359,13 +405,14 @@ const checkout = () => {
             :points-to-earn="pointsToEarn"
             :cart-total="cartTotal"
             :min-order-warning="minOrderWarning"
+            :theme-mode="themeMode"
             @send-otp="handleSendOtp"
             @verify-otp="handleVerifyOtp"
             @apply-discount="applyDiscountCode"
             @remove-discount="removeDiscountCode"
             @go-to-step2="goToStep(2)"
+            @open-privacy="$emit('open-privacy')"
             @checkout="checkout"
         />
-
     </div>
 </template>

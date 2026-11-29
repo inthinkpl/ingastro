@@ -13,10 +13,48 @@ use App\Http\Controllers\Admin\RolePermissionController;
 use Illuminate\Support\Carbon;
 use App\Models\SubscriptionInvoice;
 use App\Models\SystemModule;
-use App\Models\PyszneIntegration; // 👈 IMPORT MODELU PYSZNE INTEGRATION
+use App\Models\PyszneIntegration;
 
 class SettingsController extends Controller
 {
+    private function formatTenantImage(?string $path): ?string
+    {
+        if (!$path) {
+            return null;
+        }
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+        $clean = ltrim($path, '/');
+        if (str_starts_with($clean, 'storage/')) {
+            $clean = substr($clean, 8);
+        }
+        return tenant_asset($clean);
+    }
+
+    private function getCmsSettings(): array
+    {
+        $restaurantName = SystemSetting::get('restaurant_name', 'Ingastro');
+
+        return [
+            'restaurant_name'  => $restaurantName,
+            'logo_path'        => $this->formatTenantImage(SystemSetting::get('cms_logo_path')),
+            'hero_badge'       => SystemSetting::get('cms_hero_badge', 'Świeże składniki i autorskie receptury'),
+            'hero_title'       => SystemSetting::get('cms_hero_title', $restaurantName . ' – Zamów online z dostawą lub odbiorem'),
+            'hero_subtitle'    => SystemSetting::get('cms_hero_subtitle', 'Wybierz swoje ulubione dania z naszej karty i złóż zamówienie w kilkanaście sekund.'),
+            'hero_image_path'  => $this->formatTenantImage(SystemSetting::get('cms_hero_image_path')),
+            'about_title'      => SystemSetting::get('cms_about_title', ''),
+            'about_text'       => SystemSetting::get('cms_about_text', ''),
+            'contact_title'    => SystemSetting::get('cms_contact_title', 'Odwiedź nas lub zadzwoń'),
+            'contact_subtitle' => SystemSetting::get('cms_contact_subtitle', 'Masz pytania dotyczące menu lub dostawy? Skontaktuj się z naszym lokalem.'),
+            'opening_hours'    => SystemSetting::get('cms_opening_hours', "Pon - Czw: 11:00 - 22:00\nPt - Sob: 11:00 - 23:00\nNiedziela: 12:00 - 22:00"),
+            'contact_phone'    => SystemSetting::get('restaurant_phone', ''),
+            'contact_email'    => SystemSetting::get('restaurant_email', ''),
+            'map_embed_url'    => SystemSetting::get('cms_map_embed_url', ''),
+            'privacy_policy'   => SystemSetting::get('cms_privacy_policy', ''),
+        ];
+    }
+
     /**
      * Wyświetla panel ustawień globalnych ERP i ładuje aktualne parametry z bazy.
      */
@@ -26,7 +64,6 @@ class SettingsController extends Controller
             return $group->pluck('permission')->toArray();
         });
 
-        // 💳 Pobranie wszystkich aktywnych modułów z cennikiem z bazy centralnej (połączenie 'mysql')
         try {
             $allModules = SystemModule::on('mysql')
                 ->where('is_active', true)
@@ -36,19 +73,16 @@ class SettingsController extends Controller
             $allModules = collect([]);
         }
 
-        // 🔗 Pobranie konfiguracji Pyszne.pl dla lokalnego tenanta
         try {
             $pyszneIntegration = PyszneIntegration::first() ?? new PyszneIntegration();
         } catch (\Throwable $e) {
             $pyszneIntegration = new PyszneIntegration();
         }
 
-        // 💳 Informacje o subskrypcji oraz historii faktur z bazy centralnej
         $tenant = tenant();
         $subscriptionInfo = null;
 
         if ($tenant) {
-            // 🛡 Bezpieczne formatowanie daty wygaśnięcia subskrypcji
             $endsAtFormatted = 'Bezterminowo';
             if ($tenant->subscription_ends_at) {
                 if ($tenant->subscription_ends_at instanceof \DateTimeInterface) {
@@ -58,7 +92,6 @@ class SettingsController extends Controller
                 }
             }
 
-            // 📄 Pobranie historii faktur Z BAZY CENTRALNEJ (połączenie 'mysql')
             try {
                 $invoices = SubscriptionInvoice::on('mysql')
                     ->where('tenant_id', (string) $tenant->id)
@@ -76,7 +109,6 @@ class SettingsController extends Controller
                 $invoices = collect([]);
             }
 
-            // Wrzucamy do widoku zapisane klucze aktywnych modułów z pola 'enabled_features'
             $enabledFeatures = $tenant->enabled_features ?? ['pos', 'shop', 'kds'];
             if (is_string($enabledFeatures)) {
                 $enabledFeatures = json_decode($enabledFeatures, true) ?? ['pos', 'shop', 'kds'];
@@ -95,18 +127,11 @@ class SettingsController extends Controller
             'restaurantPhone'       => SystemSetting::get('restaurant_phone', ''),
             'restaurantAddress'     => SystemSetting::get('restaurant_address', ''),
             'minOrderAmount'        => (float) SystemSetting::get('min_order_amount', 40.00),
-            
-            // 🛒 Przełącznik sklepu E-commerce
-            'isEcommerceActive'     => filter_var(SystemSetting::get('is_ecommerce_active', '1'), FILTER_VALIDATE_BOOLEAN),
 
-            // 🚚 Ustawienia darmowej dostawy
+            'isEcommerceActive'     => filter_var(SystemSetting::get('is_ecommerce_active', '1'), FILTER_VALIDATE_BOOLEAN),
             'freeDeliveryEnabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '0'), FILTER_VALIDATE_BOOLEAN),
             'freeDeliveryMinAmount' => (float) SystemSetting::get('free_delivery_min_amount', 60.00),
-
-            // 🥤 Ustawienia sugestii w koszyku (Upselling / Cross-selling)
             'upsellEnabled'         => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
-
-            // 🍕 Ustawienia modułu Pizzy Pół na Pół
             'halfHalfEnabled'       => filter_var(SystemSetting::get('half_half_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
 
             'currentGateway'        => SystemSetting::get('payment_gateway', 'simulation'),
@@ -121,10 +146,12 @@ class SettingsController extends Controller
             'rolePermissions'       => $savedPermissions,
             'authRole'              => $request->user()->role,
 
-            // 💳 Subskrypcja, moduły i Pyszne.pl
             'subscription'          => $subscriptionInfo,
             'allModules'            => $allModules,
-            'pyszneIntegration'     => $pyszneIntegration, // 👈 PRZEKAZANIE DANYCH PYSZNE.PL
+            'pyszneIntegration'     => $pyszneIntegration,
+
+            // 🖼️ Dane Mini-CMS strony www lokalu
+            'cmsSettings'           => $this->getCmsSettings(),
         ]);
     }
 
@@ -140,20 +167,11 @@ class SettingsController extends Controller
             'payment_gateway'          => 'required|string|in:simulation,payu,stripe',
             'payu_env'                 => 'required|string|in:sandbox,production',
             'min_order_amount'         => 'required|numeric|min:0',
-
-            // 🛒 Walidacja stanu sklepu E-commerce
             'is_ecommerce_active'      => 'required|boolean',
-
-            // 🚚 Walidacja pól darmowej dostawy
             'free_delivery_enabled'    => 'required|boolean',
             'free_delivery_min_amount' => 'required|numeric|min:0',
-
-            // 🥤 Walidacja przełącznika Upsellingu
             'upsell_enabled'           => 'required|boolean',
-
-            // 🍕 Walidacja przełącznika Pizzy Pół na Pół
             'half_half_enabled'        => 'required|boolean',
-            
             'payu_pos_id'              => 'nullable|required_if:payment_gateway,payu|string|max:100',
             'payu_client_id'           => 'nullable|required_if:payment_gateway,payu|string|max:100',
             'payu_client_secret'       => 'nullable|required_if:payment_gateway,payu|string|max:255',

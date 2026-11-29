@@ -17,10 +17,9 @@ use App\Http\Controllers\Shop\LoyaltyShopController;
 
 // IMPORTY KONTROLERÓW PANELU ERP
 use App\Http\Controllers\Admin\SettingsController;
-use App\Http\Controllers\Admin\StoreAppearanceController; // 👈 DODANY IMPORT
+use App\Http\Controllers\Admin\StoreAppearanceController;
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Admin\DiscountCodeController;
-use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\OrderAdminController;
 use App\Http\Controllers\Admin\WarehouseController;
 use App\Http\Controllers\Admin\PyszneIntegrationController;
@@ -32,12 +31,11 @@ use App\Http\Controllers\Manager\LoyaltyAdminController;
 use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\DriverDeliveryController;
 use App\Http\Controllers\PushSubscriptionController;
-use App\Http\Controllers\RcpController; 
+use App\Http\Controllers\RcpController;
 use App\Http\Controllers\BomController;
 use App\Http\Controllers\Manager\PromotionController;
 use App\Http\Controllers\Central\CentralSubscriptionController;
 use App\Http\Controllers\Central\SubscriptionInvoiceController;
-use App\Http\Controllers\SubscriptionController;
 
 use Stancl\Tenancy\Middleware\InitializeTenancyByDomain;
 use Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains;
@@ -67,13 +65,20 @@ Route::middleware([
     */
     Route::get('/tenantasset/{path}', function ($path) {
         $tenantId = tenant('id');
-        $filePath = storage_path("tenant_{$tenantId}/app/public/{$path}");
+        $cleanPath = ltrim($path, '/');
 
-        if (!file_exists($filePath)) {
-            abort(404);
+        $candidates = [
+            storage_path("tenant_{$tenantId}/app/public/{$cleanPath}"),
+            storage_path("tenant{$tenantId}/app/public/{$cleanPath}"),
+        ];
+
+        foreach ($candidates as $filePath) {
+            if (file_exists($filePath) && is_file($filePath)) {
+                return response()->file($filePath);
+            }
         }
 
-        return response()->file($filePath);
+        abort(404);
     })->where('path', '.*')->name('tenant.asset');
 
     /*
@@ -82,23 +87,27 @@ Route::middleware([
     |--------------------------------------------------------------------------
     */
     Route::post('/webhook/pyszne', [PyszneIntegrationController::class, 'webhook'])->name('pyszne.webhook');
+    Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe'])->name('push.subscribe');
 
     /*
     |--------------------------------------------------------------------------
-    | 1. STRONA PUBLICZNA SKLEPU & FINANSE (ZABEZPIECZONE MODUŁEM E-COMMERCE 'shop')
+    | 1A. PUBLICZNA WIZYTÓWKA LOKALU I KARTA DAŃ (Dostępna dla każdego tenanta)
     |--------------------------------------------------------------------------
     */
-    Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe'])->name('push.subscribe');
+    Route::get('/', [ShopController::class, 'index'])->name('shop.index');
+    Route::get('/menu', [ShopController::class, 'menu'])->name('shop.menu');
 
+    Route::get('/promotions', function () {
+        return response()->json(Promotion::where('is_active', true)->with('rewardVariant.product')->get());
+    })->name('promotions.public');
+
+    /*
+    |--------------------------------------------------------------------------
+    | 1B. ZAMAWIANIE ONLINE I PŁATNOŚCI (Wymaga wykupionego modułu E-Commerce)
+    |--------------------------------------------------------------------------
+    */
     Route::middleware(['ecommerce.active', 'feature:shop'])->group(function () {
-        Route::get('/', [ShopController::class, 'index'])->name('shop.index');
-        Route::get('/menu', [ShopController::class, 'menu'])->name('shop.menu');
         Route::post('/order/store', [OrderController::class, 'store'])->name('order.store');
-
-        // 🏷️ AUTOMATYCZNE PROMOCJE W KOSZYKU E-COMMERCE
-        Route::get('/promotions', function () {
-            return response()->json(Promotion::where('is_active', true)->with('rewardVariant.product')->get());
-        })->name('promotions.public');
 
         Route::post('/promotions/calculate', function (Request $request, PromotionService $promotionService) {
             $cartItems = $request->input('items', []);
@@ -115,8 +124,6 @@ Route::middleware([
 
         Route::prefix('payment')->group(function () {
             Route::get('/process/{order}', [PaymentController::class, 'process'])->name('payment.process');
-            Route::get('/simulation/{order}', [PaymentController::class, 'simulationView'])->name('payment.simulation.view');
-            Route::post('/simulation/{order}/confirm', [PaymentController::class, 'simulationConfirm'])->name('payment.simulation.confirm');
 
             // Zunifikowany produkcyjny Webhook
             Route::post('/webhook', [PaymentController::class, 'webhook'])->name('payment.webhook');
@@ -134,8 +141,8 @@ Route::middleware([
     */
     Route::middleware(['auth', 'verified'])->group(function () {
 
-       Route::get('/dashboard', function () {
-        $role = auth()->user()?->role;
+        Route::get('/dashboard', function () {
+            $role = auth()->user()?->role;
 
             return match ($role) {
                 'chef'   => redirect()->route('kds.index'),
@@ -149,7 +156,6 @@ Route::middleware([
          * ─── 💳 INICJALIZACJA PŁATNOŚCI ZA SUBSKRYPCJĘ SAAS DLA TENANTA (A LA CARTE) ───
          */
         Route::middleware(['role:admin'])->group(function () {
-            // Trasa POST dla zapytań Axios/AJAX ze skomponowanym zestawem modułów
             Route::post('/subscription/checkout', [CentralSubscriptionController::class, 'checkoutStripe'])->name('tenant.subscription.checkout');
         });
 
@@ -163,13 +169,16 @@ Route::middleware([
         });
 
         /*
-         * ─── MODUŁ ADMINISTRATORA I USTAWIEŃ GLOBALNYCH ───
+         * ─── PODGLĄD ZAMÓWIEŃ DLA PERSONELU ───
          */
-        Route::middleware(['auth'])->prefix('admin')->name('admin.')->group(function () {
+        Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/orders', [OrderAdminController::class, 'index'])->middleware('permission:orders.view')->name('orders.index');
             Route::patch('/orders/{order}/status', [OrderAdminController::class, 'updateStatus'])->middleware('permission:orders.view')->name('orders.update-status');
         });
 
+        /*
+         * ─── MODUŁ ADMINISTRATORA I USTAWIEŃ GLOBALNYCH ───
+         */
         Route::middleware(['role:admin,manager'])->prefix('admin')->name('admin.')->group(function () {
 
             // 🏢 Zarządzanie Lokalami (Moduł Multi-Location)
@@ -192,9 +201,10 @@ Route::middleware([
             Route::get('/settings', [SettingsController::class, 'edit'])->middleware('permission:settings.general')->name('settings.edit');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('permission:settings.general')->name('settings.save');
             Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->middleware('permission:settings.general')->name('settings.notifications.update');
-            
-            // 🎨 Ustawienia Motywu Sklepu E-Commerce
+
+            // 🎨 Ustawienia Motywu oraz Mini-CMS Strony E-Commerce
             Route::patch('/settings/theme', [StoreAppearanceController::class, 'updateTheme'])->middleware('permission:settings.general')->name('settings.updateTheme');
+            Route::post('/settings/cms', [StoreAppearanceController::class, 'updateCms'])->middleware('permission:settings.general')->name('store-appearance.cms');
 
             // 🔗 Integracja Pyszne.pl
             Route::get('/integrations/pyszne', [PyszneIntegrationController::class, 'index'])->name('integrations.pyszne');
@@ -227,16 +237,22 @@ Route::middleware([
         Route::middleware(['role:manager,admin'])->prefix('manager')->name('manager.')->group(function () {
 
             // 📊 Dashboard BI / Finansowy
-            Route::get('/dashboard', function () { 
+            Route::get('/dashboard', function () {
                 $totalRevenue = 0;
                 try {
-                    $totalRevenue = \App\Models\Order::where('payment_status', 'opłacone')->sum('total_price') 
-                        ?? \App\Models\Order::where('payment_status', 'opłacone')->sum('total') 
+                    $totalRevenue = \App\Models\Order::where('payment_status', 'opłacone')->sum('total_price')
+                        ?? \App\Models\Order::where('payment_status', 'opłacone')->sum('total')
                         ?? 0;
-                } catch (\Exception $e) { $totalRevenue = 0; }
+                } catch (\Exception $e) {
+                    $totalRevenue = 0;
+                }
 
                 $totalOrders = 0;
-                try { $totalOrders = \App\Models\Order::count(); } catch (\Exception $e) { $totalOrders = 0; }
+                try {
+                    $totalOrders = \App\Models\Order::count();
+                } catch (\Exception $e) {
+                    $totalOrders = 0;
+                }
 
                 $warehouseValue = 0;
                 try {
@@ -245,14 +261,17 @@ Route::middleware([
                         $price = $ing->price ?? $ing->purchase_price ?? $ing->cost ?? 0;
                         $warehouseValue += ($stock * $price);
                     }
-                } catch (\Exception $e) { $warehouseValue = 0; }
+                } catch (\Exception $e) {
+                    $warehouseValue = 0;
+                }
 
                 $types = ['lokal' => 0, 'wynos' => 0, 'dostawa' => 0];
                 try {
                     $types['lokal'] = \App\Models\Order::where('type', 'lokal')->count();
                     $types['wynos'] = \App\Models\Order::where('type', 'wynos')->count();
                     $types['dostawa'] = \App\Models\Order::where('type', 'dostawa')->count();
-                } catch (\Exception $e) {}
+                } catch (\Exception $e) {
+                }
 
                 $topProducts = [];
                 try {
@@ -265,7 +284,9 @@ Route::middleware([
                     foreach ($topItems as $item) {
                         $topProducts[] = ['name' => $item->name, 'qty' => (int)$item->qty];
                     }
-                } catch (\Exception $e) { $topProducts = []; }
+                } catch (\Exception $e) {
+                    $topProducts = [];
+                }
 
                 return Inertia::render('Manager/Dashboard', [
                     'stats' => [
@@ -275,7 +296,7 @@ Route::middleware([
                         'types'           => $types,
                         'top_products'    => $topProducts
                     ]
-                ]); 
+                ]);
             })->middleware('permission:dashboard.financial')->name('dashboard');
 
             // 🏷️ Zarządzanie Promocjami
@@ -364,7 +385,9 @@ Route::middleware([
             Route::post('/orders/{order}/complete', [DriverDeliveryController::class, 'completeOrder'])->name('complete');
         });
 
-        Route::get('/pos-panel-compatibility-alias', function() { return redirect()->route('pos.index'); })->name('order.pos');
+        Route::get('/pos-panel-compatibility-alias', function () {
+            return redirect()->route('pos.index');
+        })->name('order.pos');
     });
 
 });

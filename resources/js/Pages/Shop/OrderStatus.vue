@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted, computed } from 'vue';
-import { router, Link } from '@inertiajs/vue3';
+import { router, Link, usePage } from '@inertiajs/vue3';
 import { 
     ClipboardList, Flame, Package, Store, Car, PartyPopper, 
     XCircle, Hourglass, Phone, ArrowLeft, MapPin, CreditCard
@@ -13,13 +13,26 @@ const props = defineProps({
     },
     restaurantPhone: {
         type: String,
-        default: '+48 785 555 455'
+        default: ''
+    },
+    restaurantName: {
+        type: String,
+        default: ''
     }
+});
+
+const page = usePage();
+
+const displayRestaurantName = computed(() => {
+    return props.restaurantName || page.props.restaurant?.name || 'Nasz Lokal';
+});
+
+const displayRestaurantPhone = computed(() => {
+    return props.restaurantPhone || page.props.restaurant?.phone || '';
 });
 
 let pollInterval = null;
 
-// Automatyczne odświeżanie stanu zamówienia w tle co 5 sekund
 onMounted(() => {
     pollInterval = setInterval(() => {
         router.reload({
@@ -34,7 +47,6 @@ onUnmounted(() => {
     if (pollInterval) clearInterval(pollInterval);
 });
 
-// Czytelny opis statusu w pigułce z podziałem na dostawę i odbiór
 const readableStatus = computed(() => {
     const isDelivery = props.order.type === 'dostawa';
     const status = props.order.status;
@@ -44,7 +56,7 @@ const readableStatus = computed(() => {
     if (isDelivery) {
         if (status === 'nowe') return 'Przyjęte do realizacji';
         if (status === 'w_przygotowaniu') return 'W przygotowaniu w kuchni';
-        if (status === 'gotowe') return 'Wypieczone – czeka na kuriera';
+        if (status === 'gotowe') return 'Gotowe – czeka na kuriera';
         if (['w_dostawie', 'w drodze', 'wydane'].includes(status)) return 'W trasie z kurierem';
         if (['dostarczone', 'zrealizowane'].includes(status)) return 'Dostarczone do klienta';
     } else {
@@ -57,7 +69,6 @@ const readableStatus = computed(() => {
     return status;
 });
 
-// PRECYZYJNE ROZDZIELENIE KROKÓW (1, 2, 3, 4):
 const currentStep = computed(() => {
     const status = props.order.status;
     const isDelivery = props.order.type === 'dostawa';
@@ -66,17 +77,10 @@ const currentStep = computed(() => {
     if (status === 'w_przygotowaniu') return 2;
 
     if (isDelivery) {
-        // DLA DOSTAWY:
-        // 'gotowe' = zrobione w kuchni, czeka na kuriera (Krok 2)
-        // 'wydane' / 'w_dostawie' / 'w drodze' = kucharz wydał z kuchni kurierowi (Krok 3)
-        // 'dostarczone' / 'zrealizowane' = dostawca przekazał klientowi (Krok 4)
         if (status === 'gotowe') return 2;
         if (['w_dostawie', 'w drodze', 'wydane'].includes(status)) return 3;
         if (['dostarczone', 'zrealizowane'].includes(status)) return 4;
     } else {
-        // DLA ODBIORU OSOBISTEGO (wynos):
-        // 'gotowe' = gotowa do odbioru przy ladzie (Krok 3)
-        // 'wydane' / 'dostarczone' / 'zrealizowane' = odebrane przez klienta (Krok 4)
         if (status === 'gotowe') return 3;
         if (['wydane', 'dostarczone', 'zrealizowane'].includes(status)) return 4;
     }
@@ -84,10 +88,10 @@ const currentStep = computed(() => {
     return 1;
 });
 
-// Dynamiczne nagłówki, opisy i ikony SVG
 const statusMeta = computed(() => {
     const status = props.order.status;
     const isDelivery = props.order.type === 'dostawa';
+    const name = displayRestaurantName.value;
 
     if (status === 'anulowane') {
         return {
@@ -101,7 +105,7 @@ const statusMeta = computed(() => {
     if (status === 'nowe') {
         return {
             title: 'Zamówienie przyjęte',
-            desc: 'Twoje zamówienie trafiło do pizzerii. Kucharze wkrótce rozpoczną jego przygotowanie.',
+            desc: 'Twoje zamówienie trafiło do lokalu. Kuchnia wkrótce rozpocznie jego przygotowanie.',
             badgeColor: 'bg-blue-500/10 text-blue-400 border-blue-500/30',
             icon: ClipboardList
         };
@@ -109,8 +113,8 @@ const statusMeta = computed(() => {
 
     if (status === 'w_przygotowaniu') {
         return {
-            title: 'Wypiekamy w piecu',
-            desc: 'Ciasto dojrzewało 48 godzin! Nasz pizzaiolo właśnie przygotowuje i wypieka Twoje danie.',
+            title: 'Przygotowujemy Twoje danie',
+            desc: 'Nasi kucharze właśnie pracują nad Twoim zamówieniem ze świeżych składników.',
             badgeColor: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
             icon: Flame
         };
@@ -120,7 +124,7 @@ const statusMeta = computed(() => {
         if (status === 'gotowe') {
             return {
                 title: 'Gotowe w kuchni',
-                desc: 'Pizza została wypieczona i spakowana. Czeka w pizzerii na odbiór przez kuriera.',
+                desc: 'Zamówienie zostało przygotowane i spakowane. Czeka na odbiór przez kuriera.',
                 badgeColor: 'bg-amber-500/10 text-amber-400 border-amber-500/30',
                 icon: Package
             };
@@ -136,7 +140,7 @@ const statusMeta = computed(() => {
         if (['dostarczone', 'zrealizowane'].includes(status)) {
             return {
                 title: 'Smacznego!',
-                desc: 'Zamówienie zostało pomyślnie dostarczone. Dziękujemy za wybór Pizzerii Savona!',
+                desc: `Zamówienie zostało pomyślnie dostarczone. Dziękujemy za wybór ${name}!`,
                 badgeColor: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
                 icon: PartyPopper
             };
@@ -145,7 +149,7 @@ const statusMeta = computed(() => {
         if (status === 'gotowe') {
             return {
                 title: 'Gotowe do odbioru!',
-                desc: 'Zapraszamy do pizzerii! Twoje zamówienie czeka gotowe przy ladzie.',
+                desc: 'Zapraszamy do lokalu! Twoje zamówienie czeka gotowe do odbioru.',
                 badgeColor: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
                 icon: Store
             };
@@ -153,7 +157,7 @@ const statusMeta = computed(() => {
         if (['wydane', 'dostarczone', 'zrealizowane'].includes(status)) {
             return {
                 title: 'Smacznego!',
-                desc: 'Zamówienie zostało odebrane. Dziękujemy za wybór Pizzerii Savona!',
+                desc: `Zamówienie zostało odebrane. Dziękujemy za wybór ${name}!`,
                 badgeColor: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30',
                 icon: PartyPopper
             };
@@ -172,17 +176,20 @@ const statusMeta = computed(() => {
 <template>
     <div class="min-h-screen bg-[#0B0F19] text-slate-300 font-sans antialiased selection:bg-red-500 selection:text-white p-4 sm:p-6 flex flex-col justify-center">
         
-        <!-- ZWARTY KONTENER (max-w-xl) -->
         <div class="max-w-xl mx-auto w-full space-y-4">
             
-            <!-- GÓRNY PASEK Z LOGO I NUMEREM ZAMÓWIENIA -->
+            <!-- GÓRNY PASEK Z NAZWĄ LOKALU I NUMEREM ZAMÓWIENIA -->
             <div class="flex justify-between items-center bg-slate-900/90 p-4 rounded-2xl border border-slate-800 backdrop-blur-md shadow-lg">
-                <Link href="/" class="flex items-center space-x-2">
-                    <span class="text-xl font-black text-red-500 tracking-wider">SAVONA</span>
-                    <span class="text-[10px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">live</span>
+                <Link href="/" class="flex items-center space-x-2 overflow-hidden">
+                    <span class="text-lg sm:text-xl font-black text-red-500 tracking-wider uppercase truncate">
+                        {{ displayRestaurantName }}
+                    </span>
+                    <span class="text-[10px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide shrink-0">
+                        live
+                    </span>
                 </Link>
 
-                <div class="flex items-center space-x-2">
+                <div class="flex items-center space-x-2 shrink-0">
                     <span class="text-xs font-mono font-bold text-slate-300 bg-[#0B0F19] px-3 py-1.5 rounded-xl border border-slate-800">
                         #{{ order.id }}
                     </span>
@@ -195,7 +202,6 @@ const statusMeta = computed(() => {
             <!-- GŁÓWNA KARTA STATUSU -->
             <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-7 space-y-6 shadow-2xl relative overflow-hidden">
                 
-                <!-- NAGŁÓWEK AKTUALNEGO STANU -->
                 <div class="text-center space-y-3">
                     <div class="inline-flex items-center justify-center h-16 w-16 rounded-2xl bg-[#0B0F19] border border-slate-800 text-amber-500 shadow-inner">
                         <component :is="statusMeta.icon" class="w-8 h-8" />
@@ -226,7 +232,7 @@ const statusMeta = computed(() => {
                     </div>
                     <div class="flex justify-between text-[11px] font-bold text-slate-500 px-0.5">
                         <span :class="currentStep >= 1 ? 'text-amber-400 font-bold' : ''">1. Przyjęte</span>
-                        <span :class="currentStep >= 2 ? 'text-amber-400 font-bold' : ''">2. W piecu</span>
+                        <span :class="currentStep >= 2 ? 'text-amber-400 font-bold' : ''">2. W kuchni</span>
                         <span :class="currentStep >= 3 ? 'text-amber-400 font-bold' : ''">3. {{ order.type === 'dostawa' ? 'W trasie' : 'Do odbioru' }}</span>
                         <span :class="currentStep >= 4 ? 'text-emerald-400 font-bold' : ''">4. Gotowe</span>
                     </div>
@@ -238,7 +244,7 @@ const statusMeta = computed(() => {
                         <span class="text-[10px] uppercase font-bold text-slate-500 tracking-wider block">Sposób Dostawy:</span>
                         <p class="text-xs font-bold text-slate-100 flex items-center space-x-1.5">
                             <component :is="order.type === 'dostawa' ? Car : Store" class="w-4 h-4 text-amber-500 shrink-0" />
-                            <span>{{ order.type === 'dostawa' ? 'Dostawa kurierem' : 'Odbiór osobisty w pizzerii' }}</span>
+                            <span>{{ order.type === 'dostawa' ? 'Dostawa kurierem' : 'Odbiór osobisty w lokalu' }}</span>
                         </p>
                         <p v-if="order.delivery_address" class="text-xs text-slate-400 leading-relaxed pt-1 border-t border-slate-850 mt-1 flex items-start space-x-1">
                             <MapPin class="w-3.5 h-3.5 text-slate-500 mt-0.5 shrink-0" />
@@ -272,11 +278,10 @@ const statusMeta = computed(() => {
                         >
                             <div class="space-y-1">
                                 <div class="font-bold text-slate-100 uppercase text-xs sm:text-sm">
-                                    {{ item.quantity }}x {{ item.variant?.product?.name || 'Pizza' }}
+                                    {{ item.quantity }}x {{ item.variant?.product?.name || 'Pozycja' }}
                                     <span class="text-slate-400 text-xs font-normal ml-1">({{ item.variant?.size_name }})</span>
                                 </div>
 
-                                <!-- Modyfikatory / Dodatki -->
                                 <div v-if="item.modifiers && item.modifiers.length > 0" class="flex flex-wrap gap-1 pt-0.5">
                                     <span 
                                         v-for="mod in item.modifiers" 
@@ -297,12 +302,12 @@ const statusMeta = computed(() => {
                 </div>
 
                 <!-- INFOLINIA / POMOC -->
-                <div class="text-center pt-2 border-t border-slate-800">
+                <div v-if="displayRestaurantPhone" class="text-center pt-2 border-t border-slate-800">
                     <p class="text-xs text-slate-400 flex items-center justify-center space-x-1">
                         <Phone class="w-3.5 h-3.5 text-amber-500" />
                         <span>Masz pytania do zamówienia? Zadzwoń:</span>
-                        <a :href="'tel:' + restaurantPhone" class="text-amber-400 font-bold hover:underline ml-1">
-                            {{ restaurantPhone }}
+                        <a :href="'tel:' + displayRestaurantPhone" class="text-amber-400 font-bold hover:underline ml-1">
+                            {{ displayRestaurantPhone }}
                         </a>
                     </p>
                 </div>

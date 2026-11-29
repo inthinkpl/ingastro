@@ -6,12 +6,13 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { 
     MapPin, Ticket, Bell, CreditCard, ShieldCheck, Sparkles, 
     ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator,
-    Share2, RefreshCw, Code, Copy, X, Building2, Loader2, FileText, Check, ArrowUpRight, Palette
+    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette
 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
 import GeneralSettingsForm from './Partials/GeneralSettingsForm.vue';
 import ThemeSettingsForm from './Partials/ThemeSettingsForm.vue';
+import StoreCmsForm from '@/Components/Admin/StoreCmsForm.vue';
 import DiscountCodesManager from './Partials/DiscountCodesManager.vue';
 import PushNotificationsSettings from './Partials/PushNotificationsSettings.vue';
 import PaymentGatewaySettings from './Partials/PaymentGatewaySettings.vue';
@@ -42,7 +43,8 @@ const props = defineProps({
     
     subscription: { type: Object, default: () => null },
     allModules: { type: Array, default: () => [] },
-    pyszneIntegration: { type: Object, default: () => null }
+    pyszneIntegration: { type: Object, default: () => null },
+    cmsSettings: { type: Object, default: () => ({}) }
 });
 
 const activeTab = ref('general');
@@ -58,7 +60,6 @@ const hasPermission = (permKey) => {
     return props.rolePermissions?.[props.authRole]?.includes(permKey) || false;
 };
 
-// Mapowanie ikonek dla modułów
 const moduleIcons = {
     pos: ShoppingCart,
     shop: Pizza,
@@ -122,7 +123,7 @@ const handleCheckoutModules = async () => {
 </script>
 
 <template>
-    <Head title="Ustawienia Systemu - Savona Admin" />
+    <Head :title="`Ustawienia Systemu - ${restaurantName}`" />
 
     <AuthenticatedLayout>
         <div class="p-6 max-w-6xl mx-auto space-y-6 font-sans bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">
@@ -130,7 +131,7 @@ const handleCheckoutModules = async () => {
             <!-- NAGŁÓWEK -->
             <header class="border-b border-slate-200 dark:border-slate-800 pb-4">
                 <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Ustawienia Globalne Systemu</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów pizzerii, e-commerce, promocji, powiadomień, płatności i uprawnień.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów lokalu, strony www, e-commerce, promocji, powiadomień, płatności i uprawnień.</p>
             </header>
 
             <!-- PASEK ZAKŁADEK -->
@@ -145,15 +146,15 @@ const handleCheckoutModules = async () => {
                     <span>Wizytówka & Zasady</span>
                 </button>
 
-                <!-- ZAKŁADKA WYGLĄDU SKLEPU -->
+                <!-- ZAKŁADKA WYGLĄDU I TREŚCI STRONY (MINI-CMS) -->
                 <button 
-                    v-if="hasPermission('settings.general') && (hasFeature('shop') || hasFeature('ecommerce'))"
+                    v-if="hasPermission('settings.general')"
                     @click="activeTab = 'theme'"
                     :class="activeTab === 'theme' ? 'bg-red-600 text-white font-bold border-red-500 shadow-lg shadow-red-600/30' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50'"
                     class="px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold border transition-all flex items-center space-x-2 cursor-pointer"
                 >
                     <Palette class="w-4 h-4 text-amber-500" />
-                    <span>Wygląd Sklepu</span>
+                    <span>Wygląd i Treści Strony</span>
                 </button>
 
                 <!-- ZAKŁADKA SUBSKRYPCJI -->
@@ -229,10 +230,11 @@ const handleCheckoutModules = async () => {
                     :payu-second-key="payuSecondKey"
                 />
 
-                <!-- FORMULARZ MOTYWU WIZUALNEGO SKLEPU -->
-                <ThemeSettingsForm 
-                    v-if="activeTab === 'theme' && hasPermission('settings.general')" 
-                />
+                <!-- FORMULARZ MOTYWU ORAZ MINI-CMS TREŚCI STRONY LOKALU -->
+                <div v-if="activeTab === 'theme' && hasPermission('settings.general')" class="space-y-6">
+                    <ThemeSettingsForm />
+                    <StoreCmsForm :cms-settings="cmsSettings" />
+                </div>
 
                 <!-- KALKULATOR SUBSKRYPCJI MODUŁÓW -->
                 <div v-if="activeTab === 'subscription' && subscription" class="space-y-6">

@@ -8,98 +8,138 @@ use App\Models\SystemSetting;
 use App\Models\Location;
 use App\Models\Order;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 
 class ShopController extends Controller
 {
-    /**
-     * Formatowanie ścieżki zdjęcia produktu na potrzeby tenanta
-     */
+    private function formatTenantImage(?string $path): ?string
+    {
+        if (!$path) {
+            return null;
+        }
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+        $clean = ltrim($path, '/');
+        if (str_starts_with($clean, 'storage/')) {
+            $clean = substr($clean, 8);
+        }
+        return tenant_asset($clean);
+    }
+
     private function formatProductImage($product)
     {
         if ($product->image) {
-            $path = ltrim($product->image, '/');
-            if (str_starts_with($path, 'storage/')) {
-                $path = substr($path, 8);
-            }
-            // Zwraca pełny URL np. http://napoli.localhost/tenantasset/products/pizza.jpg
-            $product->image = tenant_asset($path);
+            $product->image = $this->formatTenantImage($product->image);
         }
         return $product;
     }
 
-        /**
-         * Sprawdza, czy tenant ma wykupiony i aktywny moduł E-Commerce / Zamówienia Online
-         */
-        private function isEcommerceEnabled(): bool
-        {
-            // Pobieramy moduły przypisane do tenanta z centralnej bazy (sprawdzamy klucze 'modules' oraz 'features')
-            $tenantModules = tenant('modules') ?? tenant('features') ?? [];
+    private function isEcommerceEnabled(): bool
+    {
+        $tenantModules = tenant('modules') ?? tenant('features') ?? [];
 
-            if (is_string($tenantModules)) {
-                $tenantModules = json_decode($tenantModules, true) ?? [];
-            }
-
-            // Jeśli tenant nie ma żadnych modułów lub ma pustą tablicę -> E-commerce WYŁĄCZONY
-            if (empty($tenantModules) || !is_array($tenantModules)) {
-                return false;
-            }
-
-            // Sprawdzamy czy na liście wykupionych modułów tenanta jest 'ecommerce' lub 'online_orders'
-            return in_array('ecommerce', $tenantModules) || in_array('online_orders', $tenantModules);
+        if (is_string($tenantModules)) {
+            $tenantModules = json_decode($tenantModules, true) ?? [];
         }
 
+        if (empty($tenantModules) || !is_array($tenantModules)) {
+            return false;
+        }
+
+        return in_array('ecommerce', $tenantModules) || in_array('online_orders', $tenantModules);
+    }
+
     /**
-     * Strona główna sklepu e-commerce / cyfrowego menu
+     * Sprawdza, czy tenant ma skonfigurowaną produkcyjną płatność online.
+     * Jeśli false -> w sklepie dostępna jest wyłącznie płatność przy odbiorze (gotówka/karta przy odbiorze).
      */
+    private function hasOnlinePayment(): bool
+    {
+        $gateway = SystemSetting::get('payment_gateway', 'simulation');
+
+        if ($gateway === 'payu') {
+            return !empty(SystemSetting::get('payu_pos_id'))
+                && !empty(SystemSetting::get('payu_client_id'))
+                && !empty(SystemSetting::get('payu_client_secret'));
+        }
+
+        if ($gateway === 'stripe') {
+            return !empty(SystemSetting::get('stripe_secret_key'));
+        }
+
+        // Dla 'simulation' lub braku konfiguracji -> płatności online wyłączone (zostaje tylko gotówka przy odbiorze)
+        return false;
+    }
+
+    /**
+     * Pobiera wszystkie ustawienia treści (Mini-CMS) danego tenanta
+     */
+    private function getCmsSettings(): array
+    {
+        $restaurantName = SystemSetting::get('restaurant_name', 'Nasz Lokal');
+
+        return [
+            'restaurant_name'  => $restaurantName,
+            'logo_path'        => $this->formatTenantImage(SystemSetting::get('cms_logo_path')),
+            'hero_badge'       => SystemSetting::get('cms_hero_badge', 'Świeże składniki i autorskie receptury'),
+            'hero_title'       => SystemSetting::get('cms_hero_title', $restaurantName . ' – Zamów online z dostawą lub odbiorem'),
+            'hero_subtitle'    => SystemSetting::get('cms_hero_subtitle', 'Wybierz swoje ulubione dania z naszej karty i złóż zamówienie w kilkanaście sekund.'),
+            'hero_image_path'  => $this->formatTenantImage(SystemSetting::get('cms_hero_image_path')),
+            'about_title'      => SystemSetting::get('cms_about_title', ''),
+            'about_text'       => SystemSetting::get('cms_about_text', ''),
+            'contact_title'    => SystemSetting::get('cms_contact_title', 'Odwiedź nas lub zadzwoń'),
+            'contact_subtitle' => SystemSetting::get('cms_contact_subtitle', 'Masz pytania dotyczące menu lub dostawy? Skontaktuj się z naszym lokalem.'),
+            'opening_hours'    => SystemSetting::get('cms_opening_hours', "Pon - Czw: 11:00 - 22:00\nPt - Sob: 11:00 - 23:00\nNiedziela: 12:00 - 22:00"),
+            'contact_phone'    => SystemSetting::get('restaurant_phone', ''),
+            'contact_email'    => SystemSetting::get('restaurant_email', ''),
+            'map_embed_url'    => SystemSetting::get('cms_map_embed_url', ''),
+            'privacy_policy'   => SystemSetting::get('cms_privacy_policy', ''),
+        ];
+    }
+
     public function index()
     {
         $hasEcommerceModule = $this->isEcommerceEnabled();
 
-        // Pobieramy produkty z pominięciem ewentualnych filtrów lokalu z panelu admina
         $productsQuery = Product::query();
         if (method_exists(Product::class, 'hasGlobalScope') && Product::hasGlobalScope('location_filter')) {
             $productsQuery->withoutGlobalScope('location_filter');
         }
 
-        $products = $productsQuery->with(['variants' => function($query) {
+        $products = $productsQuery->with(['variants' => function ($query) {
                 $query->where('is_active', true);
             }, 'variants.ingredients'])
             ->where('is_active', true)
             ->orderBy('category')
             ->get()
-            ->map(fn($p) => $this->formatProductImage($p));
+            ->map(fn ($p) => $this->formatProductImage($p));
 
-        // Pobieramy aktywne lokale tenanta
-        $locations = Schema::hasTable('locations') 
-            ? Location::where('is_active', true)->get() 
+        $locations = Schema::hasTable('locations')
+            ? Location::where('is_active', true)->get()
             : collect([]);
-
-        $hasMultiLocation = $locations->count() > 1;
 
         return Inertia::render('Shop/Index', [
             'hasEcommerceModule'   => $hasEcommerceModule,
+            'hasOnlinePayment'     => $this->hasOnlinePayment(),
+            'cmsSettings'          => $this->getCmsSettings(),
             'products'             => $products,
             'locations'            => $locations,
-            'hasMultiLocation'     => $hasMultiLocation,
+            'hasMultiLocation'     => $locations->count() > 1,
             'minOrderAmount'       => (float) SystemSetting::get('min_order_amount', 40.00),
             'freeDeliverySettings' => [
                 'enabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
                 'minAmount' => (float) SystemSetting::get('free_delivery_min_amount', 60.00),
             ],
             'upsellSettings'       => [
-                'enabled'   => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
+                'enabled' => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
             ],
             'halfHalfSettings'     => [
-                'enabled'   => filter_var(SystemSetting::get('half_half_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
+                'enabled' => filter_var(SystemSetting::get('half_half_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
             ],
         ]);
     }
 
-    /**
-     * Strona karty dań / menu (podgląd bez koszyka lub pełny)
-     */
     public function menu()
     {
         $hasEcommerceModule = $this->isEcommerceEnabled();
@@ -109,20 +149,22 @@ class ShopController extends Controller
             $productsQuery->withoutGlobalScope('location_filter');
         }
 
-        $products = $productsQuery->with(['variants' => function($query) {
+        $products = $productsQuery->with(['variants' => function ($query) {
                 $query->where('is_active', true);
             }, 'variants.ingredients'])
             ->where('is_active', true)
             ->orderBy('category')
             ->get()
-            ->map(fn($p) => $this->formatProductImage($p));
+            ->map(fn ($p) => $this->formatProductImage($p));
 
-        $locations = Schema::hasTable('locations') 
-            ? Location::where('is_active', true)->get() 
+        $locations = Schema::hasTable('locations')
+            ? Location::where('is_active', true)->get()
             : collect([]);
 
         return Inertia::render('Shop/Menu', [
             'hasEcommerceModule'   => $hasEcommerceModule,
+            'hasOnlinePayment'     => $this->hasOnlinePayment(),
+            'cmsSettings'          => $this->getCmsSettings(),
             'products'             => $products,
             'locations'            => $locations,
             'hasMultiLocation'     => $locations->count() > 1,
@@ -133,17 +175,14 @@ class ShopController extends Controller
                 'minAmount' => (float) SystemSetting::get('free_delivery_min_amount', 60.00),
             ],
             'upsellSettings'       => [
-                'enabled'   => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
+                'enabled' => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
             ],
             'halfHalfSettings'     => [
-                'enabled'   => filter_var(SystemSetting::get('half_half_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
+                'enabled' => filter_var(SystemSetting::get('half_half_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
             ],
         ]);
     }
 
-    /**
-     * Śledzenie statusu zamówienia klienta po tokenie
-     */
     public function orderStatus(string $token)
     {
         $order = Order::with([
@@ -163,7 +202,8 @@ class ShopController extends Controller
 
         return Inertia::render('Shop/OrderStatus', [
             'order'           => $order,
-            'restaurantPhone' => SystemSetting::get('restaurant_phone', '+48 500 600 700'),
+            'restaurantName'  => SystemSetting::get('restaurant_name', 'Nasz Lokal'),
+            'restaurantPhone' => SystemSetting::get('restaurant_phone', ''),
         ]);
     }
 }

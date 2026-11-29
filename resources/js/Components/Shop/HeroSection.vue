@@ -1,13 +1,28 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { Gift, Percent, Tag, Sparkles } from 'lucide-vue-next';
 
+const props = defineProps({
+    selectedLocation: { type: Object, default: null },
+    hasEcommerce: { type: Boolean, default: true },
+    themeMode: { type: String, default: 'dark' },
+    cmsSettings: { type: Object, default: () => ({}) },
+    brandName: { type: String, default: 'Nasz Lokal' }
+});
+
 defineEmits(['scroll-to-menu']);
+
+const isLight = computed(() => props.themeMode === 'light');
 
 const promotions = ref([]);
 const isLoading = ref(true);
+
+const heroImageUrl = computed(() => {
+    return props.cmsSettings?.hero_image_path
+        || 'https://images.unsplash.com/photo-1513104890138-7c749659a591?q=80&w=1920&auto=format&fit=crop';
+});
 
 onMounted(async () => {
     try {
@@ -22,29 +37,77 @@ onMounted(async () => {
 </script>
 
 <template>
-    <section id="hero-section" class="relative bg-slate-950 text-white overflow-hidden py-24 lg:py-36">
-        <div class="absolute inset-0 opacity-20">
-            <img src="https://images.unsplash.com/photo-1513104890138-7c749659a591?q=80&w=1920&auto=format&fit=crop" alt="Pizza Savona Białystok" class="w-full h-full object-cover">
+    <section
+        id="hero-section"
+        :class="[
+            isLight ? 'bg-slate-100 text-slate-900' : 'bg-slate-950 text-white',
+            'relative overflow-hidden py-24 lg:py-36 transition-colors duration-200'
+        ]"
+    >
+        <!-- ZDJĘCIE W TLE (WYRAŹNIEJSZE W OBU MOTYWACH) -->
+        <div :class="isLight ? 'opacity-65' : 'opacity-55'" class="absolute inset-0">
+            <img :src="heroImageUrl" :alt="brandName" class="w-full h-full object-cover">
         </div>
-        <div class="absolute inset-0 bg-gradient-to-t from-[#0B0F19] via-transparent to-transparent"></div>
+
+        <!-- LEKKI GRADIENT BOCZNY DLA CZYTELNOŚCI TEKSTU -->
+        <div
+            :class="isLight
+                ? 'bg-gradient-to-r from-white/90 via-white/55 to-white/15'
+                : 'bg-gradient-to-r from-[#0B0F19]/90 via-slate-950/55 to-slate-950/15'"
+            class="absolute inset-0"
+        ></div>
+
+        <!-- DELIKATNE PRZEJŚCIE NA DOLNEJ KRAWĘDZI -->
+        <div
+            :class="isLight
+                ? 'bg-gradient-to-t from-slate-50 via-transparent to-transparent'
+                : 'bg-gradient-to-t from-[#0B0F19] via-transparent to-transparent'"
+            class="absolute inset-x-0 bottom-0 h-28"
+        ></div>
         
         <div class="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 z-10">
             <div class="grid lg:grid-cols-12 gap-12 items-center">
                 
-                <!-- LEWA POŁOWA: TYTUŁ I PRZYCISKI -->
+                <!-- LEWA POŁOWA: TYTUŁ I PRZYCISKI Z CMS -->
                 <div class="lg:col-span-7 text-center lg:text-left space-y-6">
-                    <span class="text-amber-400 font-semibold tracking-widest uppercase text-sm block">Tradycja smaku od lat w Białymstoku</span>
-                    <h1 class="text-4xl md:text-6xl font-bold leading-tight text-white">
-                        Pizzeria Savona – Pyszna Pizza w Białymstoku
+                    <span
+                        v-if="cmsSettings?.hero_badge"
+                        :class="isLight ? 'text-amber-600' : 'text-amber-400'"
+                        class="font-bold tracking-widest uppercase text-sm block drop-shadow-sm"
+                    >
+                        {{ cmsSettings.hero_badge }}
+                    </span>
+
+                    <h1
+                        :class="isLight ? 'text-slate-900' : 'text-white'"
+                        class="text-4xl md:text-6xl font-bold leading-tight drop-shadow-sm"
+                    >
+                        {{ cmsSettings?.hero_title || brandName }}
                     </h1>
-                    <p class="text-lg text-slate-300 max-w-xl mx-auto lg:mx-0">
-                        Odkryj menu pełne chrupiącej pizzy, legendarnych sałatek i kultowych makaronów. Wypiekane z pasją, serwowane z miłością w samym centrum Białegostoku.
+
+                    <p
+                        v-if="cmsSettings?.hero_subtitle"
+                        :class="isLight ? 'text-slate-700 font-medium' : 'text-slate-200'"
+                        class="text-lg max-w-xl mx-auto lg:mx-0"
+                    >
+                        {{ cmsSettings.hero_subtitle }}
                     </p>
+
                     <div class="pt-4 flex flex-col sm:flex-row justify-center lg:justify-start gap-4">
-                        <Link :href="route('shop.menu')" class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-8 py-4 rounded-xl transition text-center shadow-lg shadow-amber-500/20 cursor-pointer">
-                            Zobacz wybrane menu
+                        <Link
+                            :href="route('shop.menu')"
+                            class="bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold px-8 py-4 rounded-xl transition text-center shadow-lg shadow-amber-500/20 cursor-pointer"
+                        >
+                            Zobacz kartę dań
                         </Link>
-                        <button @click="$emit('scroll-to-menu')" class="border-2 border-slate-700 hover:border-slate-500 text-white font-semibold px-8 py-4 rounded-xl transition text-center backdrop-blur-sm bg-slate-900/40 cursor-pointer">
+                        <button 
+                            v-if="hasEcommerce"
+                            @click="$emit('scroll-to-menu')" 
+                            :class="isLight
+                                ? 'border-slate-300 hover:border-slate-400 text-slate-900 bg-white/90 hover:bg-white shadow-sm'
+                                : 'border-slate-600 hover:border-slate-400 text-white bg-slate-950/60 hover:bg-slate-900/80'"
+                            class="border-2 font-semibold px-8 py-4 rounded-xl transition text-center backdrop-blur-sm cursor-pointer"
+                        >
                             Zamów przez Internet
                         </button>
                     </div>
@@ -53,53 +116,74 @@ onMounted(async () => {
                 <!-- PRAWA POŁOWA: DYNAMICZNE PROMOCJE -->
                 <div class="lg:col-span-5 space-y-4 max-w-md mx-auto lg:mx-0 w-full">
                     <div class="text-center lg:text-left mb-1">
-                        <span class="inline-flex items-center space-x-1.5 bg-red-600/90 text-white text-xs px-3 py-1 rounded-full font-bold uppercase tracking-wider shadow-md shadow-red-600/10">
+                        <span class="inline-flex items-center space-x-1.5 bg-red-600 text-white text-xs px-3 py-1 rounded-full font-bold uppercase tracking-wider shadow-md shadow-red-600/20">
                             <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
                             <span>Aktualne Promocje</span>
                         </span>
                     </div>
                     
-                    <!-- KARTY AKTUALNYCH PROMOCJI -->
                     <div v-if="!isLoading && promotions.length > 0" class="space-y-3">
                         <div 
                             v-for="promo in promotions" 
                             :key="promo.id" 
-                            class="bg-slate-900/80 border-2 border-white/20 backdrop-blur-md p-5 rounded-2xl shadow-xl flex items-start space-x-4 hover:border-amber-500/50 transition duration-300"
+                            :class="isLight
+                                ? 'bg-white/95 border-slate-200 shadow-lg hover:border-amber-500'
+                                : 'bg-slate-900/85 border-white/20 shadow-xl hover:border-amber-500/50'"
+                            class="border-2 backdrop-blur-md p-5 rounded-2xl flex items-start space-x-4 transition duration-300"
                         >
-                            <!-- IKONA W ZALEŻNOŚCI OD TYPU -->
-                            <div class="p-3 rounded-xl border flex-shrink-0" :class="promo.type === 'free_product' ? 'bg-red-500/10 border-red-500/20 text-red-500' : 'bg-amber-500/10 border-amber-500/20 text-amber-500'">
+                            <div
+                                class="p-3 rounded-xl border flex-shrink-0"
+                                :class="promo.type === 'free_product'
+                                    ? 'bg-red-500/10 border-red-500/20 text-red-500'
+                                    : 'bg-amber-500/10 border-amber-500/20 text-amber-500'"
+                            >
                                 <Gift v-if="promo.type === 'free_product'" class="w-6 h-6" />
                                 <Percent v-else-if="promo.type === 'percent_discount'" class="w-6 h-6" />
                                 <Tag v-else class="w-6 h-6" />
                             </div>
 
                             <div class="space-y-1">
-                                <h3 class="text-amber-400 font-bold tracking-wide uppercase text-xs">
+                                <h3
+                                    :class="isLight ? 'text-amber-600' : 'text-amber-400'"
+                                    class="font-bold tracking-wide uppercase text-xs"
+                                >
                                     {{ promo.name }}
                                 </h3>
 
-                                <p class="text-white font-medium text-sm leading-snug">
-                                    Kup <span class="text-amber-400 font-bold">{{ promo.min_quantity || 1 }}x {{ promo.required_category || 'Danie' }}</span> 
+                                <p
+                                    :class="isLight ? 'text-slate-700' : 'text-white'"
+                                    class="font-medium text-sm leading-snug"
+                                >
+                                    Kup <span :class="isLight ? 'text-amber-600' : 'text-amber-400'" class="font-bold">{{ promo.min_quantity || 1 }}x {{ promo.required_category || 'Danie' }}</span> 
                                     <template v-if="promo.required_size_name && promo.required_size_name !== 'Dowolny'"> (Rozmiar: {{ promo.required_size_name }})</template>
                                     <template v-if="promo.type === 'free_product' && promo.reward_variant">
-                                        i odbierz <span class="text-emerald-400 font-bold">{{ promo.reward_variant.product?.name }} ({{ promo.reward_variant.size_name }}) GRATIS!</span>
+                                        i odbierz <span :class="isLight ? 'text-emerald-600' : 'text-emerald-400'" class="font-bold">{{ promo.reward_variant.product?.name }} ({{ promo.reward_variant.size_name }}) GRATIS!</span>
                                     </template>
                                     <template v-else-if="promo.type === 'percent_discount'">
-                                        , a zyskasz <span class="text-red-400 font-bold">{{ promo.value }}% RABATU</span> {{ promo.discount_target === 'cheapest_item' ? 'na najtańsze danie!' : 'na całe zamówienie!' }}
+                                        , a zyskasz <span :class="isLight ? 'text-red-600' : 'text-red-400'" class="font-bold">{{ promo.value }}% RABATU</span> {{ promo.discount_target === 'cheapest_item' ? 'na najtańsze danie!' : 'na całe zamówienie!' }}
                                     </template>
                                     <template v-else>
-                                        , a zyskasz <span class="text-emerald-400 font-bold">{{ promo.value }} zł RABATU!</span>
+                                        , a zyskasz <span :class="isLight ? 'text-emerald-600' : 'text-emerald-400'" class="font-bold">{{ promo.value }} zł RABATU!</span>
                                     </template>
                                 </p>
                             </div>
                         </div>
                     </div>
 
-                    <!-- BRAK AKTYWNYCH PROMOCJI -->
-                    <div v-else-if="!isLoading && promotions.length === 0" class="bg-slate-900/60 border border-slate-800 backdrop-blur-md p-6 rounded-2xl text-center space-y-2">
-                        <Sparkles class="w-6 h-6 text-amber-400 mx-auto" />
-                        <h4 class="text-sm font-bold text-white uppercase">Wszystkie Dania w Dobrej Cenie</h4>
-                        <p class="text-xs text-slate-400">Sprawdź nasz program lojalnościowy i zbieraj punkty za każde zamówienie!</p>
+                    <div
+                        v-else-if="!isLoading && promotions.length === 0"
+                        :class="isLight
+                            ? 'bg-white/95 border-slate-200 shadow-lg'
+                            : 'bg-slate-900/80 border-slate-800 shadow-xl'"
+                        class="border backdrop-blur-md p-6 rounded-2xl text-center space-y-2"
+                    >
+                        <Sparkles class="w-6 h-6 text-amber-500 mx-auto" />
+                        <h4 :class="isLight ? 'text-slate-900' : 'text-white'" class="text-sm font-bold uppercase">
+                            Wszystkie Dania w Dobrej Cenie
+                        </h4>
+                        <p :class="isLight ? 'text-slate-600' : 'text-slate-300'" class="text-xs">
+                            Sprawdź nasz program lojalnościowy i zbieraj punkty za każde zamówienie!
+                        </p>
                     </div>
                 </div>
                 
