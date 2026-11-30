@@ -12,42 +12,41 @@ const emit = defineEmits(['close']);
 
 const isCustomCategory = ref(false);
 
-// Rozszerzone szablony wariantów dla wszystkich popularnych kategorii w gastronomii
 const VARIANT_PRESETS = {
     'Pizza': [
-        { size_name: 'Mała (32cm)', price: 28.00 },
-        { size_name: 'Duża (42cm)', price: 38.00 }
+        { size_name: 'Mała (32cm)', weight: '420g', price: 28.00 },
+        { size_name: 'Duża (42cm)', weight: '680g', price: 38.00 }
     ],
     'Makarony': [
-        { size_name: 'Porcja Standard (350g)', price: 32.00 },
-        { size_name: 'Porcja Powiększona (500g)', price: 42.00 }
+        { size_name: 'Porcja Standard', weight: '350g', price: 32.00 },
+        { size_name: 'Porcja Powiększona', weight: '500g', price: 42.00 }
     ],
     'Pasta': [
-        { size_name: 'Porcja Standard (350g)', price: 32.00 },
-        { size_name: 'Porcja Powiększona (500g)', price: 42.00 }
+        { size_name: 'Porcja Standard', weight: '350g', price: 32.00 },
+        { size_name: 'Porcja Powiększona', weight: '500g', price: 42.00 }
     ],
     'Sałatki': [
-        { size_name: 'Porcja Standard (300g)', price: 24.00 },
-        { size_name: 'Porcja Maxi (500g)', price: 32.00 }
+        { size_name: 'Porcja Standard', weight: '300g', price: 24.00 },
+        { size_name: 'Porcja Maxi', weight: '500g', price: 32.00 }
     ],
     'Burger': [
-        { size_name: 'Pojedynczy (160g)', price: 29.00 },
-        { size_name: 'Podwójny (320g)', price: 39.00 }
+        { size_name: 'Pojedynczy', weight: '340g', price: 29.00 },
+        { size_name: 'Podwójny', weight: '500g', price: 39.00 }
     ],
     'Napoje': [
-        { size_name: 'Puszka 0.33l', price: 7.00 },
-        { size_name: 'Butelka 0.5l', price: 9.00 },
-        { size_name: 'Butelka 1l', price: 14.00 }
+        { size_name: 'Puszka', weight: '0.33l', price: 7.00 },
+        { size_name: 'Butelka', weight: '0.5l', price: 9.00 },
+        { size_name: 'Butelka duża', weight: '1l', price: 14.00 }
     ],
     'Desery': [
-        { size_name: 'Porcja Standard', price: 18.00 }
+        { size_name: 'Porcja Standard', weight: '180g', price: 18.00 }
     ],
     'Sosy': [
-        { size_name: 'Pojemnik 50ml', price: 4.00 }
+        { size_name: 'Pojemnik', weight: '50ml', price: 4.00 }
     ],
     'Frytki': [
-        { size_name: 'Małe (150g)', price: 10.00 },
-        { size_name: 'Duże (250g)', price: 15.00 }
+        { size_name: 'Małe', weight: '150g', price: 10.00 },
+        { size_name: 'Duże', weight: '250g', price: 15.00 }
     ]
 };
 
@@ -55,15 +54,15 @@ const addForm = useForm({
     name: '',
     category: 'Pizza',
     description: '',
+    allergens: '',
     image: null,
     is_active: true,
     variants: [
-        { size_name: 'Mała (32cm)', price: 28.00 },
-        { size_name: 'Duża (42cm)', price: 38.00 }
+        { size_name: 'Mała (32cm)', weight: '420g', price: 28.00 },
+        { size_name: 'Duża (42cm)', weight: '680g', price: 38.00 }
     ]
 });
 
-// Automatyczne dopasowanie wariantów przy zmianie kategorii z listy
 watch(() => addForm.category, (newCategory) => {
     if (newCategory && VARIANT_PRESETS[newCategory]) {
         applyPreset();
@@ -82,15 +81,18 @@ const toggleCategoryMode = () => {
 const applyPreset = () => {
     const preset = VARIANT_PRESETS[addForm.category];
     if (preset) {
-        addForm.variants = preset.map(v => ({ size_name: v.size_name, price: v.price }));
+        addForm.variants = preset.map(v => ({
+            size_name: v.size_name,
+            weight: v.weight || '',
+            price: v.price
+        }));
     } else {
-        // Domyślny fallback gdy kategoria jest niestandardowa
-        addForm.variants = [{ size_name: 'Porcja Standard', price: 0.00 }];
+        addForm.variants = [{ size_name: 'Porcja Standard', weight: '', price: 0.00 }];
     }
 };
 
 const addVariantRow = () => {
-    addForm.variants.push({ size_name: '', price: 0.00 });
+    addForm.variants.push({ size_name: '', weight: '', price: 0.00 });
 };
 
 const removeVariantRow = (index) => {
@@ -124,7 +126,7 @@ const submitAdd = () => {
 
 <template>
     <div v-if="isOpen" class="fixed inset-0 bg-slate-900/60 dark:bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-lg shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto transition-colors duration-200">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 w-full max-w-xl shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto transition-colors duration-200">
             
             <!-- HEADER MODALA -->
             <div class="border-b border-slate-100 dark:border-slate-800 pb-3 flex justify-between items-center sticky top-0 bg-white dark:bg-slate-900 z-10">
@@ -186,10 +188,10 @@ const submitAdd = () => {
                     <span v-if="addForm.errors.category" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.category }}</span>
                 </div>
 
-                <!-- WARIANTY ROZMIARÓW I CEN -->
+                <!-- WARIANTY ROZMIARÓW, GRAMATURY I CEN -->
                 <div class="space-y-2 border-t border-b border-slate-100 dark:border-slate-800 py-3">
                     <div class="flex justify-between items-center">
-                        <label class="block font-bold text-amber-600 dark:text-amber-500 uppercase">Warianty i Ceny (np. Mała / Duża / Porcja)</label>
+                        <label class="block font-bold text-amber-600 dark:text-amber-500 uppercase">Warianty, Gramatura i Ceny</label>
                         <button 
                             type="button" 
                             @click="applyPreset" 
@@ -205,28 +207,35 @@ const submitAdd = () => {
                             <input 
                                 v-model="v.size_name" 
                                 type="text" 
-                                placeholder="Rozmiar / Porcja (np. 350g, 42cm, 0.5l)" 
-                                class="w-2/3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none" 
+                                placeholder="Wariant (np. Mała 32cm)" 
+                                class="w-5/12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none" 
                                 required 
                             />
+
+                            <input 
+                                v-model="v.weight" 
+                                type="text" 
+                                placeholder="Gramatura (np. 420g)" 
+                                class="w-4/12 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-xs text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none" 
+                            />
                             
-                            <div class="w-1/3 relative">
+                            <div class="w-3/12 relative">
                                 <input 
                                     v-model.number="v.price" 
                                     type="number" 
                                     step="0.01" 
                                     placeholder="Cena" 
-                                    class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-xs text-amber-600 dark:text-amber-400 font-mono font-bold pr-6 text-right focus:outline-none" 
+                                    class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-2 text-xs text-amber-600 dark:text-amber-400 font-mono font-bold pr-5 text-right focus:outline-none" 
                                     required 
                                 />
-                                <span class="absolute right-2 top-2 text-[10px] text-slate-400 dark:text-slate-500 font-bold">zł</span>
+                                <span class="absolute right-1.5 top-2 text-[10px] text-slate-400 dark:text-slate-500 font-bold">zł</span>
                             </div>
 
                             <button 
                                 type="button" 
                                 @click="removeVariantRow(idx)" 
                                 :disabled="addForm.variants.length === 1"
-                                class="text-slate-400 hover:text-red-500 dark:hover:text-red-400 disabled:opacity-20 p-1 cursor-pointer transition"
+                                class="text-slate-400 hover:text-red-500 dark:hover:text-red-400 disabled:opacity-20 p-1 cursor-pointer transition shrink-0"
                             >
                                 <Trash2 class="w-4 h-4" />
                             </button>
@@ -250,6 +259,18 @@ const submitAdd = () => {
                     <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Opis dania</label>
                     <textarea v-model="addForm.description" rows="2" placeholder="Składniki, opis na stronę..." class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition"></textarea>
                     <span v-if="addForm.errors.description" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.description }}</span>
+                </div>
+
+                <!-- ALERGENY (UE 1169/2011) -->
+                <div>
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Alergeny (Rozporządzenie UE 1169/2011)</label>
+                    <input 
+                        v-model="addForm.allergens" 
+                        type="text" 
+                        placeholder="np. gluten, mleko (laktoza), jaja, seler, orzechy" 
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition" 
+                    />
+                    <span v-if="addForm.errors.allergens" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.allergens }}</span>
                 </div>
 
                 <!-- ZDJĘCIE -->

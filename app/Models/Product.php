@@ -14,6 +14,7 @@ class Product extends Model
         'name',
         'category',
         'description',
+        'allergens',
         'image_path',
         'is_active',
         'location_id', // 👈 3. DODANO location_id

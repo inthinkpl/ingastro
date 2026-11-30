@@ -15,9 +15,9 @@ defineEmits(['open-recipe', 'open-edit', 'delete']);
                 <thead>
                     <tr class="bg-slate-50 dark:bg-[#0B0F19] border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
                         <th class="p-4 w-20">Zdjęcie</th>
-                        <th class="p-4">Nazwa potrawy</th>
+                        <th class="p-4">Nazwa potrawy i warianty</th>
                         <th class="p-4">Kategoria</th>
-                        <th class="p-4 hidden md:table-cell">Opis / Składniki</th>
+                        <th class="p-4 hidden md:table-cell">Opis / Alergeny</th>
                         <th class="p-4 text-center w-24">Status</th>
                         <th class="p-4 text-center w-52">Akcje</th>
                     </tr>
@@ -29,7 +29,7 @@ defineEmits(['open-recipe', 'open-edit', 'delete']);
                             <div class="h-12 w-12 rounded-2xl overflow-hidden bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0">
                                 <img 
                                     v-if="product.image_path" 
-                                    :src="'/storage/' + product.image_path" 
+                                    :src="'/tenantasset/' + product.image_path" 
                                     alt="Zdjęcie potrawy" 
                                     class="h-full w-full object-cover"
                                 />
@@ -37,9 +37,20 @@ defineEmits(['open-recipe', 'open-edit', 'delete']);
                             </div>
                         </td>
 
-                        <!-- NAZWA -->
-                        <td class="p-4 font-bold text-slate-900 dark:text-white text-sm">
-                            {{ product.name }}
+                        <!-- NAZWA I WARIANTY Z GRAMATURĄ -->
+                        <td class="p-4">
+                            <div class="font-bold text-slate-900 dark:text-white text-sm">
+                                {{ product.name }}
+                            </div>
+                            <div v-if="product.variants && product.variants.length > 0" class="flex flex-wrap gap-1 mt-1">
+                                <span
+                                    v-for="v in product.variants"
+                                    :key="v.id"
+                                    class="text-[10px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300"
+                                >
+                                    {{ v.size_name }}<span v-if="v.weight" class="text-slate-400"> ({{ v.weight }})</span>: <strong class="text-amber-600 dark:text-amber-400 font-mono">{{ v.price }} zł</strong>
+                                </span>
+                            </div>
                         </td>
 
                         <!-- KATEGORIA -->
@@ -49,9 +60,12 @@ defineEmits(['open-recipe', 'open-edit', 'delete']);
                             </span>
                         </td>
 
-                        <!-- OPIS -->
-                        <td class="p-4 text-slate-500 dark:text-slate-400 max-w-xs truncate hidden md:table-cell text-[11px]">
-                            {{ product.description || 'Brak opisu potrawy.' }}
+                        <!-- OPIS I ALERGENY -->
+                        <td class="p-4 text-slate-500 dark:text-slate-400 max-w-xs hidden md:table-cell text-[11px] space-y-1">
+                            <div class="truncate">{{ product.description || 'Brak opisu potrawy.' }}</div>
+                            <div v-if="product.allergens" class="text-[10px] text-amber-600 dark:text-amber-400 truncate">
+                                <span class="font-bold uppercase">Alergeny:</span> {{ product.allergens }}
+                            </div>
                         </td>
 
                         <!-- STATUS -->

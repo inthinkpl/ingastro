@@ -11,6 +11,7 @@ class ProductVariant extends Model
     protected $fillable = [
         'product_id', 
         'size_name', 
+        'weight',
         'price', 
         'is_active' // 👈 Dodana kolumna statusu aktywności
     ];

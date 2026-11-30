@@ -39,117 +39,124 @@ class ProductController extends Controller
     /**
      * Zapisuje nowy produkt wraz ze zdjęciem i wariantami w bazie danych.
      */
-   public function store(Request $request)
-{
-    // Jeśli warianty zostały przesłane jako ciąg tekstu przez FormData, dekodujemy je do tablicy
-    if (is_string($request->variants)) {
-        $request->merge([
-            'variants' => json_decode($request->variants, true)
+    public function store(Request $request)
+    {
+        if (is_string($request->variants)) {
+            $request->merge([
+                'variants' => json_decode($request->variants, true)
+            ]);
+        }
+
+        $validated = $request->validate([
+            'name'                 => 'required|string|max:255|unique:products,name',
+            'category'             => 'required|string|max:100',
+            'description'          => 'nullable|string|max:1000',
+            'allergens'            => 'nullable|string|max:255',
+            'image'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'is_active'            => 'nullable|boolean',
+            'variants'             => 'required|array|min:1',
+            'variants.*.size_name' => 'required|string|max:255',
+            'variants.*.weight'    => 'nullable|string|max:100',
+            'variants.*.price'     => 'required|numeric|min:0',
         ]);
-    }
 
-    $validated = $request->validate([
-        'name'                 => 'required|string|max:255|unique:products,name',
-        'category'             => 'required|string|max:100',
-        'description'          => 'nullable|string|max:1000',
-        'image'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240', // Do 10MB
-        'is_active'            => 'nullable|boolean',
-        'variants'             => 'required|array|min:1',
-        'variants.*.size_name' => 'required|string|max:255',
-        'variants.*.price'     => 'required|numeric|min:0',
-    ]);
+        if ($request->hasFile('image')) {
+            $validated['image_path'] = $request->file('image')->store('products', 'public');
+        }
 
-    if ($request->hasFile('image')) {
-        $validated['image_path'] = $request->file('image')->store('products', 'public');
-    }
-
-    $product = Product::create([
-        'name'        => $validated['name'],
-        'category'    => $validated['category'],
-        'description' => $validated['description'] ?? null,
-        'image_path'  => $validated['image_path'] ?? null,
-        'is_active'   => $validated['is_active'] ?? true,
-    ]);
-
-    foreach ($validated['variants'] as $v) {
-        $product->variants()->create([
-            'size_name' => $v['size_name'],
-            'price'     => $v['price'],
-            'is_active' => true,
+        $product = Product::create([
+            'name'        => $validated['name'],
+            'category'    => $validated['category'],
+            'description' => $validated['description'] ?? null,
+            'allergens'   => $validated['allergens'] ?? null,
+            'image_path'  => $validated['image_path'] ?? null,
+            'is_active'   => $validated['is_active'] ?? true,
         ]);
-    }
 
-    return redirect()->back()->with('success', 'Nowy produkt wraz z wariantami i zdjęciem został pomyślnie dodany!');
-}
+        foreach ($validated['variants'] as $v) {
+            $product->variants()->create([
+                'size_name' => $v['size_name'],
+                'weight'    => $v['weight'] ?? null,
+                'price'     => $v['price'],
+                'is_active' => true,
+            ]);
+        }
+
+        return redirect()->back()->with('success', 'Nowy produkt wraz z wariantami i zdjęciem został pomyślnie dodany!');
+    }
 
     /**
      * Aktualizuje dane istniejącego produktu oraz jego warianty (w tym zmianę statusu is_active).
      */
     public function update(Request $request, Product $product)
-{
-    // Jeśli warianty przyszły jako ciąg JSON przez FormData
-    if (is_string($request->variants)) {
-        $request->merge([
-            'variants' => json_decode($request->variants, true)
-        ]);
-    }
-
-    $validated = $request->validate([
-        'name'                 => 'required|string|max:255|unique:products,name,' . $product->id,
-        'category'             => 'required|string|max:100',
-        'description'          => 'nullable|string|max:1000',
-        'image'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
-        'is_active'            => 'required|boolean',
-        'variants'             => 'nullable|array',
-        'variants.*.id'        => 'nullable|exists:product_variants,id',
-        'variants.*.size_name' => 'required_with:variants|string|max:255',
-        'variants.*.price'     => 'required_with:variants|numeric|min:0',
-    ]);
-
-    if ($request->hasFile('image')) {
-        if ($product->image_path) {
-            Storage::disk('public')->delete($product->image_path);
+    {
+        if (is_string($request->variants)) {
+            $request->merge([
+                'variants' => json_decode($request->variants, true)
+            ]);
         }
-        $validated['image_path'] = $request->file('image')->store('products', 'public');
-    }
 
-    $product->update([
-        'name'        => $validated['name'],
-        'category'    => $validated['category'],
-        'description' => $validated['description'] ?? null,
-        'image_path'  => $validated['image_path'] ?? $product->image_path,
-        'is_active'   => $validated['is_active'],
-    ]);
+        $validated = $request->validate([
+            'name'                 => 'required|string|max:255|unique:products,name,' . $product->id,
+            'category'             => 'required|string|max:100',
+            'description'          => 'nullable|string|max:1000',
+            'allergens'            => 'nullable|string|max:255',
+            'image'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
+            'is_active'            => 'required|boolean',
+            'variants'             => 'nullable|array',
+            'variants.*.id'        => 'nullable|exists:product_variants,id',
+            'variants.*.size_name' => 'required_with:variants|string|max:255',
+            'variants.*.weight'    => 'nullable|string|max:100',
+            'variants.*.price'     => 'required_with:variants|numeric|min:0',
+        ]);
 
-    if (isset($validated['variants'])) {
-        $updatedVariantIds = [];
+        if ($request->hasFile('image')) {
+            if ($product->image_path) {
+                Storage::disk('public')->delete($product->image_path);
+            }
+            $validated['image_path'] = $request->file('image')->store('products', 'public');
+        }
 
-        foreach ($validated['variants'] as $v) {
-            if (!empty($v['id'])) {
-                $variant = $product->variants()->find($v['id']);
-                if ($variant) {
-                    $variant->update([
+        $product->update([
+            'name'        => $validated['name'],
+            'category'    => $validated['category'],
+            'description' => $validated['description'] ?? null,
+            'allergens'   => $validated['allergens'] ?? null,
+            'image_path'  => $validated['image_path'] ?? $product->image_path,
+            'is_active'   => $validated['is_active'],
+        ]);
+
+        if (isset($validated['variants'])) {
+            $updatedVariantIds = [];
+
+            foreach ($validated['variants'] as $v) {
+                if (!empty($v['id'])) {
+                    $variant = $product->variants()->find($v['id']);
+                    if ($variant) {
+                        $variant->update([
+                            'size_name' => $v['size_name'],
+                            'weight'    => $v['weight'] ?? null,
+                            'price'     => $v['price'],
+                            'is_active' => true,
+                        ]);
+                        $updatedVariantIds[] = $variant->id;
+                    }
+                } else {
+                    $newVariant = $product->variants()->create([
                         'size_name' => $v['size_name'],
+                        'weight'    => $v['weight'] ?? null,
                         'price'     => $v['price'],
                         'is_active' => true,
                     ]);
-                    $updatedVariantIds[] = $variant->id;
+                    $updatedVariantIds[] = $newVariant->id;
                 }
-            } else {
-                $newVariant = $product->variants()->create([
-                    'size_name' => $v['size_name'],
-                    'price'     => $v['price'],
-                    'is_active' => true,
-                ]);
-                $updatedVariantIds[] = $newVariant->id;
             }
+
+            $product->variants()->whereNotIn('id', $updatedVariantIds)->update(['is_active' => false]);
         }
 
-        $product->variants()->whereNotIn('id', $updatedVariantIds)->update(['is_active' => false]);
+        return redirect()->back()->with('success', 'Dane produktu i zdjęcie zostały zaktualizowane.');
     }
-
-    return redirect()->back()->with('success', 'Dane produktu i zdjęcie zostały zaktualizowane.');
-}
 
     /**
      * Fizycznie usuwa produkt lub wycofuje go ze sklepu, jeśli ma powiązania z zamówieniami.
@@ -157,18 +164,15 @@ class ProductController extends Controller
     public function destroy(Product $product)
     {
         try {
-            // Usuwamy relacje wariantów oraz receptury BOM
             foreach ($product->variants as $variant) {
                 $variant->ingredients()->detach();
                 $variant->delete();
             }
 
-            // Usuwamy produkt główny
             $product->delete();
 
             return redirect()->back()->with('success', 'Produkt został trwale usunięty z bazy danych.');
         } catch (\Illuminate\Database\QueryException $e) {
-            // Jeśli produkt istnieje w archiwalnych zamówieniach (SQL 23000), wyłączamy go
             $product->update(['is_active' => false]);
             $product->variants()->update(['is_active' => false]);
 
@@ -183,6 +187,7 @@ class ProductController extends Controller
     {
         $validated = $request->validate([
             'size_name' => 'required|string|max:255',
+            'weight'    => 'nullable|string|max:100',
             'price'     => 'required|numeric|min:0',
         ]);
 

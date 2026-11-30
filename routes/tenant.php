@@ -360,6 +360,13 @@ Route::middleware([
         });
 
         /*
+         * ─── ⏸️ SZYBKIE WSTRZYMYWANIE ZAMÓWIEŃ ONLINE (TABAKA W POS/KDS) ───
+         */
+        Route::middleware(['role:chef,staff,manager,admin'])
+            ->post('/ecommerce/pause', [OrderController::class, 'toggleEcommercePause'])
+            ->name('ecommerce.pause');
+
+        /*
          * ─── MODUŁ KUCHNI (CHEF / KDS) ───
          */
         Route::middleware(['role:chef,admin,manager', 'feature:kds'])->group(function () {

@@ -7,6 +7,7 @@ use App\Models\Ingredient;
 use App\Models\SystemSetting;
 use App\Models\Location;
 use App\Models\Order;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
 
@@ -47,7 +48,26 @@ class ShopController extends Controller
             return false;
         }
 
-        return in_array('ecommerce', $tenantModules) || in_array('online_orders', $tenantModules);
+        $hasModule = in_array('ecommerce', $tenantModules) || in_array('online_orders', $tenantModules);
+        if (!$hasModule) {
+            return false;
+        }
+
+        // Sprawdzenie globalnego przełącznika sklepu w ustawieniach
+        if (!filter_var(SystemSetting::get('is_ecommerce_active', '1'), FILTER_VALIDATE_BOOLEAN)) {
+            return false;
+        }
+
+        // Sprawdzenie czasowej pauzy z POS/KDS ("Tabaka")
+        $pausedUntilRaw = SystemSetting::get('ecommerce_paused_until');
+        if ($pausedUntilRaw) {
+            if (Carbon::parse($pausedUntilRaw)->isFuture()) {
+                return false;
+            }
+            SystemSetting::updateOrCreate(['key' => 'ecommerce_paused_until'], ['value' => '']);
+        }
+
+        return true;
     }
 
     /**
@@ -68,7 +88,6 @@ class ShopController extends Controller
             return !empty(SystemSetting::get('stripe_secret_key'));
         }
 
-        // Dla 'simulation' lub braku konfiguracji -> płatności online wyłączone (zostaje tylko gotówka przy odbiorze)
         return false;
     }
 
@@ -95,6 +114,7 @@ class ShopController extends Controller
             'contact_email'    => SystemSetting::get('restaurant_email', ''),
             'map_embed_url'    => SystemSetting::get('cms_map_embed_url', ''),
             'privacy_policy'   => SystemSetting::get('cms_privacy_policy', ''),
+            'terms_of_service' => SystemSetting::get('cms_terms_of_service', ''),
         ];
     }
 

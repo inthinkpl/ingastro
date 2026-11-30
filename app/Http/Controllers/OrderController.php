@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Product;
 use App\Models\Ingredient;
 use App\Models\ProductVariant;
+use App\Models\SystemSetting;
 use App\Actions\CreateOrderAction;
 use App\Events\OrderPlaced;
 use App\Events\OrderStatusUpdated;
@@ -13,6 +14,7 @@ use App\Services\Payment\PaymentFactory;
 use App\Services\LoyaltyService;
 use App\Services\PyszneMenuService; // 👈 Import serwisu Pyszne.pl
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -53,6 +55,38 @@ class OrderController extends Controller
         return Inertia::render('Chef/KDS', [
             'orders' => $orders
         ]);
+    }
+
+    /**
+     * Szybkie wstrzymanie lub wznowienie zamówień online z poziomu POS / KDS (Tabaka).
+     */
+    public function toggleEcommercePause(Request $request)
+    {
+        $validated = $request->validate([
+            'duration' => 'required|string|in:resume,30,60,120,eod',
+        ]);
+
+        if ($validated['duration'] === 'resume') {
+            SystemSetting::where('key', 'ecommerce_paused_until')->delete();
+            Cache::flush();
+
+            return redirect()->back()->with('success', 'Zamówienia online zostały wznowione.');
+        }
+
+        $until = match ($validated['duration']) {
+            '30'  => now()->addMinutes(30),
+            '60'  => now()->addMinutes(60),
+            '120' => now()->addMinutes(120),
+            'eod' => now()->endOfDay(),
+        };
+
+        SystemSetting::updateOrCreate(
+            ['key' => 'ecommerce_paused_until'],
+            ['value' => $until->toDateTimeString()]
+        );
+        Cache::flush();
+
+        return redirect()->back()->with('success', 'Zamawianie online wstrzymane do godz. ' . $until->format('H:i') . '.');
     }
 
     /**

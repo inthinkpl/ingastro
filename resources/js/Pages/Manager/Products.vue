@@ -67,7 +67,7 @@ const handleDeleteProduct = (id) => {
 </script>
 
 <template>
-    <Head title="Kreator Menu & BOM - Savona Admin" />
+    <Head title="Kreator Menu & BOM - Ingastro" />
 
     <AuthenticatedLayout>
         <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">

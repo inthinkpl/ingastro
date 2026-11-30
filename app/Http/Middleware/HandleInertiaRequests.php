@@ -22,10 +22,11 @@ class HandleInertiaRequests extends Middleware
 
     public function share(Request $request): array
     {
-        $restaurantName    = 'Ingastro';
-        $restaurantPhone   = '';
-        $restaurantAddress = '';
-        $themeMode         = 'dark'; // Domyślny motyw e-commerce tenanta
+        $restaurantName       = 'Ingastro';
+        $restaurantPhone      = '';
+        $restaurantAddress    = '';
+        $themeMode            = 'dark'; // Domyślny motyw e-commerce tenanta
+        $ecommercePausedUntil = null;   // Godzina końca pauzy ("Tabaka" w POS/KDS)
         
         $tenantFeatures = [];
         $subscriptionInfo = [
@@ -43,12 +44,25 @@ class HandleInertiaRequests extends Middleware
         // 🛡️ WYKONUJEMY TYLKO W KONTEKŚCIE TENANTA (SUBDOMENA)
         if (tenant()) {
             
-            // Pobieranie ustawień lokalu i motywu e-commerce
+            // Pobieranie ustawień lokalu, motywu e-commerce i stanu pauzy sklepu
             try {
                 $restaurantName    = SystemSetting::get('restaurant_name', 'ingastro');
                 $restaurantPhone   = SystemSetting::get('restaurant_phone', '');
                 $restaurantAddress = SystemSetting::get('restaurant_address', '');
                 $themeMode         = SystemSetting::get('theme_mode', 'dark');
+
+                $pausedUntilRaw = SystemSetting::get('ecommerce_paused_until');
+                if ($pausedUntilRaw) {
+                    $pausedUntil = Carbon::parse($pausedUntilRaw);
+                    if ($pausedUntil->isFuture()) {
+                        $ecommercePausedUntil = $pausedUntil->format('H:i');
+                    } else {
+                        SystemSetting::updateOrCreate(
+                            ['key' => 'ecommerce_paused_until'],
+                            ['value' => '']
+                        );
+                    }
+                }
             } catch (\Throwable $e) {}
 
             // Pobieranie danych subskrypcji i modułów z bazy centralnej
@@ -188,10 +202,11 @@ class HandleInertiaRequests extends Middleware
                 'active_shift'    => $activeShift,
                 'tenant_features' => $tenantFeatures,
             ],
-            'tenant_modules' => $tenantFeatures,
-            'archive_info'   => $archiveInfo,
-            'storeSettings'  => [
-                'theme_mode' => $themeMode, // 👈 Udostępnienie preferencji motywu w Inertii
+            'tenant_modules'       => $tenantFeatures,
+            'archive_info'         => $archiveInfo,
+            'ecommercePausedUntil' => $ecommercePausedUntil, // 👈 Stan pauzy ("Tabaka") dla POS/KDS
+            'storeSettings'        => [
+                'theme_mode' => $themeMode,
             ],
             'restaurant' => [
                 'name'         => $restaurantName,
