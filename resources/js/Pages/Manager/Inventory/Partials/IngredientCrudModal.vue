@@ -16,7 +16,8 @@ const form = useForm({
     stock_main: 0,
     min_stock_local: 0,
     unit: 'kg',
-    purchase_price: 0
+    purchase_price: 0,
+    extra_price: 0
 });
 
 // Przepisywanie danych edytowanego surowca do formularza
@@ -27,6 +28,7 @@ watch(() => props.ingredient, (newVal) => {
         form.min_stock_local = newVal.min_stock_local ?? 0;
         form.unit = newVal.unit || 'kg';
         form.purchase_price = newVal.purchase_price ?? 0;
+        form.extra_price = newVal.extra_price ?? 0;
     } else {
         form.reset();
     }
@@ -82,7 +84,7 @@ const submitForm = () => {
                     <input 
                         v-model="form.name" 
                         type="text" 
-                        placeholder="np. Mąka Pszenna Typ 500" 
+                        placeholder="np. Ser Mozzarella" 
                         class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 focus:border-red-500 focus:outline-none rounded-xl p-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 transition"
                         required
                     />
@@ -116,6 +118,23 @@ const submitForm = () => {
                             required
                         />
                     </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-emerald-700 dark:text-emerald-400 uppercase mb-1">
+                        Cena dodatku Extra w sklepie (zł):
+                    </label>
+                    <input 
+                        v-model="form.extra_price" 
+                        type="number" 
+                        step="0.01" 
+                        min="0"
+                        placeholder="0.00" 
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 focus:border-emerald-500 focus:outline-none rounded-xl p-2.5 text-xs text-slate-900 dark:text-white font-mono transition"
+                    />
+                    <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
+                        Kwota doliczana klientowi, gdy wybierze opcję „+ Dodaj Extra” w sklepie online (0.00 zł = bez dopłaty).
+                    </p>
                 </div>
 
                 <!-- STAN POCZĄTKOWY DLA NOWEGO SUROWCA -->

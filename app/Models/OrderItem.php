@@ -8,7 +8,19 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class OrderItem extends Model
 {
-    protected $fillable = ['order_id', 'product_variant_id', 'quantity', 'subtotal'];
+    protected $fillable = [
+        'order_id',
+        'product_variant_id',
+        'quantity',
+        'subtotal',
+        'vat_rate',
+        'fiscal_ptu',
+    ];
+
+    protected $casts = [
+        'subtotal' => 'decimal:2',
+        'vat_rate' => 'decimal:2',
+    ];
 
     public function order(): BelongsTo
     {

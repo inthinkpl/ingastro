@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
-    Pizza, ShoppingBag, MapPin, Phone, Clock, CheckCircle2,
+    Pizza, ShoppingBag, MapPin, Phone, CheckCircle2,
     Building2, ShieldCheck, X, ArrowRight
 } from 'lucide-vue-next';
 import { useCart } from '@/Composables/useCart';
@@ -18,6 +18,7 @@ import ContactSection from '@/Components/Shop/ContactSection.vue';
 
 const props = defineProps({
     hasEcommerceModule: { type: Boolean, default: true },
+    hasBomModule: { type: Boolean, default: false },
     hasOnlinePayment: { type: Boolean, default: false },
     cmsSettings: { type: Object, default: () => ({}) },
     products: { type: Array, default: () => [] },
@@ -71,7 +72,7 @@ const handleVariantSelect = (product, variant) => {
     if (!props.hasEcommerceModule) return;
 
     const isPizza = (product.category || '').toLowerCase() === 'pizza';
-    const hasIngredients = variant.ingredients && variant.ingredients.length > 0;
+    const hasIngredients = props.hasBomModule && variant.ingredients && variant.ingredients.length > 0;
 
     if (isPizza && hasIngredients) {
         activeProduct.value = product;
@@ -144,14 +145,12 @@ const privacyPolicyContent = computed(() => {
                 @scroll-to-menu="scrollToSection('menu')" 
             />
 
-            <!-- KARTA LOKALU / WYBÓR LOKALIZACJI (NACHODZI LEKKO NA DÓŁ HERO) -->
+            <!-- MULTI-LOCATION: PRZEŁĄCZNIK LOKALI (TYLKO GDY WYKUPIONY MODUŁ MULTI_LOCATION I > 1 LOKAL) -->
             <section
-                v-if="locations.length > 0 || cmsSettings?.contact_phone || page.props.restaurant?.address"
+                v-if="hasMultiLocation && locations.length > 1"
                 class="relative z-20 -mt-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
             >
-                <!-- MULTI-LOCATION: PRZEŁĄCZNIK LOKALI -->
                 <div
-                    v-if="hasMultiLocation"
                     :class="isLight
                         ? 'bg-white border-slate-200 shadow-xl'
                         : 'bg-slate-900/95 border-slate-800 shadow-2xl'"
@@ -213,63 +212,9 @@ const privacyPolicyContent = computed(() => {
                         </button>
                     </div>
                 </div>
-
-                <!-- POJEDYNCZY LOKAL: PASEK INFORMACYJNY -->
-                <div
-                    v-else
-                    :class="isLight
-                        ? 'bg-white border-slate-200 shadow-xl'
-                        : 'bg-slate-900/95 border-slate-800 shadow-2xl'"
-                    class="backdrop-blur-md border rounded-3xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
-                >
-                    <div class="flex items-start sm:items-center gap-3.5">
-                        <div class="p-3 rounded-2xl bg-red-500/10 border border-red-500/20 text-red-500 shrink-0">
-                            <MapPin class="w-6 h-6" />
-                        </div>
-                        <div>
-                            <div
-                                :class="isLight ? 'text-slate-900' : 'text-white'"
-                                class="font-bold text-sm sm:text-base"
-                            >
-                                {{ selectedLocation?.name || brandName }}
-                            </div>
-                            <div
-                                :class="isLight ? 'text-slate-500' : 'text-slate-400'"
-                                class="text-xs mt-0.5"
-                            >
-                                {{ selectedLocation?.address || page.props.restaurant?.address || 'Zapraszamy do składania zamówień!' }}
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-3 w-full md:w-auto justify-between md:justify-end">
-                        <a
-                            v-if="selectedLocation?.phone || cmsSettings?.contact_phone || page.props.restaurant?.phone"
-                            :href="'tel:' + (selectedLocation?.phone || cmsSettings?.contact_phone || page.props.restaurant?.phone)"
-                            :class="isLight
-                                ? 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                                : 'bg-[#0B0F19] hover:bg-slate-800 text-white border-slate-800'"
-                            class="px-4 py-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition"
-                        >
-                            <Phone class="w-4 h-4 text-amber-500" />
-                            <span>{{ selectedLocation?.phone || cmsSettings?.contact_phone || page.props.restaurant?.phone }}</span>
-                        </a>
-
-                        <div
-                            v-if="cmsSettings?.opening_hours"
-                            :class="isLight
-                                ? 'bg-amber-50 text-amber-800 border-amber-200'
-                                : 'bg-amber-500/10 text-amber-400 border-amber-500/20'"
-                            class="px-3.5 py-2 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5"
-                        >
-                            <Clock class="w-3.5 h-3.5 shrink-0" />
-                            <span>{{ cmsSettings.opening_hours.split('\n')[0] }}</span>
-                        </div>
-                    </div>
-                </div>
             </section>
 
-            <!-- BANER INFORMACYJNY DLA TENANTÓW BEZ E-COMMERCE (PONIŻEJ KARTY LOKALU) -->
+            <!-- BANER INFORMACYJNY DLA TENANTÓW BEZ E-COMMERCE -->
             <div v-if="!hasEcommerceModule" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
                 <div
                     :class="isLight
@@ -556,10 +501,11 @@ const privacyPolicyContent = computed(() => {
 
         <!-- MODAL SKŁADNIKÓW -->
         <ModifierModal 
-            v-if="hasEcommerceModule"
+            v-if="hasEcommerceModule && hasBomModule"
             :is-open="isModifierModalOpen" 
             :product="activeProduct" 
             :variant="activeVariant" 
+            :theme-mode="activeThemeMode"
             @close="isModifierModalOpen = false" 
             @add-to-cart="addToCart" 
         />

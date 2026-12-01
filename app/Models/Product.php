@@ -2,13 +2,13 @@
 
 namespace App\Models;
 
-use App\Traits\BelongsToLocation; // 👈 1. IMPORT TRAITA
+use App\Traits\BelongsToLocation;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
 {
-    use BelongsToLocation; // 👈 2. PODPIĘCIE TRAITA
+    use BelongsToLocation;
 
     protected $fillable = [
         'name',
@@ -17,12 +17,36 @@ class Product extends Model
         'allergens',
         'image_path',
         'is_active',
-        'location_id', // 👈 3. DODANO location_id
+        'location_id',
+        'vat_rate',
+        'fiscal_ptu',
+    ];
+
+    protected $attributes = [
+        'vat_rate'   => 8.00,
+        'fiscal_ptu' => 'B',
     ];
 
     protected $casts = [
         'is_active' => 'boolean',
+        'vat_rate'  => 'decimal:2',
     ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (Product $product) {
+            if ($product->isDirty('vat_rate') && !$product->isDirty('fiscal_ptu')) {
+                $rate = (float) $product->vat_rate;
+                $product->fiscal_ptu = match (true) {
+                    $rate >= 22.0 => 'A', // 23%
+                    $rate >= 7.0  => 'B', // 8%
+                    $rate >= 4.0  => 'C', // 5%
+                    $rate > 0.0   => 'D', // 0%
+                    default       => 'E', // zw.
+                };
+            }
+        });
+    }
 
     /**
      * Relacja: Produkt ma wiele wariantów.

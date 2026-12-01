@@ -11,13 +11,22 @@ class Ingredient extends Model
     use BelongsToLocation;
 
     protected $fillable = [
-        'name', 
-        'stock_main', 
-        'stock_local', 
-        'min_stock_local', 
-        'unit', 
+        'name',
+        'stock_main',
+        'stock_local',
+        'min_stock_local',
+        'unit',
         'purchase_price',
+        'extra_price',
         'location_id',
+    ];
+
+    protected $casts = [
+        'stock_main'      => 'float',
+        'stock_local'     => 'float',
+        'min_stock_local' => 'float',
+        'purchase_price'  => 'float',
+        'extra_price'     => 'float',
     ];
 
     // Relacja wiele-do-wielu: Składnik należy do wielu wariantów produktów

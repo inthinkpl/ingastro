@@ -10,11 +10,11 @@ use App\Models\SystemSetting;
 use App\Actions\CreateOrderAction;
 use App\Events\OrderPlaced;
 use App\Events\OrderStatusUpdated;
+use App\Services\Fiscal\FiscalPayloadBuilder;
 use App\Services\Payment\PaymentFactory;
 use App\Services\LoyaltyService;
 use App\Services\PyszneMenuService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -43,6 +43,11 @@ class OrderController extends Controller
             'products'          => $products,
             'ingredients'       => $ingredients,
             'unpaidTableOrders' => $unpaidTableOrders,
+            'fiscalConfig'      => [
+                'mode'       => SystemSetting::get('fiscal_mode', 'manual'),
+                'bridge_url' => SystemSetting::get('fiscal_bridge_url', 'http://localhost:9100/print'),
+                'protocol'   => SystemSetting::get('fiscal_printer_protocol', 'posnet'),
+            ],
         ]);
     }
 
@@ -65,6 +70,63 @@ class OrderController extends Controller
         }
 
         return redirect()->back()->with('success', "Stolik nr {$order->table_number} rozliczony ({$validated['payment_method']}).");
+    }
+
+    /**
+     * Rejestruje fiskalizację zamówienia (ręcznie, po potwierdzeniu z mostka LAN lub przez kasę wirtualną).
+     */
+    public function fiscalize(Request $request, Order $order, FiscalPayloadBuilder $payloadBuilder)
+    {
+        $validated = $request->validate([
+            'action'                => 'nullable|in:prepare_bridge,confirm',
+            'fiscal_receipt_number' => 'nullable|string|max:64',
+            'e_receipt_url'         => 'nullable|string|max:500',
+            'fiscal_error'          => 'nullable|string|max:1000',
+        ]);
+
+        $mode = SystemSetting::get('fiscal_mode', 'manual');
+
+        if ($mode === 'disabled') {
+            return redirect()->back()->with('error', 'Moduł fiskalizacji jest wyłączony w ustawieniach lokalu.');
+        }
+
+        if ($mode === 'local_bridge' && ($validated['action'] ?? 'confirm') === 'prepare_bridge') {
+            return response()->json([
+                'bridge_url' => SystemSetting::get('fiscal_bridge_url', 'http://localhost:9100/print'),
+                'payload'    => $payloadBuilder->build($order),
+            ]);
+        }
+
+        if (!empty($validated['fiscal_error'])) {
+            $order->update([
+                'is_fiscalized' => false,
+                'fiscal_status' => 'failed',
+                'fiscal_driver' => $mode === 'local_bridge'
+                    ? 'bridge_' . SystemSetting::get('fiscal_printer_protocol', 'posnet')
+                    : $mode,
+                'fiscal_error'  => $validated['fiscal_error'],
+            ]);
+
+            return redirect()->back()->with('error', 'Błąd drukarki fiskalnej: ' . $validated['fiscal_error']);
+        }
+
+        $driver = match ($mode) {
+            'local_bridge' => 'bridge_' . SystemSetting::get('fiscal_printer_protocol', 'posnet'),
+            'virtual_pos'  => 'virtual_pos',
+            default        => 'manual',
+        };
+
+        $order->update([
+            'is_fiscalized'         => true,
+            'fiscal_status'         => $mode === 'manual' ? 'manual' : 'printed',
+            'fiscal_driver'         => $driver,
+            'fiscal_receipt_number' => $validated['fiscal_receipt_number'] ?? $order->fiscal_receipt_number,
+            'e_receipt_url'         => $validated['e_receipt_url'] ?? $order->e_receipt_url,
+            'fiscal_error'          => null,
+            'fiscalized_at'         => now(),
+        ]);
+
+        return redirect()->back()->with('success', "Zamówienie #{$order->id} oznaczone jako zafiskalizowane.");
     }
 
     /**
@@ -100,8 +162,7 @@ class OrderController extends Controller
         ]);
 
         if ($validated['duration'] === 'resume') {
-            SystemSetting::where('key', 'ecommerce_paused_until')->delete();
-            Cache::flush();
+            SystemSetting::set('ecommerce_paused_until', '');
 
             return redirect()->back()->with('success', 'Zamówienia online zostały wznowione.');
         }
@@ -113,11 +174,7 @@ class OrderController extends Controller
             'eod' => now()->endOfDay(),
         };
 
-        SystemSetting::updateOrCreate(
-            ['key' => 'ecommerce_paused_until'],
-            ['value' => $until->toDateTimeString()]
-        );
-        Cache::flush();
+        SystemSetting::set('ecommerce_paused_until', $until->toDateTimeString());
 
         return redirect()->back()->with('success', 'Zamawianie online wstrzymane do godz. ' . $until->format('H:i') . '.');
     }
@@ -148,7 +205,6 @@ class OrderController extends Controller
             'items.*.modifiers.*.action'        => 'required|in:ADD,REMOVE',
         ]);
 
-        // Zabezpieczenie płatnego modułu QR Ordering dla zamówień przy stoliku ze strony WWW
         if ($validated['type'] === 'lokal' && !auth()->check()) {
             $rawFeatures = tenant()?->enabled_features ?? [];
             $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;

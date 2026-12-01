@@ -45,21 +45,23 @@ class InventoryController extends Controller
     public function store(Request $request)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:ingredients,name',
-            'stock_main' => 'nullable|numeric|min:0',
-            'stock_local' => 'nullable|numeric|min:0',
+            'name'            => 'required|string|max:255|unique:ingredients,name',
+            'stock_main'      => 'nullable|numeric|min:0',
+            'stock_local'     => 'nullable|numeric|min:0',
             'min_stock_local' => 'nullable|numeric|min:0',
-            'unit' => 'required|string|max:10',
-            'purchase_price' => 'required|numeric|min:0',
+            'unit'            => 'required|string|max:10',
+            'purchase_price'  => 'required|numeric|min:0',
+            'extra_price'     => 'nullable|numeric|min:0',
         ]);
 
         Ingredient::create([
-            'name' => $validated['name'],
-            'stock_main' => $validated['stock_main'] ?? 0,
-            'stock_local' => $validated['stock_local'] ?? 0,
+            'name'            => $validated['name'],
+            'stock_main'      => $validated['stock_main'] ?? 0,
+            'stock_local'     => $validated['stock_local'] ?? 0,
             'min_stock_local' => $validated['min_stock_local'] ?? 0,
-            'unit' => $validated['unit'],
-            'purchase_price' => $validated['purchase_price'],
+            'unit'            => $validated['unit'],
+            'purchase_price'  => $validated['purchase_price'],
+            'extra_price'     => $validated['extra_price'] ?? 0,
         ]);
 
         return redirect()->back()->with('success', "Surowiec {$validated['name']} został pomyślnie dodany do magazynu!");
@@ -71,17 +73,19 @@ class InventoryController extends Controller
     public function update(Request $request, Ingredient $ingredient)
     {
         $validated = $request->validate([
-            'name' => 'required|string|max:255|unique:ingredients,name,' . $ingredient->id,
+            'name'            => 'required|string|max:255|unique:ingredients,name,' . $ingredient->id,
             'min_stock_local' => 'nullable|numeric|min:0',
-            'unit' => 'required|string|max:10',
-            'purchase_price' => 'required|numeric|min:0',
+            'unit'            => 'required|string|max:10',
+            'purchase_price'  => 'required|numeric|min:0',
+            'extra_price'     => 'nullable|numeric|min:0',
         ]);
 
         $ingredient->update([
-            'name' => $validated['name'],
+            'name'            => $validated['name'],
             'min_stock_local' => $validated['min_stock_local'] ?? 0,
-            'unit' => $validated['unit'],
-            'purchase_price' => $validated['purchase_price'],
+            'unit'            => $validated['unit'],
+            'purchase_price'  => $validated['purchase_price'],
+            'extra_price'     => $validated['extra_price'] ?? 0,
         ]);
 
         return redirect()->back()->with('success', "Parametry surowca {$ingredient->name} zostały zaktualizowane!");

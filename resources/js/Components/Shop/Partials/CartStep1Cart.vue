@@ -19,6 +19,7 @@ const props = defineProps({
 defineEmits(['remove-item', 'add-upsell', 'go-to-step2']);
 
 const isLight = computed(() => props.themeMode === 'light');
+const isAddModifier = (mod) => (mod?.action || '').toUpperCase() === 'ADD';
 </script>
 
 <template>
@@ -85,12 +86,12 @@ const isLight = computed(() => props.themeMode === 'light');
                         <span
                             v-for="(mod, mIdx) in item.modifiers"
                             :key="mIdx"
-                            :class="mod.action === 'add'
+                            :class="isAddModifier(mod)
                                 ? (isLight ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30')
                                 : (isLight ? 'bg-red-50 text-red-700 border-red-200' : 'bg-red-500/10 text-red-400 border-red-500/30')"
                             class="text-[9px] px-1.5 py-0.5 rounded border font-medium"
                         >
-                            {{ mod.action === 'add' ? '+' : '-' }} {{ mod.name }}
+                            {{ isAddModifier(mod) ? '+' : '-' }} {{ mod.name }}<template v-if="isAddModifier(mod) && Number(mod.extra_price) > 0"> (+{{ Number(mod.extra_price).toFixed(2) }} zł)</template>
                         </span>
                     </div>
                 </div>

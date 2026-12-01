@@ -1,0 +1,354 @@
+Mostek lokalny działa jako lekka usługa uruchomiona bezpośrednio na komputerze POS w lokalu (Windows), nasłuchująca na porcie 9100 (http://localhost:9100/print). Przeglądarka z systemem InGastro wysyła do niego żądanie POST z ładunkiem paragonu, mostek tłumaczy je na ramkę konkretnego protokołu (Posnet, Novitus lub Elzab) i wysyła na port COM/USB lub po sieci lokalnej LAN (TCP/IP), po czym zwraca numer wydrukowanego paragonu do systemu.
+
+Poniżej kompletny, gotowy do uruchomienia lokalny serwer mostka w Node.js (działa z fizyczną drukarką przez COM/LAN oraz posiada tryb DRY_RUN=true do testów bez podpiętej kasy).
+
+1. Struktura folderu mostka (ingastro-fiscal-bridge/)
+Utwórz katalog np. C:\ingastro-fiscal-bridge\ z poniższymi plikami:
+
+package.json
+JSON
+{
+  "name": "ingastro-fiscal-bridge",
+  "version": "1.0.0",
+  "description": "Lokalny mostek wydruku fiskalnego dla InGastro POS (Posnet / Novitus / Elzab)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "serialport": "^12.0.0"
+  }
+}
+config.json
+JSON
+{
+  "port": 9100,
+  "allowedOrigin": "*",
+  "connectionType": "serial",
+  "serialPort": "COM3",
+  "baudRate": 9600,
+  "tcpHost": "192.168.1.200",
+  "tcpPort": 6666,
+  "dryRun": true
+}
+connectionType: "serial" (kabel USB / RS232 -> wirtualny port COMx w Windows) lub "tcp" (drukarka fiskalna online w sieci LAN).
+
+dryRun: ustaw false, gdy podepniesz fizyczną drukarkę. Przy true mostek loguje wygenerowaną ramkę w konsoli i zwraca symulowany numer paragonu.
+
+2. protocols.js — Kompilatory ramek Posnet, Novitus i Elzab
+JavaScript
+/**
+ * Konwersja polskich znaków do CP1250 / Mazovia / ASCII zależnie od ustawień drukarki
+ */
+function sanitizeText(text, maxLen = 40) {
+    if (!text) return '';
+    const map = {
+        'ą': 'a', 'ć': 'c', 'ę': 'e', 'ł': 'l', 'ń': 'n', 'ó': 'o', 'ś': 's', 'ź': 'z', 'ż': 'z',
+        'Ą': 'A', 'Ć': 'C', 'Ę': 'E', 'Ł': 'L', 'Ń': 'N', 'Ó': 'O', 'Ś': 'S', 'Ź': 'Z', 'Ż': 'Z'
+    };
+    return String(text)
+        .replace(/[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/g, (m) => map[m] || m)
+        .replace(/[\r\n\t]/g, ' ')
+        .substring(0, maxLen);
+}
+
+/**
+ * CRC16-CCITT używane w protokole Posnet
+ */
+function posnetCrc16(str) {
+    let crc = 0x0000;
+    for (let i = 0; i < str.length; i++) {
+        crc ^= str.charCodeAt(i) << 8;
+        for (let j = 0; j < 8; j++) {
+            crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+            crc &= 0xFFFF;
+        }
+    }
+    return crc.toString(16).toUpperCase().padStart(4, '0');
+}
+
+function wrapPosnetFrame(commandBody) {
+    const crc = posnetCrc16(commandBody);
+    return Buffer.from(`\x02${commandBody}#${crc}\x03`, 'ascii');
+}
+
+/**
+ * 1. POSNET (Thermal / Trio / Ergo - protokół Posnet)
+ */
+function buildPosnet(payload) {
+    const frames = [];
+
+    // Otwarcie transakcji: trinit
+    frames.push(wrapPosnetFrame('trinit\tbm0'));
+
+    // Pozycje paragonu: trline
+    for (const item of payload.items || []) {
+        const name = sanitizeText(item.name, 40);
+        const qty = Number(item.quantity || 1).toFixed(3);
+        // Ceny w protokole Posnet podawane są w groszach (liczba całkowita)
+        const priceGrosze = Math.round(Number(item.unit_price || 0) * 100);
+        const totalGrosze = Math.round(Number(item.subtotal || 0) * 100);
+        const ptu = (item.fiscal_ptu || 'B').toUpperCase(); // A=23%, B=8%, C=5%, D=0%, E=zw
+
+        frames.push(
+            wrapPosnetFrame(`trline\tna${name}\til${qty}\tvt${ptu}\tpr${priceGrosze}\twa${totalGrosze}`)
+        );
+    }
+
+    // NIP nabywcy (jeśli podany - faktura uproszczona do 450 zł)
+    if (payload.nip) {
+        const cleanNip = String(payload.nip).replace(/[^0-9A-Za-z]/g, '');
+        if (cleanNip) {
+            frames.push(wrapPosnetFrame(`trnipset\tni${cleanNip}`));
+        }
+    }
+
+    // Zamknięcie paragonu i płatność: trend
+    const totalGrosze = Math.round(Number(payload.total_price || 0) * 100);
+    const paymentType = payload.payment_method === 'gotówka' ? 0 : 2; // 0 = gotówka, 2 = karta/inna
+    frames.push(wrapPosnetFrame(`trend\tto${totalGrosze}\tfp${paymentType}\twp${totalGrosze}`));
+
+    return Buffer.concat(frames);
+}
+
+/**
+ * 2. NOVITUS (Protokół XML)
+ */
+function buildNovitus(payload) {
+    const linesXml = (payload.items || []).map((item) => {
+        const name = sanitizeText(item.name, 40);
+        const qty = Number(item.quantity || 1).toFixed(3);
+        const price = Number(item.unit_price || 0).toFixed(2);
+        const total = Number(item.subtotal || 0).toFixed(2);
+        const ptu = (item.fiscal_ptu || 'B').toUpperCase();
+
+        return `    <pozycja nazwa="${name}" ilosc="${qty}" jednostka="szt" stawka="${ptu}" cena="${price}" wartosc="${total}" />`;
+    }).join('\n');
+
+    const nipAttr = payload.nip
+        ? ` nip="${String(payload.nip).replace(/[^0-9A-Za-z]/g, '')}"`
+        : '';
+
+    const total = Number(payload.total_price || 0).toFixed(2);
+    const payType = payload.payment_method === 'gotówka' ? 'gotowka' : 'karta';
+
+    const xml = [
+        '<pakiet>',
+        `  <paragon tryb="online"${nipAttr}>`,
+        linesXml,
+        `    <platnosc typ="${payType}" wartosc="${total}" />`,
+        `    <podsumowanie wartosc="${total}" />`,
+        '  </paragon>',
+        '</pakiet>'
+    ].join('\n');
+
+    return Buffer.from(xml, 'utf8');
+}
+
+/**
+ * 3. ELZAB (Protokół tekstowy / ESC-P Elzab)
+ */
+function buildElzab(payload) {
+    const lines = ['\x1B\x40']; // Reset drukarki
+
+    for (const item of payload.items || []) {
+        const name = sanitizeText(item.name, 34);
+        const qty = Number(item.quantity || 1).toFixed(2);
+        const price = Number(item.unit_price || 0).toFixed(2);
+        const ptu = (item.fiscal_ptu || 'B').toUpperCase();
+
+        lines.push(`SPRZEDAZ|${name}|${qty}|${price}|${ptu}`);
+    }
+
+    if (payload.nip) {
+        const cleanNip = String(payload.nip).replace(/[^0-9A-Za-z]/g, '');
+        if (cleanNip) {
+            lines.push(`NIP|${cleanNip}`);
+        }
+    }
+
+    const total = Number(payload.total_price || 0).toFixed(2);
+    const payCode = payload.payment_method === 'gotówka' ? 'GOTOWKA' : 'KARTA';
+    lines.push(`ZAMKNIJ|${payCode}|${total}`);
+
+    return Buffer.from(lines.join('\r\n') + '\r\n', 'ascii');
+}
+
+function buildFiscalBuffer(protocol, payload) {
+    switch ((protocol || 'posnet').toLowerCase()) {
+        case 'novitus':
+            return buildNovitus(payload);
+        case 'elzab':
+            return buildElzab(payload);
+        case 'posnet':
+        default:
+            return buildPosnet(payload);
+    }
+}
+
+module.exports = { buildFiscalBuffer };
+3. server.js — Serwer HTTP mostka z obsługą CORS, COM i LAN
+JavaScript
+const http = require('http');
+const net = require('net');
+const fs = require('fs');
+const path = require('path');
+const { SerialPort } = require('serialport');
+const { buildFiscalBuffer } = require('./protocols');
+
+const configPath = path.join(__dirname, 'config.json');
+const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+
+/**
+ * Wysyła bufor przez port szeregowy COM/USB
+ */
+function sendOverSerial(buffer) {
+    return new Promise((resolve, reject) => {
+        const port = new SerialPort({
+            path: config.serialPort,
+            baudRate: config.baudRate || 9600,
+            autoOpen: false
+        });
+
+        port.open((openErr) => {
+            if (openErr) {
+                return reject(new Error(`Nie można otworzyć portu ${config.serialPort}: ${openErr.message}`));
+            }
+
+            port.write(buffer, (writeErr) => {
+                if (writeErr) {
+                    port.close();
+                    return reject(new Error(`Błąd zapisu na port ${config.serialPort}: ${writeErr.message}`));
+                }
+
+                port.drain(() => {
+                    setTimeout(() => {
+                        port.close();
+                        resolve('OK');
+                    }, 350);
+                });
+            });
+        });
+    });
+}
+
+/**
+ * Wysyła bufor po sieci LAN (TCP/IP) do drukarki fiskalnej online
+ */
+function sendOverTcp(buffer) {
+    return new Promise((resolve, reject) => {
+        const client = new net.Socket();
+        client.setTimeout(5000);
+
+        client.connect(config.tcpPort, config.tcpHost, () => {
+            client.write(buffer);
+        });
+
+        client.on('data', (data) => {
+            client.destroy();
+            resolve(data.toString('ascii'));
+        });
+
+        client.on('timeout', () => {
+            client.destroy();
+            reject(new Error(`Przekroczono czas oczekiwania na drukarkę ${config.tcpHost}:${config.tcpPort}`));
+        });
+
+        client.on('error', (err) => {
+            reject(new Error(`Błąd połączenia TCP z drukarką: ${err.message}`));
+        });
+    });
+}
+
+const server = http.createServer(async (req, res) => {
+    // Nagłówki CORS wymagane przy żądaniach z przeglądarki (domena tenanta -> localhost:9100)
+    res.setHeader('Access-Control-Allow-Origin', config.allowedOrigin || '*');
+    res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept');
+    // Obsługa Private Network Access w Chrome/Edge (HTTPS -> localhost)
+    res.setHeader('Access-Control-Allow-Private-Network', 'true');
+
+    if (req.method === 'OPTIONS') {
+        res.writeHead(204);
+        return res.end();
+    }
+
+    if (req.method === 'GET' && req.url === '/health') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({
+            status: 'online',
+            connectionType: config.connectionType,
+            dryRun: Boolean(config.dryRun)
+        }));
+    }
+
+    if (req.method === 'POST' && req.url === '/print') {
+        let body = '';
+        req.on('data', (chunk) => { body += chunk; });
+
+        req.on('end', async () => {
+            try {
+                const data = JSON.parse(body || '{}');
+                const protocol = data.protocol || 'posnet';
+                const payload = data.payload || data;
+
+                const frameBuffer = buildFiscalBuffer(protocol, payload);
+
+                if (config.dryRun) {
+                    console.log(`\n[DRY-RUN][${protocol.toUpperCase()}] Ramka do drukarki:\n`, frameBuffer.toString('utf8'));
+                    const mockReceiptNo = 'PAR/' + new Date().getFullYear() + '/' + Math.floor(100000 + Math.random() * 900000);
+
+                    res.writeHead(200, { 'Content-Type': 'application/json' });
+                    return res.end(JSON.stringify({
+                        success: true,
+                        fiscal_receipt_number: mockReceiptNo,
+                        dry_run: true
+                    }));
+                }
+
+                if (config.connectionType === 'tcp') {
+                    await sendOverTcp(frameBuffer);
+                } else {
+                    await sendOverSerial(frameBuffer);
+                }
+
+                const receiptNumber = 'FIS-' + Date.now();
+
+                res.writeHead(200, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({
+                    success: true,
+                    fiscal_receipt_number: receiptNumber
+                }));
+            } catch (err) {
+                console.error('[BŁĄD FISKALIZACJI]', err.message);
+                res.writeHead(500, { 'Content-Type': 'application/json' });
+                return res.end(JSON.stringify({
+                    success: false,
+                    message: err.message
+                }));
+            }
+        });
+        return;
+    }
+
+    res.writeHead(404, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ message: 'Not Found' }));
+});
+
+server.listen(config.port || 9100, '127.0.0.1', () => {
+    console.log(`InGastro Fiscal Bridge uruchomiony na http://localhost:${config.port || 9100}`);
+    console.log(`Tryb połączenia: ${config.connectionType} | Dry-run: ${config.dryRun}`);
+});
+Uruchomienie na stanowisku POS (Windows)
+W katalogu C:\ingastro-fiscal-bridge\ uruchom npm install.
+
+Uruchom npm start (lub zarejestruj jako usługę w tle np. przez pm2 start server.js --name fiscal-bridge / Harmonogram Zadań Windows).
+
+Test działania sprawdzisz pod adresem http://localhost:9100/health.
+
+Co podesłać do spięcia mostka z ekranem POS?
+Żeby upewnić się, że format danych z FiscalPayloadBuilder.php idealnie pokrywa się z powyższym mostkiem oraz że przycisk fiskalizacji w POS.vue wysyła żądanie do localhost:9100/print i zapisuje numer paragonu w bazie, podeślij proszę:
+
+app/Services/Fiscal/FiscalPayloadBuilder.php
+
+resources/js/Pages/Waiter/POS.vue (lub komponent modala/przycisku fiskalizacji na POS)

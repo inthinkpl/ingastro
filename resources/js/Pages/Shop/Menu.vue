@@ -13,6 +13,7 @@ import CartSidebar from '@/Components/Shop/CartSidebar.vue';
 
 const props = defineProps({
     hasEcommerceModule: { type: Boolean, default: true },
+    hasBomModule: { type: Boolean, default: false },
     hasOnlinePayment: { type: Boolean, default: false },
     cmsSettings: { type: Object, default: () => ({}) },
     products: { type: Array, default: () => [] },
@@ -54,7 +55,7 @@ const handleVariantSelect = (product, variant) => {
     if (!props.hasEcommerceModule) return;
 
     const isPizza = (product.category || '').toLowerCase() === 'pizza';
-    const hasIngredients = variant.ingredients && variant.ingredients.length > 0;
+    const hasIngredients = props.hasBomModule && variant.ingredients && variant.ingredients.length > 0;
 
     if (isPizza && hasIngredients) {
         activeProduct.value = product;
@@ -293,10 +294,11 @@ const defaultPrivacyText = computed(() => {
         />
 
         <ModifierModal 
-            v-if="hasEcommerceModule"
+            v-if="hasEcommerceModule && hasBomModule"
             :is-open="isModifierModalOpen" 
             :product="activeProduct" 
             :variant="activeVariant" 
+            :theme-mode="activeThemeMode"
             @close="isModifierModalOpen = false" 
             @add-to-cart="addToCart" 
         />

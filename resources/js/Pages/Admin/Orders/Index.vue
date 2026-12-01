@@ -1,6 +1,7 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { router, Head } from '@inertiajs/vue3';
+import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { ShoppingBag, RefreshCw } from 'lucide-vue-next';
 
@@ -13,7 +14,15 @@ import OrderDetailModal from './Partials/OrderDetailModal.vue';
 const props = defineProps({
     orders: Object,
     filters: Object,
-    stats: Object
+    stats: Object,
+    fiscalConfig: {
+        type: Object,
+        default: () => ({
+            mode: 'manual',
+            bridge_url: 'http://localhost:9100/print',
+            protocol: 'posnet',
+        })
+    }
 });
 
 // Stan filtrów
@@ -28,9 +37,16 @@ const filterForm = ref({
     sort_dir: props.filters.sort_dir || 'desc'
 });
 
-// Modal ze szczegółami
+// Modal ze szczegółami oraz stan fiskalizacji
 const selectedOrder = ref(null);
 const isDetailModalOpen = ref(false);
+const fiscalizingOrderId = ref(null);
+
+const activeSelectedOrder = computed(() => {
+    if (!selectedOrder.value) return null;
+    const list = props.orders?.data || [];
+    return list.find(o => o.id === selectedOrder.value.id) || selectedOrder.value;
+});
 
 const applyFilters = () => {
     router.get(route('admin.orders.index'), filterForm.value, {
@@ -78,6 +94,72 @@ const handleUpdateOrderStatus = ({ orderId, status }) => {
         }
     });
 };
+
+const handleFiscalizeOrder = async (order) => {
+    const mode = props.fiscalConfig?.mode || 'manual';
+    if (mode === 'disabled' || order.is_fiscalized || fiscalizingOrderId.value) return;
+
+    fiscalizingOrderId.value = order.id;
+
+    try {
+        if (mode === 'local_bridge') {
+            const prepResponse = await axios.post(route('admin.orders.fiscalize', order.id), {
+                action: 'prepare_bridge',
+            });
+
+            const bridgeResponse = await axios.post(prepResponse.data.bridge_url, prepResponse.data.payload, {
+                timeout: 8000,
+            });
+
+            router.post(
+                route('admin.orders.fiscalize', order.id),
+                {
+                    action: 'confirm',
+                    fiscal_receipt_number: bridgeResponse.data?.receipt_number || null,
+                },
+                {
+                    preserveScroll: true,
+                    onFinish: () => { fiscalizingOrderId.value = null; },
+                }
+            );
+            return;
+        }
+
+        const receiptNumber = mode === 'manual'
+            ? window.prompt('Opcjonalnie wpisz numer paragonu z kasy (lub kliknij OK, aby oznaczyć):', '')
+            : null;
+
+        if (mode === 'manual' && receiptNumber === null) {
+            fiscalizingOrderId.value = null;
+            return;
+        }
+
+        router.post(
+            route('admin.orders.fiscalize', order.id),
+            {
+                action: 'confirm',
+                fiscal_receipt_number: receiptNumber || null,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => { fiscalizingOrderId.value = null; },
+            }
+        );
+    } catch (err) {
+        const errorMsg = err.response?.data?.message || err.message || 'Brak połączenia z mostkiem drukarki fiskalnej';
+        router.post(
+            route('admin.orders.fiscalize', order.id),
+            {
+                action: 'confirm',
+                fiscal_error: errorMsg,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => { fiscalizingOrderId.value = null; },
+            }
+        );
+    }
+};
 </script>
 
 <template>
@@ -107,6 +189,14 @@ const handleUpdateOrderStatus = ({ orderId, status }) => {
                 </button>
             </header>
 
+            <!-- KOMUNIKATY FLASH -->
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 p-3.5 rounded-2xl text-xs font-bold">
+                {{ $page.props.flash.success }}
+            </div>
+            <div v-if="$page.props.flash?.error" class="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 p-3.5 rounded-2xl text-xs font-bold">
+                {{ $page.props.flash.error }}
+            </div>
+
             <!-- KARTY STATYSTYK -->
             <OrderStatsCards :stats="stats" />
 
@@ -122,16 +212,22 @@ const handleUpdateOrderStatus = ({ orderId, status }) => {
             <OrdersTable 
                 :orders="orders"
                 :current-sort-by="filterForm.sort_by"
+                :fiscal-config="fiscalConfig"
+                :fiscalizing-order-id="fiscalizingOrderId"
                 @toggle-sort="handleToggleSort"
                 @open-details="handleOpenDetails"
+                @fiscalize="handleFiscalizeOrder"
             />
 
             <!-- MODAL SZCZEGÓŁÓW ZAMÓWIENIA -->
             <OrderDetailModal 
                 :is-open="isDetailModalOpen"
-                :order="selectedOrder"
+                :order="activeSelectedOrder"
+                :fiscal-config="fiscalConfig"
+                :fiscalizing-order-id="fiscalizingOrderId"
                 @close="isDetailModalOpen = false"
                 @update-status="handleUpdateOrderStatus"
+                @fiscalize="handleFiscalizeOrder"
             />
 
         </div>

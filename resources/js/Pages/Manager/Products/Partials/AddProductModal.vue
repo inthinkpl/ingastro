@@ -53,6 +53,7 @@ const VARIANT_PRESETS = {
 const addForm = useForm({
     name: '',
     category: 'Pizza',
+    vat_rate: 8,
     description: '',
     allergens: '',
     image: null,
@@ -66,6 +67,11 @@ const addForm = useForm({
 watch(() => addForm.category, (newCategory) => {
     if (newCategory && VARIANT_PRESETS[newCategory]) {
         applyPreset();
+    }
+    if (newCategory === 'Napoje') {
+        addForm.vat_rate = 23;
+    } else if (addForm.vat_rate === 23 && newCategory) {
+        addForm.vat_rate = 8;
     }
 });
 
@@ -153,39 +159,55 @@ const submitAdd = () => {
                     <span v-if="addForm.errors.name" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.name }}</span>
                 </div>
 
-                <!-- KATEGORIA -->
-                <div>
-                    <div class="flex justify-between items-center mb-1">
-                        <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase">Kategoria</label>
-                        <button 
-                            type="button" 
-                            @click="toggleCategoryMode" 
-                            class="text-[11px] text-amber-600 dark:text-amber-500 hover:text-amber-500 dark:hover:text-amber-400 font-bold uppercase transition cursor-pointer"
+                <!-- KATEGORIA I STAWKA VAT -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase">Kategoria</label>
+                            <button 
+                                type="button" 
+                                @click="toggleCategoryMode" 
+                                class="text-[11px] text-amber-600 dark:text-amber-500 hover:text-amber-500 dark:hover:text-amber-400 font-bold uppercase transition cursor-pointer"
+                            >
+                                {{ isCustomCategory ? '← Lista' : '+ Nowa' }}
+                            </button>
+                        </div>
+
+                        <select 
+                            v-if="!isCustomCategory" 
+                            v-model="addForm.category" 
+                            class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-medium focus:border-red-500 focus:outline-none cursor-pointer transition" 
+                            required
                         >
-                            {{ isCustomCategory ? '← Wybierz z listy' : '+ Wpisz nową' }}
-                        </button>
+                            <option v-for="cat in categories" :key="cat" :value="cat" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
+                                {{ cat }}
+                            </option>
+                        </select>
+
+                        <input 
+                            v-else 
+                            v-model="addForm.category" 
+                            type="text" 
+                            placeholder="np. Makarony, Desery..." 
+                            class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition" 
+                            required 
+                        />
+                        <span v-if="addForm.errors.category" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.category }}</span>
                     </div>
 
-                    <select 
-                        v-if="!isCustomCategory" 
-                        v-model="addForm.category" 
-                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-medium focus:border-red-500 focus:outline-none cursor-pointer transition" 
-                        required
-                    >
-                        <option v-for="cat in categories" :key="cat" :value="cat" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">
-                            {{ cat }}
-                        </option>
-                    </select>
-
-                    <input 
-                        v-else 
-                        v-model="addForm.category" 
-                        type="text" 
-                        placeholder="np. Makarony, Desery, Burger..." 
-                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition" 
-                        required 
-                    />
-                    <span v-if="addForm.errors.category" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.category }}</span>
+                    <div>
+                        <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Stawka VAT (PTU)</label>
+                        <select
+                            v-model="addForm.vat_rate"
+                            class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-medium focus:border-red-500 focus:outline-none cursor-pointer transition"
+                        >
+                            <option :value="8">8% VAT — Gastronomia (PTU B)</option>
+                            <option :value="23">23% VAT — Napoje / Inne (PTU A)</option>
+                            <option :value="5">5% VAT — Wypieki / Podst. (PTU C)</option>
+                            <option :value="0">0% VAT — Zerowa (PTU D)</option>
+                        </select>
+                        <span v-if="addForm.errors.vat_rate" class="text-red-500 dark:text-red-400 block mt-1">{{ addForm.errors.vat_rate }}</span>
+                    </div>
                 </div>
 
                 <!-- WARIANTY ROZMIARÓW, GRAMATURY I CEN -->

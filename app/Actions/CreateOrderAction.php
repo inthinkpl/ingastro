@@ -22,6 +22,17 @@ use App\Services\Delivery\RouteOptimizationService;
 class CreateOrderAction
 {
     /**
+     * Sprawdza, czy tenant ma aktywny moduł magazynu i receptur BOM.
+     */
+    private function hasBomModule(): bool
+    {
+        $rawFeatures = tenant()?->enabled_features ?? [];
+        $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;
+
+        return in_array('inventory_bom', $features, true);
+    }
+
+    /**
      * Wykonuje pełny potok zapisu zamówienia oraz aktualizacji magazynu, promocji i programu lojalnościowego.
      *
      * @param array $data Dane wejściowe
@@ -36,6 +47,7 @@ class CreateOrderAction
             $isOnlinePayment = in_array($data['payment_method'] ?? 'gotówka', $onlineMethods);
 
             $initialStatus = $isOnlinePayment ? 'oczekuje na płatność' : 'nowe';
+            $bomActive = $this->hasBomModule();
 
             // 1. Tworzymy zamówienie w bazie wraz z uwagami i numerem NIP
             $order = Order::create([
@@ -47,8 +59,11 @@ class CreateOrderAction
                 'status'           => $initialStatus,
                 'payment_method'   => $data['payment_method'] ?? 'gotówka',
                 'payment_status'   => $data['payment_status'] ?? 'nieopłacone',
+                'is_fiscalized'    => false,
+                'fiscal_status'    => 'pending',
                 'delivery_address' => $data['delivery_address'] ?? null,
                 'delivery_zone_id' => $data['delivery_zone_id'] ?? null,
+                'source'           => $data['source'] ?? ($data['type'] === 'lokal' && !auth()->check() ? 'qr_table' : null),
                 'notes'            => $data['notes'] ?? null,
                 'nip'              => !empty($data['nip']) ? preg_replace('/[^0-9A-Za-z]/', '', $data['nip']) : null,
                 'total_price'      => 0.00,
@@ -57,26 +72,54 @@ class CreateOrderAction
             $totalPrice = 0.00;
             $itemsForPromo = [];
 
-            // 2. Przetwarzamy pozycje z koszyka
+            // 2. Przetwarzamy pozycje z koszyka wraz ze snapshotem VAT, PTU oraz dopłatami za składniki EXTRA
             foreach ($data['items'] as $itemData) {
-                $variant = ProductVariant::with('ingredients')->findOrFail($itemData['product_variant_id']);
-                
-                $subtotal = $variant->price * $itemData['quantity'];
+                $variant = ProductVariant::with(['ingredients', 'product'])->findOrFail($itemData['product_variant_id']);
+                $modifiers = $bomActive ? ($itemData['modifiers'] ?? []) : [];
+
+                $extrasUnitPrice = 0.00;
+                if ($bomActive && !empty($modifiers)) {
+                    $addIngredientIds = collect($modifiers)
+                        ->where('action', 'ADD')
+                        ->pluck('ingredient_id')
+                        ->filter()
+                        ->values()
+                        ->all();
+
+                    if (!empty($addIngredientIds)) {
+                        $extraPricesMap = Ingredient::whereIn('id', $addIngredientIds)
+                            ->pluck('extra_price', 'id');
+
+                        foreach ($addIngredientIds as $ingId) {
+                            $extrasUnitPrice += (float) ($extraPricesMap[$ingId] ?? 0.00);
+                        }
+                    }
+                }
+
+                $unitPrice = round((float) $variant->price + $extrasUnitPrice, 2);
+                $subtotal = round($unitPrice * $itemData['quantity'], 2);
                 $totalPrice += $subtotal;
+
+                $vatRate = (float) ($variant->product?->vat_rate ?? 8.00);
+                $fiscalPtu = $variant->product?->fiscal_ptu ?? 'B';
 
                 $orderItem = $order->items()->create([
                     'product_variant_id' => $variant->id,
                     'quantity'           => $itemData['quantity'],
                     'subtotal'           => $subtotal,
+                    'vat_rate'           => $vatRate,
+                    'fiscal_ptu'         => $fiscalPtu,
                 ]);
 
                 $itemsForPromo[] = [
                     'product_variant_id' => $variant->id,
                     'quantity'           => $itemData['quantity'],
-                    'price'              => (float) $variant->price,
+                    'price'              => $unitPrice,
                 ];
 
-                $this->processInventory($variant, $itemData['quantity'], $itemData['modifiers'] ?? [], $orderItem, $data);
+                if ($bomActive) {
+                    $this->processInventory($variant, $itemData['quantity'], $modifiers, $orderItem, $data);
+                }
             }
 
             // 3. SILNIK AUTOMATYCZNYCH PROMOCJI (PromotionService)
@@ -86,10 +129,14 @@ class CreateOrderAction
 
             if (!empty($promoResult['free_items'])) {
                 foreach ($promoResult['free_items'] as $freeItem) {
+                    $freeVariant = ProductVariant::with('product')->find($freeItem['product_variant_id']);
+
                     $order->items()->create([
                         'product_variant_id' => $freeItem['product_variant_id'],
                         'quantity'           => $freeItem['quantity'],
                         'subtotal'           => 0.00,
+                        'vat_rate'           => (float) ($freeVariant?->product?->vat_rate ?? 8.00),
+                        'fiscal_ptu'         => $freeVariant?->product?->fiscal_ptu ?? 'B',
                     ]);
                 }
             }
@@ -112,9 +159,14 @@ class CreateOrderAction
             }
 
             $loyaltyDiscount = (float) ($data['loyalty_discount'] ?? 0.00);
-            $finalPrice = max(0.00, $totalPrice - $automaticDiscount - $discountAmount - $loyaltyDiscount);
+            $totalDiscount = $automaticDiscount + $discountAmount;
+            $finalPrice = max(0.00, $totalPrice - $totalDiscount - $loyaltyDiscount);
 
-            $order->update(['total_price' => $finalPrice]);
+            $order->update([
+                'discount_amount'  => $totalDiscount,
+                'loyalty_discount' => $loyaltyDiscount,
+                'total_price'      => $finalPrice,
+            ]);
 
             // 5. PROGRAM LOJALNOŚCIOWY – NALICZANIE I REJESTRACJA PUNKTÓW
             if (!empty($data['phone'])) {
@@ -230,13 +282,29 @@ class CreateOrderAction
                     ->lockForUpdate()
                     ->first();
 
-                $extraAmount = 0.05 * $quantity;
-
-                if ($lockedIngredient->stock_local < $extraAmount) {
-                    throw new Exception("Brak surowca na dodatek EXTRA: {$lockedIngredient->name}. Wycofuję zamówienie.");
+                if (!$lockedIngredient) {
+                    continue;
                 }
 
-                $lockedIngredient->decrement('stock_local', $extraAmount);
+                $extraAmount = 0.05 * $quantity;
+
+                $isEcommerce = ($orderData['source'] ?? '') === 'ecommerce'
+                    || ($orderData['type'] ?? '') === 'dostawa'
+                    || request()->input('type') === 'dostawa'
+                    || request()->routeIs('api.*');
+
+                $isForcedByWaiter = request()->input('ignore_stock') === true
+                    || ($orderData['ignore_stock'] ?? false) === true;
+
+                if ($lockedIngredient->stock_local < $extraAmount) {
+                    if ($isEcommerce || $isForcedByWaiter) {
+                        $lockedIngredient->update(['stock_local' => 0]);
+                    } else {
+                        throw new Exception("Brak surowca na dodatek EXTRA: {$lockedIngredient->name}. Wycofuję zamówienie.");
+                    }
+                } else {
+                    $lockedIngredient->decrement('stock_local', $extraAmount);
+                }
 
                 $orderItem->modifiers()->create([
                     'ingredient_id' => $mod['ingredient_id'],

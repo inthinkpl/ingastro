@@ -1,12 +1,12 @@
 <script setup>
 import { ref, computed } from 'vue';
-import { Head, usePage } from '@inertiajs/vue3';
+import { Head, usePage, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { 
     MapPin, Ticket, Bell, CreditCard, ShieldCheck, Sparkles, 
     ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator,
-    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info
+    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info, Receipt
 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
@@ -29,6 +29,7 @@ const props = defineProps({
     freeDeliveryEnabled: { type: Boolean, default: false },
     freeDeliveryMinAmount: { type: [Number, String], default: 60.00 },
     upsellEnabled: { type: Boolean, default: true },
+    halfHalfEnabled: { type: Boolean, default: true },
     currentGateway: { type: String, default: 'simulation' },
     payuEnv: { type: String, default: 'sandbox' },
     payuPosId: { type: String, default: '' },
@@ -44,11 +45,33 @@ const props = defineProps({
     subscription: { type: Object, default: () => null },
     allModules: { type: Array, default: () => [] },
     pyszneIntegration: { type: Object, default: () => null },
-    cmsSettings: { type: Object, default: () => ({}) }
+    cmsSettings: { type: Object, default: () => ({}) },
+    fiscalSettings: {
+        type: Object,
+        default: () => ({
+            fiscal_mode: 'manual',
+            fiscal_bridge_url: 'http://localhost:9100/print',
+            fiscal_printer_protocol: 'posnet',
+            fiscal_virtual_api_key: '',
+        })
+    }
 });
 
 const activeTab = ref('general');
 const isProcessingPayment = ref(false);
+
+const fiscalForm = useForm({
+    fiscal_mode: props.fiscalSettings?.fiscal_mode || 'manual',
+    fiscal_bridge_url: props.fiscalSettings?.fiscal_bridge_url || 'http://localhost:9100/print',
+    fiscal_printer_protocol: props.fiscalSettings?.fiscal_printer_protocol || 'posnet',
+    fiscal_virtual_api_key: props.fiscalSettings?.fiscal_virtual_api_key || '',
+});
+
+const submitFiscalSettings = () => {
+    fiscalForm.put(route('admin.settings.fiscal.update'), {
+        preserveScroll: true,
+    });
+};
 
 const hasFeature = (featureKey) => {
     const activeFeatures = page.props.tenant_modules || page.props.auth?.tenant_features || [];
@@ -147,6 +170,11 @@ const handleCheckoutModules = async () => {
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów lokalu, strony www, e-commerce, promocji, powiadomień, płatności i uprawnień.</p>
             </header>
 
+            <!-- KOMUNIKAT FLASH -->
+            <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 p-3.5 rounded-2xl text-xs font-bold">
+                {{ $page.props.flash.success }}
+            </div>
+
             <!-- PASEK ZAKŁADEK -->
             <div class="flex flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
                 <button 
@@ -157,6 +185,17 @@ const handleCheckoutModules = async () => {
                 >
                     <MapPin class="w-4 h-4 text-amber-500" />
                     <span>Wizytówka & Zasady</span>
+                </button>
+
+                <!-- ZAKŁADKA FISKALIZACJI -->
+                <button 
+                    v-if="hasPermission('settings.general')"
+                    @click="activeTab = 'fiscal'"
+                    :class="activeTab === 'fiscal' ? 'bg-red-600 text-white font-bold border-red-500 shadow-lg shadow-red-600/30' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50'"
+                    class="px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold border transition-all flex items-center space-x-2 cursor-pointer"
+                >
+                    <Receipt class="w-4 h-4 text-amber-500" />
+                    <span>Fiskalizacja & Paragony</span>
                 </button>
 
                 <!-- ZAKŁADKA WYGLĄDU I TREŚCI STRONY (MINI-CMS) -->
@@ -235,6 +274,7 @@ const handleCheckoutModules = async () => {
                     :free-delivery-enabled="freeDeliveryEnabled"
                     :free-delivery-min-amount="freeDeliveryMinAmount"
                     :upsell-enabled="upsellEnabled"
+                    :half-half-enabled="halfHalfEnabled"
                     :current-gateway="currentGateway"
                     :payu-env="payuEnv"
                     :payu-pos-id="payuPosId"
@@ -242,6 +282,94 @@ const handleCheckoutModules = async () => {
                     :payu-client-secret="payuClientSecret"
                     :payu-second-key="payuSecondKey"
                 />
+
+                <!-- KONFIGURACJA FISKALIZACJI I PARAGONÓW -->
+                <form
+                    v-if="activeTab === 'fiscal' && hasPermission('settings.general')"
+                    @submit.prevent="submitFiscalSettings"
+                    class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 shadow-lg transition-colors"
+                >
+                    <div class="border-b border-slate-100 dark:border-slate-800 pb-4 flex items-center space-x-3">
+                        <div class="p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-600 dark:text-amber-500">
+                            <Receipt class="w-5 h-5" />
+                        </div>
+                        <div>
+                            <h2 class="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                                Fiskalizacja i Drukarki Paragonów
+                            </h2>
+                            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                Skonfiguruj sposób wystawiania paragonów fiskalnych na stanowisku POS.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                        <div>
+                            <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                                Tryb pracy fiskalnej
+                            </label>
+                            <select
+                                v-model="fiscalForm.fiscal_mode"
+                                class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-medium focus:border-amber-500 focus:outline-none cursor-pointer"
+                            >
+                                <option value="manual">Tryb ręczny (osobna kasa obok POS — oznaczanie kliknięciem)</option>
+                                <option value="local_bridge">Lokalny mostek wydruku (Posnet / Novitus / Elzab po LAN/USB)</option>
+                                <option value="virtual_pos">Kasa wirtualna + e-Paragon (API chmurowe)</option>
+                                <option value="disabled">Wyłączone (ukryj przyciski fiskalizacji na POS)</option>
+                            </select>
+                            <span v-if="fiscalForm.errors.fiscal_mode" class="text-red-500 block mt-1">{{ fiscalForm.errors.fiscal_mode }}</span>
+                        </div>
+
+                        <div v-if="fiscalForm.fiscal_mode === 'local_bridge'">
+                            <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                                Protokół drukarki fiskalnej
+                            </label>
+                            <select
+                                v-model="fiscalForm.fiscal_printer_protocol"
+                                class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-medium focus:border-amber-500 focus:outline-none cursor-pointer"
+                            >
+                                <option value="posnet">Posnet (Thermal / Trio / Ergo)</option>
+                                <option value="novitus">Novitus (XML / Zgodny)</option>
+                                <option value="elzab">Elzab (Drukarki Online)</option>
+                            </select>
+                        </div>
+
+                        <div v-if="fiscalForm.fiscal_mode === 'local_bridge'" class="md:col-span-2">
+                            <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                                Adres lokalnego mostka (Local Print Bridge URL)
+                            </label>
+                            <input
+                                v-model="fiscalForm.fiscal_bridge_url"
+                                type="url"
+                                placeholder="http://localhost:9100/print"
+                                class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-mono focus:border-amber-500 focus:outline-none"
+                            />
+                            <span v-if="fiscalForm.errors.fiscal_bridge_url" class="text-red-500 block mt-1">{{ fiscalForm.errors.fiscal_bridge_url }}</span>
+                        </div>
+
+                        <div v-if="fiscalForm.fiscal_mode === 'virtual_pos'" class="md:col-span-2">
+                            <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                                Klucz API operatora kasy wirtualnej
+                            </label>
+                            <input
+                                v-model="fiscalForm.fiscal_virtual_api_key"
+                                type="password"
+                                placeholder="Wklej token autoryzacyjny kasy wirtualnej..."
+                                class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-mono focus:border-amber-500 focus:outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                        <button
+                            type="submit"
+                            :disabled="fiscalForm.processing"
+                            class="px-6 py-3 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-700 hover:to-amber-600 text-white font-bold rounded-xl text-xs uppercase tracking-wider shadow-lg transition cursor-pointer disabled:opacity-50"
+                        >
+                            {{ fiscalForm.processing ? 'Zapisywanie...' : 'Zapisz ustawienia fiskalizacji' }}
+                        </button>
+                    </div>
+                </form>
 
                 <!-- FORMULARZ MOTYWU ORAZ MINI-CMS TREŚCI STRONY LOKALU -->
                 <div v-if="activeTab === 'theme' && hasPermission('settings.general')" class="space-y-6">
@@ -311,7 +439,6 @@ const handleCheckoutModules = async () => {
 
                                         <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{{ mod.description }}</p>
 
-                                        <!-- INFORMACJA O WYMAGANIU E-COMMERCE DLA QR ORDERING -->
                                         <div
                                             v-if="mod.key === 'qr_ordering'"
                                             class="bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold flex items-center space-x-1.5"

@@ -1,12 +1,24 @@
 <script setup>
-import { X } from 'lucide-vue-next';
+import { X, Receipt } from 'lucide-vue-next';
 
 const props = defineProps({
     isOpen: Boolean,
-    order: Object
+    order: Object,
+    fiscalConfig: {
+        type: Object,
+        default: () => ({
+            mode: 'manual',
+            bridge_url: 'http://localhost:9100/print',
+            protocol: 'posnet',
+        })
+    },
+    fiscalizingOrderId: {
+        type: [Number, String, null],
+        default: null
+    }
 });
 
-const emit = defineEmits(['close', 'update-status']);
+const emit = defineEmits(['close', 'update-status', 'fiscalize']);
 </script>
 
 <template>
@@ -18,7 +30,10 @@ const emit = defineEmits(['close', 'update-status']);
                 <div>
                     <span class="text-xs font-bold text-amber-600 dark:text-amber-500 uppercase tracking-widest block">Szczegóły Zamówienia</span>
                     <h2 class="text-2xl font-black text-slate-900 dark:text-white font-mono">Zamówienie #{{ order.id }}</h2>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Złożone: {{ new Date(order.created_at).toLocaleString('pl-PL') }}</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Złożone: {{ new Date(order.created_at).toLocaleString('pl-PL') }}
+                        <span v-if="order.nip" class="ml-2 font-mono font-bold text-amber-600 dark:text-amber-400">• NIP: {{ order.nip }}</span>
+                    </p>
                 </div>
                 <button @click="$emit('close')" class="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-white transition cursor-pointer">
                     <X class="w-6 h-6" />
@@ -38,6 +53,36 @@ const emit = defineEmits(['close', 'update-status']);
                 </div>
             </div>
 
+            <!-- STATUS PARAGONU FISKALNEGO -->
+            <div
+                v-if="(fiscalConfig?.mode || 'manual') !== 'disabled'"
+                class="bg-slate-50 dark:bg-[#0B0F19] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+            >
+                <div>
+                    <span class="block text-[10px] font-bold uppercase text-slate-500">Status Fiskalizacji (Paragon):</span>
+                    <div v-if="order.is_fiscalized" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        Zafiskalizowano{{ order.fiscal_receipt_number ? ` • Paragon #${order.fiscal_receipt_number}` : '' }}
+                        <span v-if="order.fiscalized_at" class="text-slate-400 font-normal">({{ new Date(order.fiscalized_at).toLocaleString('pl-PL') }})</span>
+                    </div>
+                    <div v-else class="text-xs font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                        Oczekuje na wystawienie paragonu
+                        <span v-if="order.fiscal_error" class="block text-[11px] text-red-500 font-normal mt-0.5">Błąd: {{ order.fiscal_error }}</span>
+                    </div>
+                </div>
+
+                <div v-if="!order.is_fiscalized">
+                    <button
+                        type="button"
+                        @click="$emit('fiscalize', order)"
+                        :disabled="fiscalizingOrderId === order.id"
+                        class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-slate-900 dark:bg-slate-800 hover:bg-amber-600 text-white inline-flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
+                    >
+                        <Receipt class="w-3.5 h-3.5" />
+                        <span>{{ fiscalizingOrderId === order.id ? 'Fiskalizacja...' : (order.fiscal_status === 'failed' ? 'Ponów paragon' : 'Wystaw paragon') }}</span>
+                    </button>
+                </div>
+            </div>
+
             <!-- POZYCJE DAŃ -->
             <div class="space-y-3">
                 <h3 class="text-xs font-bold uppercase text-slate-600 dark:text-slate-400 tracking-wider">Zamówione Pozycje:</h3>
@@ -49,9 +94,12 @@ const emit = defineEmits(['close', 'update-status']);
                                     {{ item.quantity }}x {{ item.variant?.product?.name || item.name || 'Pizza' }}
                                     <span class="text-slate-500 dark:text-slate-400 font-normal text-xs ml-1">({{ item.variant?.size_name }})</span>
                                 </h4>
+                                <span class="text-[10px] font-mono text-slate-400">
+                                    VAT {{ Number(item.vat_rate ?? item.variant?.product?.vat_rate ?? 8) }}% (PTU {{ item.fiscal_ptu || item.variant?.product?.fiscal_ptu || 'B' }})
+                                </span>
                             </div>
                             <span class="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs sm:text-sm">
-                                {{ (Number(item.price ?? item.unit_price ?? 0) * item.quantity).toFixed(2) }} zł
+                                {{ Number(item.subtotal ?? (Number(item.price ?? item.unit_price ?? 0) * item.quantity)).toFixed(2) }} zł
                             </span>
                         </div>
 

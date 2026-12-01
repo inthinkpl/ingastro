@@ -1,8 +1,9 @@
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue';
 import { useForm, router, Head } from '@inertiajs/vue3';
+import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { ShoppingCart, Utensils, Banknote, CreditCard, Printer, CheckCircle2 } from 'lucide-vue-next';
+import { ShoppingCart, Utensils, Banknote, CreditCard, Printer, Receipt } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
 import ProductGrid from './Partials/ProductGrid.vue';
@@ -14,13 +15,22 @@ import EcommercePauseButton from '@/Components/Erp/EcommercePauseButton.vue';
 const props = defineProps({
     products: { type: Array, default: () => [] },
     ingredients: { type: Array, default: () => [] },
-    unpaidTableOrders: { type: Array, default: () => [] }
+    unpaidTableOrders: { type: Array, default: () => [] },
+    fiscalConfig: {
+        type: Object,
+        default: () => ({
+            mode: 'manual',
+            bridge_url: 'http://localhost:9100/print',
+            protocol: 'posnet',
+        })
+    }
 });
 
 const cart = ref([]);
 const orderType = ref('lokal');
 const tableNumber = ref('');
 const settlingOrderId = ref(null);
+const fiscalizingOrderId = ref(null);
 
 // Stan okien modalnych
 const isModifierModalOpen = ref(false);
@@ -150,6 +160,73 @@ const settleTableOrder = (orderId, method) => {
     });
 };
 
+// Wystawienie / oznaczenie paragonu fiskalnego (mostek lokalny, kasa wirtualna lub tryb ręczny)
+const handleFiscalizeOrder = async (order) => {
+    const mode = props.fiscalConfig?.mode || 'manual';
+    if (mode === 'disabled' || order.is_fiscalized || fiscalizingOrderId.value) return;
+
+    fiscalizingOrderId.value = order.id;
+
+    try {
+        if (mode === 'local_bridge') {
+            const prepResponse = await axios.post(route('pos.orders.fiscalize', order.id), {
+                action: 'prepare_bridge',
+            });
+
+            const bridgeResponse = await axios.post(prepResponse.data.bridge_url, prepResponse.data.payload, {
+                timeout: 8000,
+            });
+
+            router.post(
+                route('pos.orders.fiscalize', order.id),
+                {
+                    action: 'confirm',
+                    fiscal_receipt_number: bridgeResponse.data?.receipt_number || null,
+                },
+                {
+                    preserveScroll: true,
+                    onFinish: () => { fiscalizingOrderId.value = null; },
+                }
+            );
+            return;
+        }
+
+        const receiptNumber = mode === 'manual'
+            ? window.prompt('Opcjonalnie wpisz numer paragonu z kasy (lub kliknij OK, aby oznaczyć):', '')
+            : null;
+
+        if (mode === 'manual' && receiptNumber === null) {
+            fiscalizingOrderId.value = null;
+            return;
+        }
+
+        router.post(
+            route('pos.orders.fiscalize', order.id),
+            {
+                action: 'confirm',
+                fiscal_receipt_number: receiptNumber || null,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => { fiscalizingOrderId.value = null; },
+            }
+        );
+    } catch (err) {
+        const errorMsg = err.response?.data?.message || err.message || 'Brak połączenia z mostkiem drukarki fiskalnej';
+        router.post(
+            route('pos.orders.fiscalize', order.id),
+            {
+                action: 'confirm',
+                fiscal_error: errorMsg,
+            },
+            {
+                preserveScroll: true,
+                onFinish: () => { fiscalizingOrderId.value = null; },
+            }
+        );
+    }
+};
+
 const getOrderTotal = (order) => {
     return Number(order.total_price ?? order.total ?? 0).toFixed(2);
 };
@@ -218,37 +295,64 @@ const getOrderTotal = (order) => {
                                 </div>
                             </div>
 
-                            <div class="flex items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
-                                <button
-                                    type="button"
-                                    @click="settleTableOrder(order.id, 'gotówka')"
-                                    :disabled="settlingOrderId === order.id"
-                                    class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] uppercase py-2 px-2 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer disabled:opacity-50"
-                                    title="Rozlicz gotówką"
-                                >
-                                    <Banknote class="w-3.5 h-3.5 shrink-0" />
-                                    <span>Gotówka</span>
-                                </button>
+                            <div class="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                                <div class="flex items-center gap-1.5">
+                                    <button
+                                        type="button"
+                                        @click="settleTableOrder(order.id, 'gotówka')"
+                                        :disabled="settlingOrderId === order.id"
+                                        class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] uppercase py-2 px-2 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer disabled:opacity-50"
+                                        title="Rozlicz gotówką"
+                                    >
+                                        <Banknote class="w-3.5 h-3.5 shrink-0" />
+                                        <span>Gotówka</span>
+                                    </button>
 
-                                <button
-                                    type="button"
-                                    @click="settleTableOrder(order.id, 'karta')"
-                                    :disabled="settlingOrderId === order.id"
-                                    class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold text-[10px] uppercase py-2 px-2 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer disabled:opacity-50"
-                                    title="Rozlicz kartą (terminal)"
-                                >
-                                    <CreditCard class="w-3.5 h-3.5 shrink-0" />
-                                    <span>Karta</span>
-                                </button>
+                                    <button
+                                        type="button"
+                                        @click="settleTableOrder(order.id, 'karta')"
+                                        :disabled="settlingOrderId === order.id"
+                                        class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold text-[10px] uppercase py-2 px-2 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer disabled:opacity-50"
+                                        title="Rozlicz kartą (terminal)"
+                                    >
+                                        <CreditCard class="w-3.5 h-3.5 shrink-0" />
+                                        <span>Karta</span>
+                                    </button>
 
-                                <a
-                                    :href="route('order.printReceipt', order.id)"
-                                    target="_blank"
-                                    class="p-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition"
-                                    title="Wydrukuj rachunek 80mm"
-                                >
-                                    <Printer class="w-3.5 h-3.5" />
-                                </a>
+                                    <a
+                                        :href="route('order.printReceipt', order.id)"
+                                        target="_blank"
+                                        class="p-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition"
+                                        title="Wydrukuj bon niefiskalny 80mm"
+                                    >
+                                        <Printer class="w-3.5 h-3.5" />
+                                    </a>
+                                </div>
+
+                                <!-- FISKALIZACJA / PARAGON -->
+                                <div v-if="(fiscalConfig?.mode || 'manual') !== 'disabled'">
+                                    <div
+                                        v-if="order.is_fiscalized"
+                                        class="w-full py-1.5 px-2.5 rounded-lg text-[10px] font-black uppercase bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center space-x-1"
+                                    >
+                                        <Receipt class="w-3 h-3 shrink-0" />
+                                        <span>Paragon OK{{ order.fiscal_receipt_number ? ` #${order.fiscal_receipt_number}` : '' }}</span>
+                                    </div>
+
+                                    <button
+                                        v-else
+                                        type="button"
+                                        @click="handleFiscalizeOrder(order)"
+                                        :disabled="fiscalizingOrderId === order.id"
+                                        :class="order.fiscal_status === 'failed'
+                                            ? 'bg-red-600 hover:bg-red-500 text-white'
+                                            : 'bg-slate-800 dark:bg-slate-800 hover:bg-amber-600 text-white'"
+                                        class="w-full py-1.5 px-2.5 rounded-lg text-[10px] font-black uppercase tracking-wider flex items-center justify-center space-x-1 transition cursor-pointer disabled:opacity-50"
+                                    >
+                                        <Receipt class="w-3 h-3 shrink-0" />
+                                        <span>{{ fiscalizingOrderId === order.id ? 'Fiskalizacja...' : (order.fiscal_status === 'failed' ? 'Ponów paragon' : 'Paragon fiskalny') }}</span>
+                                    </button>
+                                </div>
                             </div>
                         </div>
                     </div>

@@ -36,19 +36,43 @@ class ShopController extends Controller
         return $product;
     }
 
-    private function isEcommerceEnabled(): bool
+    private function getTenantFeatures(): array
     {
-        $tenantModules = tenant('modules') ?? tenant('features') ?? [];
+        $tenantModules = tenant()?->enabled_features
+            ?? tenant('enabled_features')
+            ?? tenant('modules')
+            ?? tenant('features')
+            ?? [];
 
         if (is_string($tenantModules)) {
             $tenantModules = json_decode($tenantModules, true) ?? [];
         }
 
-        if (empty($tenantModules) || !is_array($tenantModules)) {
+        return is_array($tenantModules) ? $tenantModules : [];
+    }
+
+    private function hasBomEnabled(): bool
+    {
+        return in_array('inventory_bom', $this->getTenantFeatures(), true);
+    }
+
+    private function hasMultiLocationEnabled(): bool
+    {
+        return in_array('multi_location', $this->getTenantFeatures(), true);
+    }
+
+    private function isEcommerceEnabled(): bool
+    {
+        $tenantModules = $this->getTenantFeatures();
+
+        if (empty($tenantModules)) {
             return false;
         }
 
-        $hasModule = in_array('ecommerce', $tenantModules) || in_array('online_orders', $tenantModules);
+        $hasModule = in_array('shop', $tenantModules, true)
+            || in_array('ecommerce', $tenantModules, true)
+            || in_array('online_orders', $tenantModules, true);
+
         if (!$hasModule) {
             return false;
         }
@@ -64,7 +88,7 @@ class ShopController extends Controller
             if (Carbon::parse($pausedUntilRaw)->isFuture()) {
                 return false;
             }
-            SystemSetting::updateOrCreate(['key' => 'ecommerce_paused_until'], ['value' => '']);
+            SystemSetting::set('ecommerce_paused_until', '');
         }
 
         return true;
@@ -102,7 +126,9 @@ class ShopController extends Controller
             'restaurant_name'  => $restaurantName,
             'logo_path'        => $this->formatTenantImage(SystemSetting::get('cms_logo_path')),
             'hero_badge'       => SystemSetting::get('cms_hero_badge', 'Świeże składniki i autorskie receptury'),
-            'hero_title'       => SystemSetting::get('cms_hero_title', $restaurantName . ' – Zamów online z dostawą lub odbiorem'),
+            'hero_title'       => $this->formatTenantImage(SystemSetting::get('cms_hero_title'))
+                ? SystemSetting::get('cms_hero_title')
+                : SystemSetting::get('cms_hero_title', $restaurantName . ' – Zamów online z dostawą lub odbiorem'),
             'hero_subtitle'    => SystemSetting::get('cms_hero_subtitle', 'Wybierz swoje ulubione dania z naszej karty i złóż zamówienie w kilkanaście sekund.'),
             'hero_image_path'  => $this->formatTenantImage(SystemSetting::get('cms_hero_image_path')),
             'about_title'      => SystemSetting::get('cms_about_title', ''),
@@ -121,15 +147,25 @@ class ShopController extends Controller
     public function index()
     {
         $hasEcommerceModule = $this->isEcommerceEnabled();
+        $hasBomModule = $this->hasBomEnabled();
+        $hasMultiLocationFeature = $this->hasMultiLocationEnabled();
+
+        $relations = [
+            'variants' => function ($query) {
+                $query->where('is_active', true);
+            },
+        ];
+
+        if ($hasBomModule) {
+            $relations[] = 'variants.ingredients';
+        }
 
         $productsQuery = Product::query();
         if (method_exists(Product::class, 'hasGlobalScope') && Product::hasGlobalScope('location_filter')) {
             $productsQuery->withoutGlobalScope('location_filter');
         }
 
-        $products = $productsQuery->with(['variants' => function ($query) {
-                $query->where('is_active', true);
-            }, 'variants.ingredients'])
+        $products = $productsQuery->with($relations)
             ->where('is_active', true)
             ->orderBy('category')
             ->get()
@@ -141,11 +177,12 @@ class ShopController extends Controller
 
         return Inertia::render('Shop/Index', [
             'hasEcommerceModule'   => $hasEcommerceModule,
+            'hasBomModule'         => $hasBomModule,
             'hasOnlinePayment'     => $this->hasOnlinePayment(),
             'cmsSettings'          => $this->getCmsSettings(),
             'products'             => $products,
             'locations'            => $locations,
-            'hasMultiLocation'     => $locations->count() > 1,
+            'hasMultiLocation'     => $hasMultiLocationFeature && $locations->count() > 1,
             'minOrderAmount'       => (float) SystemSetting::get('min_order_amount', 40.00),
             'freeDeliverySettings' => [
                 'enabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
@@ -163,15 +200,25 @@ class ShopController extends Controller
     public function menu()
     {
         $hasEcommerceModule = $this->isEcommerceEnabled();
+        $hasBomModule = $this->hasBomEnabled();
+        $hasMultiLocationFeature = $this->hasMultiLocationEnabled();
+
+        $relations = [
+            'variants' => function ($query) {
+                $query->where('is_active', true);
+            },
+        ];
+
+        if ($hasBomModule) {
+            $relations[] = 'variants.ingredients';
+        }
 
         $productsQuery = Product::query();
         if (method_exists(Product::class, 'hasGlobalScope') && Product::hasGlobalScope('location_filter')) {
             $productsQuery->withoutGlobalScope('location_filter');
         }
 
-        $products = $productsQuery->with(['variants' => function ($query) {
-                $query->where('is_active', true);
-            }, 'variants.ingredients'])
+        $products = $productsQuery->with($relations)
             ->where('is_active', true)
             ->orderBy('category')
             ->get()
@@ -183,12 +230,13 @@ class ShopController extends Controller
 
         return Inertia::render('Shop/Menu', [
             'hasEcommerceModule'   => $hasEcommerceModule,
+            'hasBomModule'         => $hasBomModule,
             'hasOnlinePayment'     => $this->hasOnlinePayment(),
             'cmsSettings'          => $this->getCmsSettings(),
             'products'             => $products,
             'locations'            => $locations,
-            'hasMultiLocation'     => $locations->count() > 1,
-            'ingredients'          => Ingredient::all(),
+            'hasMultiLocation'     => $hasMultiLocationFeature && $locations->count() > 1,
+            'ingredients'          => $hasBomModule ? Ingredient::all() : collect([]),
             'minOrderAmount'       => (float) SystemSetting::get('min_order_amount', 40.00),
             'freeDeliverySettings' => [
                 'enabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '1'), FILTER_VALIDATE_BOOLEAN),

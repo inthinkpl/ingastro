@@ -174,6 +174,7 @@ Route::middleware([
         Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/orders', [OrderAdminController::class, 'index'])->middleware('permission:orders.view')->name('orders.index');
             Route::patch('/orders/{order}/status', [OrderAdminController::class, 'updateStatus'])->middleware('permission:orders.view')->name('orders.update-status');
+            Route::post('/orders/{order}/fiscalize', [OrderController::class, 'fiscalize'])->middleware('permission:orders.view')->name('orders.fiscalize');
         });
 
         /*
@@ -201,6 +202,7 @@ Route::middleware([
             Route::get('/settings', [SettingsController::class, 'edit'])->middleware('permission:settings.general')->name('settings.edit');
             Route::post('/settings', [SettingsController::class, 'save'])->middleware('permission:settings.general')->name('settings.save');
             Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->middleware('permission:settings.general')->name('settings.notifications.update');
+            Route::put('/settings/fiscal', [SettingsController::class, 'updateFiscal'])->middleware('permission:settings.general')->name('settings.fiscal.update');
 
             // 🎨 Ustawienia Motywu oraz Mini-CMS Strony E-Commerce
             Route::patch('/settings/theme', [StoreAppearanceController::class, 'updateTheme'])->middleware('permission:settings.general')->name('settings.updateTheme');
@@ -388,6 +390,7 @@ Route::middleware([
         Route::middleware(['role:staff,admin,manager', 'feature:pos'])->prefix('pos')->name('pos.')->group(function () {
             Route::get('/', [OrderController::class, 'pos'])->name('index');
             Route::patch('/orders/{order}/mark-paid', [OrderController::class, 'markPaid'])->name('orders.markPaid');
+            Route::post('/orders/{order}/fiscalize', [OrderController::class, 'fiscalize'])->name('orders.fiscalize');
         });
 
         /*

@@ -152,11 +152,19 @@ class SettingsController extends Controller
 
             // 🖼️ Dane Mini-CMS strony www lokalu
             'cmsSettings'           => $this->getCmsSettings(),
+
+            // 🧾 Ustawienia fiskalizacji i paragonów
+            'fiscalSettings'        => [
+                'fiscal_mode'             => SystemSetting::get('fiscal_mode', 'manual'),
+                'fiscal_bridge_url'       => SystemSetting::get('fiscal_bridge_url', 'http://localhost:9100/print'),
+                'fiscal_printer_protocol' => SystemSetting::get('fiscal_printer_protocol', 'posnet'),
+                'fiscal_virtual_api_key'  => SystemSetting::get('fiscal_virtual_api_key', ''),
+            ],
         ]);
     }
 
     /**
-     * Zapisuje lub aktualizuje konfigurację w bazie danych w bezpiecznej pętli transakcyjnej.
+     * Zapisuje lub aktualizuje konfigurację w bazie danych.
      */
     public function save(Request $request)
     {
@@ -164,28 +172,55 @@ class SettingsController extends Controller
             'restaurant_name'          => 'required|string|max:255',
             'restaurant_phone'         => 'nullable|string|max:50',
             'restaurant_address'       => 'nullable|string|max:500',
-            'payment_gateway'          => 'required|string|in:simulation,payu,stripe',
-            'payu_env'                 => 'required|string|in:sandbox,production',
+            'payment_gateway'          => 'nullable|string|in:simulation,payu,stripe',
+            'payu_env'                 => 'nullable|string|in:sandbox,production',
             'min_order_amount'         => 'required|numeric|min:0',
             'is_ecommerce_active'      => 'required|boolean',
             'free_delivery_enabled'    => 'required|boolean',
             'free_delivery_min_amount' => 'required|numeric|min:0',
             'upsell_enabled'           => 'required|boolean',
-            'half_half_enabled'        => 'required|boolean',
+            'half_half_enabled'        => 'nullable|boolean',
             'payu_pos_id'              => 'nullable|required_if:payment_gateway,payu|string|max:100',
             'payu_client_id'           => 'nullable|required_if:payment_gateway,payu|string|max:100',
             'payu_client_secret'       => 'nullable|required_if:payment_gateway,payu|string|max:255',
             'payu_second_key'          => 'nullable|required_if:payment_gateway,payu|string|max:255',
         ]);
 
+        $booleanKeys = [
+            'is_ecommerce_active',
+            'free_delivery_enabled',
+            'upsell_enabled',
+            'half_half_enabled',
+        ];
+
         foreach ($validated as $key => $value) {
-            SystemSetting::updateOrCreate(
-                ['key' => $key],
-                ['value' => $value]
-            );
+            if (in_array($key, $booleanKeys, true)) {
+                SystemSetting::set($key, filter_var($value, FILTER_VALIDATE_BOOLEAN));
+            } else {
+                SystemSetting::set($key, $value);
+            }
         }
 
         return redirect()->back()->with('success', 'Wszystkie parametry systemowe, finansowe i rekomendacji zostały poprawnie zabezpieczone.');
+    }
+
+    /**
+     * Zapisuje ustawienia fiskalizacji i drukarki paragonów.
+     */
+    public function updateFiscal(Request $request)
+    {
+        $validated = $request->validate([
+            'fiscal_mode'             => 'required|in:disabled,manual,local_bridge,virtual_pos',
+            'fiscal_bridge_url'       => 'nullable|required_if:fiscal_mode,local_bridge|url|max:255',
+            'fiscal_printer_protocol' => 'nullable|in:posnet,novitus,elzab',
+            'fiscal_virtual_api_key'  => 'nullable|string|max:255',
+        ]);
+
+        foreach ($validated as $key => $value) {
+            SystemSetting::set($key, $value);
+        }
+
+        return redirect()->back()->with('success', 'Konfiguracja fiskalizacji i paragonów została zapisana.');
     }
 
     /**

@@ -4,42 +4,138 @@ import { Head, Link } from '@inertiajs/vue3';
 import { 
     Utensils, ShoppingCart, ChefHat, Truck, PackageCheck, 
     Gift, Clock, CheckCircle2, ArrowRight, ShieldCheck, Sparkles, Zap, Calculator,
-    Building2, Store, Coffee, Pizza, Flame, Check, Monitor, Smartphone, Layers, Share2
+    Building2, Store, Coffee, Pizza, Flame, Check, Layers, Share2, QrCode,
+    TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X
 } from 'lucide-vue-next';
 
-// Domyślne moduły w ofercie z cenami dla każdego typu gastronomii
+// Kompletna lista modułów w ofercie z cenami dla każdego typu gastronomii
 const modules = ref([
-    { key: 'pos', name: 'Kasa POS & Sprzedaż w Lokalu', price: 69, icon: ShoppingCart, desc: 'Szybkie przyjmowanie zamówień przy ladzie i stolikach, bonowanie, wybór sosów, mięs i dodatków.' },
-    { key: 'shop', name: 'Sklep E-Commerce Online', price: 79, icon: Utensils, desc: 'Własny system zamówień online bez prowizji dla Pyszne/Glovo. Twój własny kanał sprzedaży.' },
-    { key: 'kds', name: 'Ekran Kuchenny (KDS)', price: 49, icon: ChefHat, desc: 'Brak papierowych bonów. Kucharze i osoby przy grillu/piecu widzą czas i priorytety zamówień.' },
-    { key: 'delivery', name: 'Moduł & Aplikacja dla Kurierów', price: 59, icon: Truck, desc: 'Nawigacja GPS, przypisywanie stref dostaw i automatyczne rozliczanie gotówki kierowców.' },
-    { key: 'inventory_bom', name: 'Magazyn & Receptury BOM', price: 49, icon: PackageCheck, desc: 'Automatyczne schodzenie surowców ze stanu po każdym sprzedanym daniu, kebabie, pizzie czy napoju.' },
-    { key: 'loyalty', name: 'Program Lojalnościowy & Kody', price: 39, icon: Gift, desc: 'Karty stałego klienta, punkty za zakupy, SMS OTP i automatyczne rabaty powracające.' },
-    { key: 'rcp', name: 'Rejestracja Czasu Pracy (RCP)', price: 29, icon: Clock, desc: 'Ewidencja godzin pracy kelnerów, kucharzy i kurierów, kontrola pauz i wyliczanie wypłat.' },
-    { key: 'pyszne_integration', name: 'Integracja Pyszne.pl (KDS & BOM)', price: 79, icon: Share2, desc: 'Automatyczny odbiór zamówień z Pyszne.pl na Ekran Kuchenny (KDS) oraz zdejmowanie surowców ze stanu (BOM). Dwukierunkowa synchronizacja statusów.' },
-    { key: 'multi_location', name: 'Moduł Sieciowy Multi-Lokal', price: 99, icon: Building2, desc: 'Zarządzanie wieloma punktami gastronomicznymi z jednego konta. Osobne KDS, magazyny i rozliczenia.' }
+    {
+        key: 'pos',
+        name: 'Kasa POS & Sprzedaż w Lokalu',
+        price: 69,
+        icon: ShoppingCart,
+        desc: 'Szybkie przyjmowanie zamówień przy ladzie i stolikach, bonowanie, modyfikatory dań oraz obsługa drukarek fiskalnych i e-paragonów.'
+    },
+    {
+        key: 'shop',
+        name: 'Sklep E-Commerce Online & Mini-CMS',
+        price: 79,
+        icon: Utensils,
+        desc: 'Własna strona internetowa i system zamówień online bez prowizji dla portali. Wbudowany Mini-CMS, kreator pizzy pół na pół i płatności online.'
+    },
+    {
+        key: 'qr_ordering',
+        name: 'Zamawianie przy Stoliku (QR Menu)',
+        price: 39,
+        icon: QrCode,
+        desc: 'Klienci skanują kod QR na stoliku, przeglądają kartę w telefonie i składają zamówienie bezpośrednio na kuchnię lub bar bez czekania na kelnera.'
+    },
+    {
+        key: 'kds',
+        name: 'Ekran Kuchenny (KDS)',
+        price: 49,
+        icon: ChefHat,
+        desc: 'Brak papierowych bonów. Kucharze i osoby przy grillu/piecu widzą czas, priorytety zamówień oraz przycisk szybkiej pauzy („Tabaka”).'
+    },
+    {
+        key: 'delivery',
+        name: 'Moduł & Aplikacja dla Kurierów',
+        price: 59,
+        icon: Truck,
+        desc: 'Nawigacja GPS, automatyczne przypisywanie stref dostaw, optymalizacja tras kierowców oraz rozliczanie gotówki.'
+    },
+    {
+        key: 'inventory_bom',
+        name: 'Magazyn & Receptury BOM',
+        price: 49,
+        icon: PackageCheck,
+        desc: 'Automatyczne schodzenie surowców ze stanu po każdym sprzedanym daniu, gospodarka dwumagazynowa (MM) oraz cennik składników Extra.'
+    },
+    {
+        key: 'loyalty',
+        name: 'Program Lojalnościowy & Kody',
+        price: 39,
+        icon: Gift,
+        desc: 'Portfel punktów za zakupy po numerze telefonu, weryfikacja SMS OTP, automatyczne promocje koszykowe oraz kody rabatowe.'
+    },
+    {
+        key: 'rcp',
+        name: 'Rejestracja Czasu Pracy (RCP)',
+        price: 29,
+        icon: Clock,
+        desc: 'Ewidencja godzin pracy kelnerów, kucharzy i kurierów, kontrola przerw, logowanie kodem PIN i zestawienia do wypłat.'
+    },
+    {
+        key: 'pyszne_integration',
+        name: 'Integracja Pyszne.pl (KDS & BOM)',
+        price: 79,
+        icon: Share2,
+        desc: 'Automatyczny odbiór zamówień z Pyszne.pl na Ekran Kuchenny (KDS) oraz zdejmowanie surowców ze stanu (BOM). Dwukierunkowa synchronizacja statusów.'
+    },
+    {
+        key: 'multi_location',
+        name: 'Moduł Sieciowy Multi-Lokal',
+        price: 99,
+        icon: Building2,
+        desc: 'Zarządzanie wieloma punktami gastronomicznymi z jednego konta. Osobne KDS, magazyny, strefy dostaw i wybór lokalu przez klienta.'
+    }
 ]);
 
 // Aktywna zakładka w podglądzie ekranów modułów
 const activePreviewModule = ref('pos');
 
-// Szczegółowe podglądy ekranów modułów
+// Szczegółowe podglądy ekranów dla wszystkich modułów systemu
 const modulePreviews = [
     {
         key: 'pos',
         title: 'Kasa POS & Sprzedaż w Lokalu',
         tagline: 'Niebywale szybkie przyjmowanie zamówień przy ladzie i na stolikach',
-        description: 'Intuicyjny interfejs dotykowy zaprojektowany tak, aby skrócić czas obsługi klienta do minimum. Pozwala na szybkie modyfikacje dań (np. sosy, stopień wysmażenia, składy pizzy), dzielenie rachunków oraz drukowanie bonów i paragonów.',
-        bullets: ['Błyskawiczne modyfikatory dań i dodatków', 'Obsługa stolików i połączenie z terminalem płatniczym', 'Numeracja zamówień do wydawki i wydruk na kuchnię'],
+        description: 'Intuicyjny interfejs dotykowy zaprojektowany tak, aby skrócić czas obsługi klienta do minimum. Pozwala na szybkie modyfikacje dań (sosy, stopień wysmażenia, składniki pizzy), zarządzanie otwartymi rachunkami stolikowymi oraz fiskalizację na drukarkach Posnet, Novitus, Elzab lub kasie wirtualnej.',
+        bullets: [
+            'Błyskawiczne modyfikatory dań i dodatków',
+            'Obsługa otwartych rachunków stolikowych i płatności mieszanych',
+            'Wsparcie dla drukarek fiskalnych (mostek LAN/USB) oraz e-Paragonów'
+        ],
         badge: 'Terminale & Kasy',
         image: 'https://images.unsplash.com/photo-1556740758-90de374c12ad?auto=format&fit=crop&w=1200&q=80'
+    },
+    {
+        key: 'shop',
+        title: 'Sklep E-Commerce Online & Mini-CMS',
+        tagline: 'Własna strona internetowa lokalu i zamówienia online bez prowizji',
+        description: 'Zbuduj własną bazę klientów i nie dziel się marżą z portalami dostaw. W pakiecie otrzymujesz gotową wizytówkę WWW z własnym Mini-CMS (baner Hero, sekcja O nas, mapa, polityka prywatności, motyw jasny/ciemny), konfiguratorem pizzy pół na pół oraz automatycznym upsellingiem w koszyku.',
+        bullets: [
+            '0% prowizji od wartości zamówień online',
+            'Wbudowany kreator pizzy pół na pół oraz dopłaty za składniki Extra',
+            'Integracja z płatnościami online (PayU / Stripe) oraz śledzenie statusu zamówienia na żywo'
+        ],
+        badge: 'E-Commerce & Strona WWW',
+        image: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?auto=format&fit=crop&w=1200&q=80'
+    },
+    {
+        key: 'qr_ordering',
+        title: 'Zamawianie przy Stoliku (QR Menu)',
+        tagline: 'Szybsza rotacja stolików i wyższy średni rachunek bez angażowania kelnera',
+        description: 'Wygeneruj dedykowane kody QR dla każdego numeru stolika bezpośrednio z panelu administracyjnego. Gość skanuje kod smartfonem, wybiera dania z interaktywnej karty i wysyła zamówienie prosto na ekran kuchni KDS z przypisanym numerem stolika.',
+        bullets: [
+            'Generator kodów QR do wydruku na stoliki jednym kliknięciem',
+            'Automatyczne rozpoznawanie numeru stolika w koszyku klienta',
+            'Bezpośrednie przekierowanie zamówienia na KDS i wydawkę kelnerską'
+        ],
+        badge: 'Samoobsługa & QR',
+        image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80'
     },
     {
         key: 'kds',
         title: 'Ekran Kuchenny KDS',
         tagline: 'Koniec z gubieniem papierowych bonów na kuchni',
-        description: 'Zamówienia z kasy POS i sklepu online natychmiast trafiają na ekrany kucharzy i pizzaiolo. Domyślny timer podświetla dania wymagające natychmiastowej uwagi, co drastycznie skraca czas oczekiwania gości.',
-        bullets: ['Grupowanie dań według sekcji (grill, piec, zimna płyta)', 'Statusy przygotowania w czasie rzeczywistym', 'Sygnał dźwiękowy dla nowych zamówień'],
+        description: 'Zamówienia z kasy POS, stolików QR i sklepu online natychmiast trafiają na ekrany kucharzy i pizzaiolo. Timer podświetla dania wymagające uwagi, a funkcja „Tabaka” pozwala jednym kliknięciem czasowo wstrzymać zamówienia online przy dużym obłożeniu kuchni.',
+        bullets: [
+            'Czytelne karty zamówień z wyraźnymi modyfikatorami (+ Extra / - Bez)',
+            'Statusy przygotowania w czasie rzeczywistym i powiadomienia dźwiękowe',
+            'Przycisk „Tabaka” do natychmiastowego wstrzymania zamówień z WWW na 30–120 min'
+        ],
         badge: 'Kuchnia & Szef Kuchni',
         image: 'https://images.unsplash.com/photo-1556910103-1c02745aae4d?auto=format&fit=crop&w=1200&q=80'
     },
@@ -47,55 +143,79 @@ const modulePreviews = [
         key: 'delivery',
         title: 'Aplikacja dla Kurierów',
         tagline: 'Brak pomyłek w adresach i pełna kontrola nad gotówką',
-        description: 'Aplikacja mobilna dla kierowców pokazuje trasę, nawiguje do klienta i pozwala na szybki kontakt telefoniczny 1 kliknięciem. Menedżer w lokalu widzi pozycję kurierów na mapie oraz rozlicza zebraną gotówkę.',
-        bullets: ['Automatyczne przydzielanie stref dostaw z opłatami', 'Interaktywna mapa i GPS dla kierowców', 'Szybkie rozliczanie zmian i zebranej gotówki'],
-        badge: 'Dostawy & LOGISTYKA',
+        description: 'Aplikacja mobilna dla kierowców pokazuje optymalną kolejność przystanków, nawiguje do klienta i pozwala na szybki kontakt telefoniczny 1 kliknięciem. Menedżer w lokalu widzi pozycję kurierów na mapie, zarządza strefami dostaw oraz rozlicza zebraną gotówkę.',
+        bullets: [
+            'Automatyczne przydzielanie stref dostaw, opłat i minimalnej kwoty zamówienia',
+            'Geolokalizacja adresów, optymalizacja tras i nawigacja GPS dla kierowców',
+            'Szybkie rozliczanie zmian i zebranej gotówki przez kurierów'
+        ],
+        badge: 'Dostawy & Logistyka',
         image: 'https://images.unsplash.com/photo-1526367790999-0150786686a2?auto=format&fit=crop&w=1200&q=80'
-    },
-    {
-        key: 'shop',
-        title: 'Sklep E-Commerce Online (Bez Prowizji)',
-        tagline: 'Własny kanał sprzedaży online z płatnościami',
-        description: 'Zbuduj własną bazę klientów i nie dziel się marżą z portalami dostaw. Twoi klienci zamawiają jedzenie bezpośrednio z Twojej strony internetowej, płacąc online lub przy odbiorze.',
-        bullets: ['Brak prowizji od wartości zamówień', 'Szybka integracja z płatnościami online (PayU / Tpay / Stripe)', 'Dostosowane menu pod urządzenia mobilne'],
-        badge: 'E-Commerce & Zamówienia',
-        image: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?auto=format&fit=crop&w=1200&q=80'
     },
     {
         key: 'inventory_bom',
         title: 'Magazyn & Receptury BOM (Bill of Materials)',
-        tagline: 'Precyzyjna kontrola zużycia składników i marży dań',
-        description: 'Powiąż produkty w menu z konkretnymi surowcami w magazynie. Sprzedaż kebaba, pizzy czy napoju automatycznie zmniejsza stan sera, mięsa czy sosów w magazynie głównym.',
-        bullets: ['Automatyczny ubytek surowców przy sprzedaży', 'Ostrzeżenia o niskim stanie magazynowym', 'Analiza kosztów dań (Food Cost)'],
-        badge: 'Magazyn & Finanse',
+        tagline: 'Precyzyjna kontrola zużycia składników, stanów i marży dań',
+        description: 'Powiąż warianty produktów z konkretnymi surowcami w magazynie. System obsługuje gospodarkę dwumagazynową (Magazyn Główny i Magazyn Lokalny z dokumentami przesunięć MM), automatycznie zdejmuje składniki przy sprzedaży oraz pozwala ustalać ceny dopłat za składniki Extra.',
+        bullets: [
+            'Automatyczny ubytek surowców przy sprzedaży (z uwzględnieniem modyfikacji klienta)',
+            'Gospodarka dwumagazynowa (Magazyn Główny ➔ Lokalny) i alerty minimum logistycznego',
+            'Indywidualne stawki dopłat za składniki Extra widoczne dla klienta w sklepie'
+        ],
+        badge: 'Magazyn & Food Cost',
         image: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1200&q=80'
+    },
+    {
+        key: 'loyalty',
+        title: 'Program Lojalnościowy & Kody Rabatowe',
+        tagline: 'Zamień jednorazowych gości w stałych, powracających klientów',
+        description: 'Klienci automatycznie zbierają punkty powiązane z ich numerem telefonu przy każdym zamówieniu. Przy kolejnym zakupie mogą wymienić zebrane punkty na zniżkę potwierdzoną bezpiecznym kodem SMS OTP lub skorzystać z kodów rabatowych i promocji automatycznych.',
+        bullets: [
+            'Automatyczne naliczanie punktów za każde opłacone zamówienie',
+            'Bezpieczna realizacja zniżki punktowej potwierdzana kodem SMS OTP',
+            'Kreator kodów rabatowych (kwotowych i procentowych) oraz promocji koszykowych'
+        ],
+        badge: 'Marketing & Retencja',
+        image: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=1200&q=80'
     },
     {
         key: 'rcp',
         title: 'Rejestracja Czasu Pracy (RCP)',
         tagline: 'Ewidencja godzin pracy i sprawne rozliczenia zespołu',
-        description: 'Pracownicy logują rozpoczęcie, przerwy i koniec pracy na dedykowanym widoku w lokalu. Menedżer dostaje gotowe zestawienia do wypłat i uniknie rozbieżności w grafikach.',
-        bullets: ['Osobiste kody PIN dla pracowników', 'Kontrola pauz i nadgodzin', 'Eksport raportów do rozliczeń wypłat'],
+        description: 'Pracownicy rejestrują rozpoczęcie zmiany, przerwy i zakończenie pracy na dedykowanym ekranie w lokalu. Menedżer otrzymuje przejrzysty rejestr obecności, kontroluje uprawnienia ról (Admin, Menedżer, Kelner, Kucharz, Kierowca) i unika rozbieżności przy wypłatach.',
+        bullets: [
+            'Szybkie odbijanie wejść, wyjść i przerw przez pracowników w lokalu',
+            'Pełna historia zmian oraz kontrola przepracowanych godzin',
+            'Macierz uprawnień ról dopasowana do stanowisk w gastronomii'
+        ],
         badge: 'Kadry & Zespół',
         image: 'https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?auto=format&fit=crop&w=1200&q=80'
     },
     {
         key: 'pyszne_integration',
-        title: 'Integracja Pyszne.pl',
-        tagline: 'Automatyzacja zamówień ze znanego portalu bez przepisywania',
-        description: 'Zamówienia z Pyszne.pl wpadają bezpośrednio na ekran kuchni (KDS) z zachowaniem wszystkich modyfikatorów. Po przygotowaniu dania, system automatycznie aktualizuje status u klienta i zdejmuje składniki z magazynu lokalnego.',
-        bullets: ['Brak ręcznego przepisywania zamówień na kasę', 'Dwukierunkowa synchronizacja statusów (Klient wie, że pizza w piecu)', 'Pełne rozliczenie zużycia surowców z receptur'],
+        title: 'Integracja Pyszne.pl (KDS & BOM)',
+        tagline: 'Automatyzacja zamówień z portalu bez ręcznego przepisywania',
+        description: 'Zamówienia z Pyszne.pl wpadają bezpośrednio na ekran kuchni (KDS) z zachowaniem wszystkich modyfikatorów i uwag klienta. Po zmianie etapu przygotowania na kuchni system automatycznie aktualizuje status zamówienia w portalu i rozlicza surowce z magazynu.',
+        bullets: [
+            'Brak ręcznego przepisywania zamówień z tabletu na kasę POS',
+            'Dwukierunkowa synchronizacja statusów (w przygotowaniu, w dostawie, zrealizowane)',
+            'Pełne rozliczenie zużycia surowców z receptur BOM'
+        ],
         badge: 'Integracje & Automatyzacja',
-        image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80' // Możesz podmienić link do zdjęcia na własny
+        image: 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80'
     },
     {
         key: 'multi_location',
-        title: 'Moduł Sieciowy Multi-Lokal (Sieciówki & Multi-Branch)',
-        tagline: 'Zarządzaj całą siecią lokali z jednego panela centrali',
-        description: 'Prowadzisz restaurację w kilku punktach miasta lub sieć franczyzową? Moduł Multi-Lokal pozwala na przełączanie się między lokalami jednym kliknięciem, osobne ekrany KDS dla każdej kuchni oraz niezależne bazy magazynowe.',
-        bullets: ['Centralne zarządzanie menu dla wszystkich punktów', 'Osobne KDS, stany magazynowe i raporty dla każdego lokalu', 'Szybkie przełączanie kontekstu punktu w panelu'],
+        title: 'Moduł Sieciowy Multi-Lokal',
+        tagline: 'Zarządzaj całą siecią lokali z jednego panelu centrali',
+        description: 'Prowadzisz restaurację w kilku punktach miasta lub sieć franczyzową? Moduł Multi-Lokal pozwala na przełączanie się między lokalami jednym kliknięciem, osobne ekrany KDS dla każdej kuchni, niezależne stany magazynowe oraz wybór punktu przez klienta na stronie.',
+        bullets: [
+            'Przełącznik wyboru lokalu na stronie głównej sklepu dla klientów',
+            'Osobne KDS, strefy dostaw, stany magazynowe i raporty dla każdego punktu',
+            'Szybkie przełączanie kontekstu lokalu w panelu zarządzania'
+        ],
         badge: 'Sieciówki & Multi-Branch',
-        image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80'
+        image: 'https://images.unsplash.com/photo-1552566626-52f8b828add9?auto=format&fit=crop&w=1200&q=80'
     }
 ];
 
@@ -106,22 +226,82 @@ const currentPreview = computed(() => {
 // Typy lokali gastronomicznych w Polsce
 const venueTypes = [
     { name: 'Kebab & Fast Food', icon: Flame, desc: 'Szybkie modyfikatory (sosy, mięsa), numery do wydawki, błyskawiczna obsługa kolejki.' },
-    { name: 'Restauracje & Pizzerie', icon: Pizza, desc: 'Pełna obsługa sali, stolików, dzielenie pizzy na pół oraz zarządzanie dostawami.' },
+    { name: 'Restauracje & Pizzerie', icon: Pizza, desc: 'Pełna obsługa sali, stolików QR, dzielenie pizzy na pół oraz zarządzanie dostawami.' },
     { name: 'Kawiarnie, Piekarnie & Burgerownie', icon: Coffee, desc: 'Szybka sprzedaż przy ladzie, nabijanie zestawów i moduł lojalnościowy.' },
     { name: 'Food Trucki & Multi-Location', icon: Store, desc: 'Mobilny POS oraz centralne zarządzanie menu i magazynem dla wielu punktów.' },
 ];
+
+// 3 kroki uruchomienia
+const onboardingSteps = [
+    {
+        step: '01',
+        title: 'Rejestrujesz lokal w 2 minuty',
+        desc: 'Zakładasz darmowe konto próbne bez podawania karty płatniczej i od razu otrzymujesz własny panel oraz adres strony www dla lokalu.'
+    },
+    {
+        step: '02',
+        title: 'Konfigurujesz menu i moduły',
+        desc: 'Dodajesz swoje dania, warianty, strefy dostaw oraz wybierasz tylko te funkcje, których faktycznie potrzebujesz w swojej gastronomii.'
+    },
+    {
+        step: '03',
+        title: 'Sprzedajesz na sali i online',
+        desc: 'Przyjmujesz zamówienia na POS, kuchni KDS, przy stolikach QR i przez własny sklep internetowy — bez płacenia prowizji od obrotu.'
+    }
+];
+
+// FAQ - Najczęściej zadawane pytania
+const openFaqIndex = ref(0);
+const faqs = [
+    {
+        question: 'Czy muszę podpisywać umowę długoterminową?',
+        answer: 'Nie. InGastro działa w elastycznym modelu miesięcznym SaaS bez zobowiązań długoterminowych. Możesz zrezygnować lub zmienić zestaw aktywnych modułów w dowolnym momencie.'
+    },
+    {
+        question: 'Czy muszę kupować specjalny terminal POS lub tablet od Was?',
+        answer: 'Nie musisz kupować żadnego dedykowanego sprzętu. System działa w przeglądarce internetowej oraz jako aplikacja PWA na dowolnym tablecie (Android / iPad), laptopie, terminalu dotykowym Windows czy smartfonie kuriera.'
+    },
+    {
+        question: 'Co dzieje się po zakończeniu 14-dniowego okresu próbnego?',
+        answer: 'W zakładce Subskrypcja wybierasz moduły, z których chcesz dalej korzystać, i opłacasz wybrany zestaw online. Wszystkie wprowadzone wcześniej dania, zdjęcia, receptury i ustawienia zostają zachowane.'
+    },
+    {
+        question: 'Czy mogę dokupić lub wyłączyć pojedynczy moduł w trakcie działania lokalu?',
+        answer: 'Tak. W każdej chwili możesz rozszerzyć swój system np. o aplikację dla kurierów, magazyn BOM, integrację z Pyszne.pl czy obsługę wielu lokali.'
+    },
+    {
+        question: 'Jak wygląda kwestia paragonów fiskalnych i NIP na paragonie?',
+        answer: 'System obsługuje oznaczanie paragonów ręcznych, współpracę z drukarkami fiskalnymi Posnet, Novitus i Elzab przez lokalny mostek wydruku oraz kasy wirtualne / e-Paragony. Zarówno kelner na POS, jak i klient w koszyku online mogą podać numer NIP nabywcy.'
+    },
+    {
+        question: 'Czy dane mojego lokalu i baza klientów są bezpieczne?',
+        answer: 'Tak. Każdy lokal działa w odizolowanym środowisku z własną bazą danych, szyfrowanym połączeniem SSL, automatycznymi kopiami zapasowymi oraz pełną zgodnością z RODO.'
+    }
+];
+
+const toggleFaq = (idx) => {
+    openFaqIndex.value = openFaqIndex.value === idx ? null : idx;
+};
+
+// Modale dokumentów prawnych w stopce
+const legalModalType = ref(null); // 'terms' | 'privacy' | null
 
 // Kalkulator dla klienta na stronie głównej
 const selectedKeys = ref(['pos', 'shop', 'kds']);
 
 const toggleModule = (key) => {
-    // 🔒 Blokujemy odznaczanie modułu POS - to rdzeń systemu
     if (key === 'pos') return;
 
     if (selectedKeys.value.includes(key)) {
         selectedKeys.value = selectedKeys.value.filter(k => k !== key);
+        if (key === 'shop') {
+            selectedKeys.value = selectedKeys.value.filter(k => k !== 'qr_ordering');
+        }
     } else {
         selectedKeys.value.push(key);
+        if (key === 'qr_ordering' && !selectedKeys.value.includes('shop')) {
+            selectedKeys.value.push('shop');
+        }
     }
 };
 
@@ -130,25 +310,50 @@ const calculatedTotal = computed(() => {
         .filter(m => selectedKeys.value.includes(m.key))
         .reduce((sum, m) => sum + m.price, 0);
 });
+
+const scrollToSection = (id) => {
+    const el = document.getElementById(id);
+    if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+    }
+};
 </script>
 
 <template>
-    <Head title="Inastro - Elastyczny System do zarządzania lokalami gastronomicznymi" />
+    <Head title="InGastro - Elastyczny System do zarządzania lokalami gastronomicznymi" />
 
     <div class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
         
-        <!-- PASEK NAWIGACJI -->
-        <header class="bg-white border-b border-slate-200 sticky top-0 z-50 shadow-sm">
-            <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
-                <div class="flex items-center space-x-3">
+        <!-- PASEK NAWIGACJI (BEZ LOGOWANIA) -->
+        <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-50 shadow-sm">
+            <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+                <a href="#" class="flex items-center space-x-3 shrink-0">
                     <div class="p-2.5 bg-amber-500 rounded-xl text-slate-950 font-black shadow-md shadow-amber-500/20">
                         <Utensils class="w-6 h-6" />
                     </div>
                     <span class="text-2xl font-black text-slate-900 tracking-tight">InGastro <span class="text-amber-500">SaaS</span></span>
-                </div>
+                </a>
 
-                <div class="flex items-center space-x-4">
-                    <Link :href="route('central.register')" class="px-6 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-md shadow-amber-500/20 flex items-center space-x-2">
+                <nav class="hidden lg:flex items-center space-x-7 text-xs font-bold uppercase tracking-wider text-slate-600">
+                    <button type="button" @click="scrollToSection('dlaczego-ingastro')" class="hover:text-amber-600 transition cursor-pointer">
+                        0% Prowizji
+                    </button>
+                    <button type="button" @click="scrollToSection('sprzet')" class="hover:text-amber-600 transition cursor-pointer">
+                        Sprzęt & Fiskalizacja
+                    </button>
+                    <button type="button" @click="scrollToSection('kalkulator')" class="hover:text-amber-600 transition cursor-pointer">
+                        Kalkulator Cennika
+                    </button>
+                    <button type="button" @click="scrollToSection('moduly')" class="hover:text-amber-600 transition cursor-pointer">
+                        Moduły
+                    </button>
+                    <button type="button" @click="scrollToSection('faq')" class="hover:text-amber-600 transition cursor-pointer">
+                        FAQ
+                    </button>
+                </nav>
+
+                <div class="flex items-center">
+                    <Link :href="route('central.register')" class="px-5 sm:px-6 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-md shadow-amber-500/20 flex items-center space-x-2">
                         <span>Wypróbuj 14 dni za darmo</span>
                         <ArrowRight class="w-4 h-4" />
                     </Link>
@@ -230,8 +435,50 @@ const calculatedTotal = computed(() => {
             </div>
         </section>
 
+        <!-- PORÓWNANIE ROI: PORTALE VS WŁASNY SKLEP INGASTRO -->
+        <section id="dlaczego-ingastro" class="max-w-7xl mx-auto px-6 pt-16 scroll-mt-20">
+            <div class="bg-slate-900 text-white rounded-3xl p-8 sm:p-12 shadow-2xl border border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+                <div class="lg:col-span-6 space-y-4">
+                    <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-wider">
+                        <TrendingUp class="w-4 h-4" />
+                        <span>Realna oszczędność dla lokalu</span>
+                    </div>
+                    <h2 class="text-2xl sm:text-4xl font-black leading-tight">
+                        Przestań oddawać <span class="text-amber-400">do 30% obrotu</span> pośrednikom
+                    </h2>
+                    <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
+                        Portale agregujące są świetne na start, ale przy stałych klientach zjadają lwią część marży restauracji. W InGastro budujesz własny kanał sprzedaży online ze stałym, przewidywalnym abonamentem — niezależnie od tego, czy sprzedasz za 5 000 zł, czy za 50 000 zł miesięcznie.
+                    </p>
+                </div>
+
+                <div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="bg-slate-950/90 border border-red-500/30 rounded-2xl p-6 space-y-3">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-red-400 bg-red-500/10 px-2.5 py-1 rounded">
+                            Portale z prowizją (ok. 28%)
+                        </span>
+                        <div class="text-xs text-slate-400 pt-1">Przy sprzedaży online 10 000 zł / mies.:</div>
+                        <div class="text-3xl font-black font-mono text-red-400">-2 800 zł</div>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            Tyle tracisz co miesiąc na samych prowizjach od stałych gości, którzy mogliby zamówić bezpośrednio u Ciebie.
+                        </p>
+                    </div>
+
+                    <div class="bg-emerald-950/40 border-2 border-emerald-500/50 rounded-2xl p-6 space-y-3">
+                        <span class="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/15 px-2.5 py-1 rounded">
+                            InGastro (POS + Sklep + KDS)
+                        </span>
+                        <div class="text-xs text-slate-300 pt-1">Przy sprzedaży online 10 000 zł / mies.:</div>
+                        <div class="text-3xl font-black font-mono text-emerald-400">197 zł</div>
+                        <p class="text-xs text-slate-300 leading-relaxed">
+                            Stały abonament netto i <strong class="text-white">0% prowizji</strong>. W Twojej kieszeni zostaje ponad <strong class="text-emerald-400">2 600 zł miesięcznie</strong>.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- PODGLĄD SYSTEMU DLA KAŻDEGO LOKALU GASTRONOMICZNEGO -->
-        <section class="max-w-7xl mx-auto px-6 py-16 space-y-12">
+        <section class="max-w-7xl mx-auto px-6 py-12 space-y-12">
             <div class="bg-gradient-to-br from-amber-500 to-amber-600 rounded-3xl p-8 sm:p-12 text-slate-950 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
                 <div class="lg:col-span-7 space-y-4">
                     <div class="inline-flex items-center space-x-1.5 px-3 py-1 bg-slate-950/10 rounded-full text-slate-950 text-xs font-extrabold uppercase tracking-wider">
@@ -240,13 +487,13 @@ const calculatedTotal = computed(() => {
                     </div>
                     <h2 class="text-3xl sm:text-4xl font-black leading-tight">Błyskawiczna obsługa i wygoda pracy całego zespołu</h2>
                     <p class="text-slate-950/80 text-base sm:text-lg leading-relaxed">
-                        Niezależnie od charakteru Twojej gastronomii, nasz system adaptuje się do Twoich potrzeb. Wymagasz szybkich modyfikatorów sosów i mięs w kebabie? Obsługujesz stoliki i dzielisz pizzę na pół? A może zarządzasz własną flotą kurierów? InGastro usprawnia pracę od przyjęcia zamówienia aż po wydanie i rozliczenie.
+                        Niezależnie od charakteru Twojej gastronomii, nasz system adaptuje się do Twoich potrzeb. Wymagasz szybkich modyfikatorów sosów i mięs w kebabie? Obsługujesz stoliki kodami QR i dzielisz pizzę na pół? A może zarządzasz własną flotą kurierów? InGastro usprawnia pracę od przyjęcia zamówienia aż po wydanie, fiskalizację i rozliczenie.
                     </p>
                     <ul class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold uppercase tracking-wider pt-2">
                         <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Szybkie modyfikatory dań i składników</li>
-                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Numeracja zamówień na wynos</li>
-                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Bony na ekrany KDS na kuchni</li>
-                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Rozliczanie gotówki i zmian kurierów</li>
+                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Zamawianie przy stoliku przez QR Menu</li>
+                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Bony na ekrany KDS i integracja Pyszne.pl</li>
+                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Rozliczanie kurierów i drukarki fiskalne</li>
                     </ul>
                 </div>
 
@@ -260,8 +507,71 @@ const calculatedTotal = computed(() => {
             </div>
         </section>
 
+        <!-- WYMAGANIA SPRZĘTOWE I FISKALIZACJA -->
+        <section id="sprzet" class="bg-white py-16 border-y border-slate-200 scroll-mt-20">
+            <div class="max-w-7xl mx-auto px-6 space-y-10">
+                <div class="text-center space-y-2 max-w-3xl mx-auto">
+                    <span class="text-xs font-black uppercase tracking-wider text-amber-600">Zero kosztów zakupu drogich terminali</span>
+                    <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+                        Działa na sprzęcie, który już masz w lokalu
+                    </h2>
+                    <p class="text-slate-600 text-sm sm:text-base">
+                        Nie zmuszamy Cię do zakupu zamkniętych terminali za kilka tysięcy złotych. Uruchomisz InGastro w kilka minut na dowolnym urządzeniu z przeglądarką.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div class="p-3 rounded-xl bg-amber-500/10 text-amber-600 w-max">
+                            <TabletSmartphone class="w-6 h-6" />
+                        </div>
+                        <h3 class="text-base font-black text-slate-900 uppercase tracking-wide">Dowolne urządzenia (PWA)</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Kasa POS działa na laptopie, terminalu dotykowym Windows lub tablecie (iPad / Android). Ekran kuchni KDS uruchomisz na zwykłym monitorze lub telewizorze, a aplikację kuriera na dowolnym smartfonie.
+                        </p>
+                    </div>
+
+                    <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div class="p-3 rounded-xl bg-amber-500/10 text-amber-600 w-max">
+                            <Receipt class="w-6 h-6" />
+                        </div>
+                        <h3 class="text-base font-black text-slate-900 uppercase tracking-wide">Drukarki fiskalne i e-Paragony</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Pełne wsparcie dla popularnych drukarek fiskalnych <strong>Posnet, Novitus oraz Elzab</strong> (przez lokalny mostek LAN/USB), kas wirtualnych oraz szybkiego nabijania NIP nabywcy na paragonie.
+                        </p>
+                    </div>
+
+                    <div class="p-6 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                        <div class="p-3 rounded-xl bg-amber-500/10 text-amber-600 w-max">
+                            <Wifi class="w-6 h-6" />
+                        </div>
+                        <h3 class="text-base font-black text-slate-900 uppercase tracking-wide">Praca na żywo & Tryb „Tabaka”</h3>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                            Zamówienia pojawiają się na kuchni w czasie rzeczywistym bez odświeżania strony. Gdy w lokalu zrobi się tłoczno, jednym kliknięciem na POS lub KDS wstrzymasz zamówienia online na 30–120 minut.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- JAK TO DZIAŁA - 3 KROKI DO STARTU -->
+        <section class="max-w-7xl mx-auto px-6 py-16 space-y-10">
+            <div class="text-center space-y-2">
+                <span class="text-xs font-black uppercase tracking-wider text-amber-600">Szybkie wdrożenie</span>
+                <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Od rejestracji do pierwszego zamówienia w 3 krokach</h2>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                <div v-for="item in onboardingSteps" :key="item.step" class="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-3 relative">
+                    <div class="text-3xl font-black font-mono text-amber-500/30">{{ item.step }}</div>
+                    <h3 class="text-base font-black text-slate-900 uppercase tracking-wide">{{ item.title }}</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">{{ item.desc }}</p>
+                </div>
+            </div>
+        </section>
+
         <!-- KALKULATOR MODUŁOWY (INTERAKTYWNY DLA KLIENTA) -->
-        <section class="max-w-6xl mx-auto px-6 py-8">
+        <section id="kalkulator" class="max-w-6xl mx-auto px-6 py-8 scroll-mt-20">
             <div class="bg-white border border-slate-200 rounded-3xl p-8 sm:p-10 shadow-xl space-y-8">
                 <div class="text-center space-y-2">
                     <h2 class="text-2xl sm:text-3xl font-black text-slate-900 flex items-center justify-center space-x-2">
@@ -298,6 +608,9 @@ const calculatedTotal = computed(() => {
                                 <span v-if="mod.key === 'pos'" class="text-[9px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-sm uppercase tracking-wider font-black">
                                     Rdzeń Systemu
                                 </span>
+                                <span v-if="mod.key === 'qr_ordering'" class="text-[9px] bg-slate-200 text-slate-700 px-2 py-0.5 rounded-sm uppercase tracking-wider font-bold">
+                                    Wymaga Sklepu
+                                </span>
                             </h3>
                             <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">{{ mod.desc }}</p>
                         </div>
@@ -321,8 +634,8 @@ const calculatedTotal = computed(() => {
             </div>
         </section>
 
-        <!-- 🌟 NOWA SEKCJA: INTERAKTYWNY PODGLĄD MODUŁÓW SYSTEMU (PREVIEW / MOCKUP) -->
-        <section class="max-w-7xl mx-auto px-6 py-16 space-y-12">
+        <!-- INTERAKTYWNY PODGLĄD MODUŁÓW SYSTEMU -->
+        <section id="moduly" class="max-w-7xl mx-auto px-6 py-16 space-y-12 scroll-mt-20">
             <div class="text-center space-y-3">
                 <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold uppercase tracking-wider">
                     <Layers class="w-4 h-4 text-amber-600" />
@@ -339,14 +652,14 @@ const calculatedTotal = computed(() => {
                     :key="preview.key"
                     @click="activePreviewModule = preview.key"
                     :class="[
-                        'px-5 py-3 rounded-2xl text-xs sm:text-sm font-bold uppercase tracking-wider transition flex items-center space-x-2 cursor-pointer',
+                        'px-4 py-2.5 rounded-2xl text-xs font-bold uppercase tracking-wider transition flex items-center space-x-2 cursor-pointer',
                         activePreviewModule === preview.key
                             ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
                             : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
                     ]"
                 >
                     <component :is="modules.find(m => m.key === preview.key)?.icon || Utensils" class="w-4 h-4" />
-                    <span>{{ preview.title.split('&')[0] }}</span>
+                    <span>{{ preview.title.split('&')[0].trim() }}</span>
                 </button>
             </div>
 
@@ -389,10 +702,150 @@ const calculatedTotal = computed(() => {
             </div>
         </section>
 
-        <!-- FOOTER -->
-        <footer class="bg-white border-t border-slate-200 py-8 text-center text-xs text-slate-500">
-            &copy; 2026 Ingastro. Kompleksowe rozwiązania dla gastronomi małej i dużej.
+        <!-- SEKCJA FAQ -->
+        <section id="faq" class="bg-white py-16 border-t border-slate-200 scroll-mt-20">
+            <div class="max-w-4xl mx-auto px-6 space-y-8">
+                <div class="text-center space-y-2">
+                    <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-amber-100 border border-amber-300 text-amber-900 text-xs font-bold uppercase tracking-wider">
+                        <HelpCircle class="w-4 h-4 text-amber-600" />
+                        <span>Pytania i odpowiedzi</span>
+                    </div>
+                    <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Najczęściej zadawane pytania</h2>
+                    <p class="text-slate-600 text-sm">Wszystko, co warto wiedzieć przed uruchomieniem lokalu w InGastro</p>
+                </div>
+
+                <div class="space-y-3">
+                    <div
+                        v-for="(faq, idx) in faqs"
+                        :key="idx"
+                        class="border border-slate-200 rounded-2xl overflow-hidden bg-slate-50/60"
+                    >
+                        <button
+                            type="button"
+                            @click="toggleFaq(idx)"
+                            class="w-full px-6 py-4 text-left flex items-center justify-between gap-4 font-bold text-sm sm:text-base text-slate-900 hover:bg-slate-100/70 transition cursor-pointer"
+                        >
+                            <span>{{ faq.question }}</span>
+                            <ChevronDown
+                                :class="openFaqIndex === idx ? 'rotate-180 text-amber-600' : 'text-slate-400'"
+                                class="w-5 h-5 shrink-0 transition-transform duration-200"
+                            />
+                        </button>
+                        <div
+                            v-if="openFaqIndex === idx"
+                            class="px-6 pb-5 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-200/60 bg-white"
+                        >
+                            {{ faq.answer }}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- KOŃCOWE CTA -->
+        <section class="max-w-7xl mx-auto px-6 py-14">
+            <div class="bg-slate-900 text-white rounded-3xl p-8 sm:p-12 text-center space-y-6 shadow-2xl border border-slate-800">
+                <h2 class="text-2xl sm:text-4xl font-black tracking-tight">
+                    Gotowy, aby uporządkować sprzedaż w swoim lokalu?
+                </h2>
+                <p class="text-slate-300 text-sm sm:text-base max-w-2xl mx-auto">
+                    Przetestuj pełne możliwości InGastro SaaS przez 14 dni za darmo. Bez karty kredytowej, bez umów długoterminowych i z pełnym wsparciem przy konfiguracji.
+                </p>
+                <div class="flex justify-center">
+                    <Link :href="route('central.register')" class="px-8 py-4 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-2xl text-sm sm:text-base uppercase tracking-wider transition shadow-lg shadow-amber-500/20 inline-flex items-center space-x-3">
+                        <span>Załóż darmowe konto teraz</span>
+                        <ArrowRight class="w-5 h-5" />
+                    </Link>
+                </div>
+            </div>
+        </section>
+
+        <!-- ROZBUDOWANA STOPKA -->
+        <footer class="bg-white border-t border-slate-200 py-12 text-slate-600">
+            <div class="max-w-7xl mx-auto px-6 grid grid-cols-1 md:grid-cols-3 gap-8 pb-8 border-b border-slate-200">
+                <div class="space-y-3">
+                    <div class="flex items-center space-x-2.5">
+                        <div class="p-2 bg-amber-500 rounded-xl text-slate-950 font-black">
+                            <Utensils class="w-5 h-5" />
+                        </div>
+                        <span class="text-xl font-black text-slate-900 tracking-tight">InGastro <span class="text-amber-500">SaaS</span></span>
+                    </div>
+                    <p class="text-xs text-slate-500 leading-relaxed">
+                        Modułowy system POS, KDS, E-Commerce i ERP stworzony dla nowoczesnej gastronomii w Polsce.
+                    </p>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                    <h4 class="font-black uppercase tracking-wider text-slate-900">Nawigacja</h4>
+                    <ul class="space-y-1.5 text-slate-500">
+                        <li><button type="button" @click="scrollToSection('dlaczego-ingastro')" class="hover:text-amber-600 cursor-pointer">Porównanie kosztów (0% prowizji)</button></li>
+                        <li><button type="button" @click="scrollToSection('sprzet')" class="hover:text-amber-600 cursor-pointer">Wymagania sprzętowe i fiskalizacja</button></li>
+                        <li><button type="button" @click="scrollToSection('kalkulator')" class="hover:text-amber-600 cursor-pointer">Kalkulator zestawu modułowego</button></li>
+                        <li><button type="button" @click="scrollToSection('faq')" class="hover:text-amber-600 cursor-pointer">Najczęściej zadawane pytania (FAQ)</button></li>
+                    </ul>
+                </div>
+
+                <div class="space-y-2 text-xs">
+                    <h4 class="font-black uppercase tracking-wider text-slate-900">Kontakt & Wdrożenia</h4>
+                    <p class="text-slate-500">Masz pytania przed uruchomieniem lokalu? Napisz do nas:</p>
+                    <a href="mailto:kontakt@ingastro.pl" class="inline-flex items-center space-x-2 font-bold text-slate-800 hover:text-amber-600 transition pt-1">
+                        <Mail class="w-4 h-4 text-amber-500" />
+                        <span>kontakt@ingastro.pl</span>
+                    </a>
+                </div>
+            </div>
+
+            <div class="max-w-7xl mx-auto px-6 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+                <div>&copy; 2026 InGastro. Kompleksowe rozwiązania dla gastronomii małej i dużej.</div>
+                <div class="flex items-center space-x-6">
+                    <button type="button" @click="legalModalType = 'terms'" class="hover:text-amber-600 underline cursor-pointer">
+                        Regulamin usługi
+                    </button>
+                    <button type="button" @click="legalModalType = 'privacy'" class="hover:text-amber-600 underline cursor-pointer">
+                        Polityka Prywatności (RODO)
+                    </button>
+                </div>
+            </div>
         </footer>
+
+        <!-- MODAL REGULAMINU / POLITYKI PRYWATNOŚCI -->
+        <div v-if="legalModalType" class="fixed inset-0 bg-slate-950/75 flex items-center justify-center p-4 backdrop-blur-sm z-50">
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-2xl shadow-2xl flex flex-col max-h-[85vh]">
+                <div class="border-b border-slate-200 pb-3 mb-4 flex justify-between items-center">
+                    <h3 class="text-sm font-black text-slate-900 uppercase tracking-wider">
+                        {{ legalModalType === 'terms' ? 'Regulamin świadczenia usług InGastro SaaS' : 'Polityka Prywatności i Ochrony Danych (RODO)' }}
+                    </h3>
+                    <button type="button" @click="legalModalType = null" class="text-slate-400 hover:text-slate-800 cursor-pointer">
+                        <X class="w-5 h-5" />
+                    </button>
+                </div>
+
+                <div class="overflow-y-auto pr-2 text-xs sm:text-sm text-slate-600 leading-relaxed space-y-3 flex-1">
+                    <template v-if="legalModalType === 'terms'">
+                        <p><strong>1. Postanowienia ogólne:</strong> System InGastro SaaS udostępniany jest w modelu chmurowym (Software as a Service) dla podmiotów prowadzących działalność gastronomiczną.</p>
+                        <p><strong>2. Okres próbny (Trial):</strong> Każdy nowy lokal otrzymuje 14-dniowy bezpłatny okres testowy bez obowiązku podawania danych karty płatniczej.</p>
+                        <p><strong>3. Rozliczenia modułowe:</strong> Po okresie próbnym Usługobiorca samodzielnie komponuje zestaw aktywnych modułów i opłaca abonament w cyklu miesięcznym. Brak jest opłat prowizyjnych od wartości zamówień realizowanych przez lokal.</p>
+                        <p><strong>4. Rezygnacja:</strong> Usługobiorca może w dowolnym momencie zrezygnować z przedłużenia subskrypcji na kolejny okres rozliczeniowy.</p>
+                    </template>
+                    <template v-else>
+                        <p><strong>1. Administrator danych:</strong> Administratorem danych osobowych przetwarzanych w związku z rejestracją i obsługą konta w serwisie InGastro SaaS jest operator platformy InGastro (kontakt: kontakt@ingastro.pl).</p>
+                        <p><strong>2. Zakres i cel przetwarzania:</strong> Dane podane przy rejestracji lokalu (nazwa firmy, NIP, adres e-mail, numer telefonu) przetwarzane są wyłącznie w celu utworzenia i utrzymania konta w systemie, wystawiania faktur VAT oraz wsparcia technicznego.</p>
+                        <p><strong>3. Izolacja baz danych:</strong> Dane klientów końcowych każdego lokalu przechowywane są w odizolowanej bazie tenanta, a właściciel lokalu pozostaje odrębnym administratorem danych swoich gości.</p>
+                        <p><strong>4. Prawa użytkownika:</strong> Przysługuje Ci prawo dostępu do swoich danych, ich sprostowania, usunięcia oraz ograniczenia przetwarzania.</p>
+                    </template>
+                </div>
+
+                <div class="pt-4 border-t border-slate-200 mt-4 flex justify-end">
+                    <button
+                        type="button"
+                        @click="legalModalType = null"
+                        class="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition cursor-pointer"
+                    >
+                        Zamknij
+                    </button>
+                </div>
+            </div>
+        </div>
 
     </div>
 </template>

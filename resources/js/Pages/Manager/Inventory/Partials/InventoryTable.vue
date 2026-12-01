@@ -64,7 +64,8 @@ const filteredIngredients = computed(() => {
                             </span>
                         </th>
 
-                        <th class="p-3 text-right">Cena / Jedn.</th>
+                        <th class="p-3 text-right">Cena zakupu / Jedn.</th>
+                        <th class="p-3 text-right">Dopłata Extra</th>
                         <th class="p-3 text-center">Akcje</th>
                     </tr>
                 </thead>
@@ -108,6 +109,11 @@ const filteredIngredients = computed(() => {
                             {{ Number(item.purchase_price ?? 0).toFixed(2) }} zł
                         </td>
 
+                        <!-- CENA DODATKU EXTRA -->
+                        <td class="p-3 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                            +{{ Number(item.extra_price ?? 0).toFixed(2) }} zł
+                        </td>
+
                         <!-- AKCJE -->
                         <td class="p-3 text-center">
                             <div class="flex items-center justify-center space-x-1.5">
@@ -139,7 +145,7 @@ const filteredIngredients = computed(() => {
                     </tr>
 
                     <tr v-if="filteredIngredients.length === 0">
-                        <td colspan="6" class="text-center py-8 text-slate-400 dark:text-slate-500 italic">
+                        <td colspan="7" class="text-center py-8 text-slate-400 dark:text-slate-500 italic">
                             Brak surowców w magazynie.
                         </td>
                     </tr>

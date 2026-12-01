@@ -1,13 +1,27 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
-import { ArrowUpDown, Eye, Car, Store, Phone } from 'lucide-vue-next';
+import { ArrowUpDown, Eye, Car, Store, Phone, Receipt } from 'lucide-vue-next';
 
 const props = defineProps({
     orders: Object,
-    currentSortBy: String
+    currentSortBy: String,
+    fiscalConfig: {
+        type: Object,
+        default: () => ({
+            mode: 'manual',
+            bridge_url: 'http://localhost:9100/print',
+            protocol: 'posnet',
+        })
+    },
+    fiscalizingOrderId: {
+        type: [Number, String, null],
+        default: null
+    }
 });
 
-const emit = defineEmits(['toggle-sort', 'open-details']);
+const emit = defineEmits(['toggle-sort', 'open-details', 'fiscalize']);
+
+const isFiscalEnabled = () => (props.fiscalConfig?.mode || 'manual') !== 'disabled';
 
 const getStatusBadge = (status) => {
     switch (status) {
@@ -53,6 +67,7 @@ const getStatusBadge = (status) => {
                         <th class="p-4">Typ & Adres</th>
                         <th class="p-4">Telefon</th>
                         <th class="p-4">Płatność</th>
+                        <th v-if="isFiscalEnabled()" class="p-4">Paragon</th>
                         <th class="p-4">Status Zamówienia</th>
                         <th @click="$emit('toggle-sort', 'total_price')" class="p-4 cursor-pointer hover:text-slate-900 dark:hover:text-white transition">
                             <div class="flex items-center space-x-1">
@@ -77,10 +92,13 @@ const getStatusBadge = (status) => {
                             <div class="flex items-center space-x-1.5 font-bold text-slate-900 dark:text-white">
                                 <Car v-if="order.type === 'dostawa'" class="w-3.5 h-3.5 text-amber-500" />
                                 <Store v-else class="w-3.5 h-3.5 text-indigo-500 dark:text-indigo-400" />
-                                <span>{{ order.type === 'dostawa' ? 'Dostawa' : 'Odbiór' }}</span>
+                                <span>{{ order.type === 'dostawa' ? 'Dostawa' : (order.type === 'lokal' ? `Stolik #${order.table_number || '?'}` : 'Odbiór') }}</span>
                             </div>
                             <p v-if="order.delivery_address" class="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-xs">
                                 {{ order.delivery_address }}
+                            </p>
+                            <p v-if="order.nip" class="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400">
+                                NIP: {{ order.nip }}
                             </p>
                         </td>
 
@@ -104,6 +122,37 @@ const getStatusBadge = (status) => {
                             </span>
                         </td>
 
+                        <!-- PARAGON FISKALNY -->
+                        <td v-if="isFiscalEnabled()" class="p-4 whitespace-nowrap">
+                            <div
+                                v-if="order.is_fiscalized"
+                                class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
+                                :title="order.fiscal_receipt_number ? `Paragon nr: ${order.fiscal_receipt_number}` : 'Zafiskalizowano'"
+                            >
+                                <Receipt class="w-3 h-3 shrink-0" />
+                                <span>OK{{ order.fiscal_receipt_number ? ` #${order.fiscal_receipt_number}` : '' }}</span>
+                            </div>
+
+                            <div v-else class="space-y-1">
+                                <button
+                                    type="button"
+                                    @click="$emit('fiscalize', order)"
+                                    :disabled="fiscalizingOrderId === order.id"
+                                    :class="order.fiscal_status === 'failed'
+                                        ? 'bg-red-600 hover:bg-red-500 text-white'
+                                        : 'bg-slate-800 hover:bg-amber-600 text-white'"
+                                    class="px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center space-x-1 transition cursor-pointer disabled:opacity-50"
+                                >
+                                    <Receipt class="w-3 h-3 shrink-0" />
+                                    <span>{{ fiscalizingOrderId === order.id ? 'Wysyłanie...' : (order.fiscal_status === 'failed' ? 'Ponów' : 'Wystaw') }}</span>
+                                </button>
+
+                                <p v-if="order.fiscal_error" class="text-[10px] text-red-500 max-w-[140px] truncate" :title="order.fiscal_error">
+                                    {{ order.fiscal_error }}
+                                </p>
+                            </div>
+                        </td>
+
                         <td class="p-4">
                             <span :class="getStatusBadge(order.status).class" class="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border">
                                 {{ getStatusBadge(order.status).label }}
@@ -124,7 +173,7 @@ const getStatusBadge = (status) => {
                     </tr>
 
                     <tr v-if="orders.data.length === 0">
-                        <td colspan="8" class="p-8 text-center text-slate-400 dark:text-slate-500 italic">
+                        <td :colspan="isFiscalEnabled() ? 9 : 8" class="p-8 text-center text-slate-400 dark:text-slate-500 italic">
                             Brak zamówień spełniających wybrane kryteria wyszukiwania.
                         </td>
                     </tr>

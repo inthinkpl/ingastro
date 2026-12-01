@@ -16,7 +16,7 @@ defineEmits(['open-recipe', 'open-edit', 'delete']);
                     <tr class="bg-slate-50 dark:bg-[#0B0F19] border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">
                         <th class="p-4 w-20">Zdjęcie</th>
                         <th class="p-4">Nazwa potrawy i warianty</th>
-                        <th class="p-4">Kategoria</th>
+                        <th class="p-4">Kategoria / VAT</th>
                         <th class="p-4 hidden md:table-cell">Opis / Alergeny</th>
                         <th class="p-4 text-center w-24">Status</th>
                         <th class="p-4 text-center w-52">Akcje</th>
@@ -53,11 +53,16 @@ defineEmits(['open-recipe', 'open-edit', 'delete']);
                             </div>
                         </td>
 
-                        <!-- KATEGORIA -->
+                        <!-- KATEGORIA I STAWKA VAT -->
                         <td class="p-4">
-                            <span class="bg-slate-100 dark:bg-[#0B0F19] px-2.5 py-1 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 rounded-lg uppercase text-[10px] font-bold">
-                                {{ product.category }}
-                            </span>
+                            <div class="flex flex-wrap items-center gap-1.5">
+                                <span class="bg-slate-100 dark:bg-[#0B0F19] px-2.5 py-1 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 rounded-lg uppercase text-[10px] font-bold">
+                                    {{ product.category }}
+                                </span>
+                                <span class="bg-slate-100 dark:bg-slate-800 px-2 py-1 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 rounded-lg font-mono text-[10px] font-bold">
+                                    {{ Number(product.vat_rate ?? 8) }}% ({{ product.fiscal_ptu || 'B' }})
+                                </span>
+                            </div>
                         </td>
 
                         <!-- OPIS I ALERGENY -->

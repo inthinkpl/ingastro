@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\SystemSetting;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Carbon\Carbon;
@@ -65,10 +66,10 @@ class OrderAdminController extends Controller
         // STATYSTYKI DLA PRZEFILTROWANEGO ZBIORU
         $statsQuery = clone $query;
         $stats = [
-            'total_orders'  => (clone $statsQuery)->count(),
-            'total_revenue' => (clone $statsQuery)->whereNotIn('status', ['anulowane'])->sum('total_price'),
-            'delivery_count'=> (clone $statsQuery)->where('type', 'dostawa')->count(),
-            'takeout_count' => (clone $statsQuery)->where('type', 'wynos')->count(),
+            'total_orders'   => (clone $statsQuery)->count(),
+            'total_revenue'  => (clone $statsQuery)->whereNotIn('status', ['anulowane'])->sum('total_price'),
+            'delivery_count' => (clone $statsQuery)->where('type', 'dostawa')->count(),
+            'takeout_count'  => (clone $statsQuery)->where('type', 'wynos')->count(),
         ];
 
         // 5. SORTOWANIE
@@ -79,9 +80,14 @@ class OrderAdminController extends Controller
         $orders = $query->paginate(20)->withQueryString();
 
         return Inertia::render('Admin/Orders/Index', [
-            'orders'  => $orders,
-            'filters' => $request->only(['preset_date', 'date_from', 'date_to', 'status', 'type', 'search', 'sort_by', 'sort_dir']),
-            'stats'   => $stats
+            'orders'       => $orders,
+            'filters'      => $request->only(['preset_date', 'date_from', 'date_to', 'status', 'type', 'search', 'sort_by', 'sort_dir']),
+            'stats'        => $stats,
+            'fiscalConfig' => [
+                'mode'       => SystemSetting::get('fiscal_mode', 'manual'),
+                'bridge_url' => SystemSetting::get('fiscal_bridge_url', 'http://localhost:9100/print'),
+                'protocol'   => SystemSetting::get('fiscal_printer_protocol', 'posnet'),
+            ],
         ]);
     }
 
