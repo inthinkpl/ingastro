@@ -30,6 +30,7 @@ defineEmits([
 ]);
 
 const isLight = computed(() => props.themeMode === 'light');
+const isTableOrder = computed(() => props.form.type === 'lokal');
 </script>
 
 <template>
@@ -66,10 +67,10 @@ const isLight = computed(() => props.themeMode === 'light');
                         ? (isLight ? 'bg-blue-50 text-blue-700 border-blue-500 font-bold' : 'bg-blue-500/20 text-blue-400 border-blue-500 font-bold')
                         : (isLight ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-[#0B0F19] text-slate-400 border-slate-800')"
                     class="py-2 rounded-xl text-[10px] border text-center cursor-pointer transition"
-                >Przy odbiorze</button>
+                >{{ isTableOrder ? 'U kelnera / Bar' : 'Przy odbiorze' }}</button>
             </div>
 
-            <!-- WARIANT B: BRAK PŁATNOŚCI ONLINE -> TYLKO GOTÓWKA PRZY ODBIORZE -->
+            <!-- WARIANT B: BRAK PŁATNOŚCI ONLINE -> PŁATNOŚĆ NA MIEJSCU / PRZY ODBIORZE -->
             <div
                 v-else
                 :class="isLight
@@ -85,10 +86,12 @@ const isLight = computed(() => props.themeMode === 'light');
                 </div>
                 <div>
                     <div :class="isLight ? 'text-slate-900' : 'text-white'" class="text-xs font-bold">
-                        Gotówka przy odbiorze
+                        {{ isTableOrder ? 'Płatność u kelnera lub przy barze' : 'Gotówka przy odbiorze' }}
                     </div>
                     <div :class="isLight ? 'text-slate-600' : 'text-slate-400'" class="text-[10px]">
-                        Płatność bezpośrednio u kuriera lub przy odbiorze w lokalu.
+                        {{ isTableOrder
+                            ? 'Zamówienie trafi prosto na kuchnię, a rachunek opłacisz na miejscu.'
+                            : 'Płatność bezpośrednio u kuriera lub przy odbiorze w lokalu.' }}
                     </div>
                 </div>
             </div>
@@ -263,7 +266,7 @@ const isLight = computed(() => props.themeMode === 'light');
             <button
                 type="button"
                 @click="$emit('checkout')"
-                :disabled="!form.phone || (form.type === 'dostawa' && (!form.delivery_address || minOrderWarning)) || form.processing"
+                :disabled="(form.type !== 'lokal' && !form.phone) || (form.type === 'lokal' && !form.table_number) || (form.type === 'dostawa' && (!form.delivery_address || minOrderWarning)) || form.processing"
                 :class="isLight
                     ? 'disabled:bg-slate-200 disabled:text-slate-400'
                     : 'disabled:bg-slate-800 disabled:text-slate-600'"

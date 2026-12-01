@@ -9,6 +9,7 @@ use App\Models\RolePermission;
 use App\Models\WorkShift;
 use App\Models\Plan;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class HandleInertiaRequests extends Middleware
@@ -25,8 +26,8 @@ class HandleInertiaRequests extends Middleware
         $restaurantName       = 'Ingastro';
         $restaurantPhone      = '';
         $restaurantAddress    = '';
-        $themeMode            = 'dark'; // Domyślny motyw e-commerce tenanta
-        $ecommercePausedUntil = null;   // Godzina końca pauzy ("Tabaka" w POS/KDS)
+        $themeMode            = 'dark';
+        $ecommercePausedUntil = null;
         
         $tenantFeatures = [];
         $subscriptionInfo = [
@@ -41,7 +42,6 @@ class HandleInertiaRequests extends Middleware
         $activeShift = null;
         $user = $request->user();
 
-        // 🛡️ WYKONUJEMY TYLKO W KONTEKŚCIE TENANTA (SUBDOMENA)
         if (tenant()) {
             
             // Pobieranie ustawień lokalu, motywu e-commerce i stanu pauzy sklepu
@@ -57,10 +57,8 @@ class HandleInertiaRequests extends Middleware
                     if ($pausedUntil->isFuture()) {
                         $ecommercePausedUntil = $pausedUntil->format('H:i');
                     } else {
-                        SystemSetting::updateOrCreate(
-                            ['key' => 'ecommerce_paused_until'],
-                            ['value' => '']
-                        );
+                        SystemSetting::where('key', 'ecommerce_paused_until')->delete();
+                        Cache::flush();
                     }
                 }
             } catch (\Throwable $e) {}
@@ -71,7 +69,6 @@ class HandleInertiaRequests extends Middleware
                 if ($tenant) {
                     $status = $tenant->subscription_status ?? 'expired';
                     
-                    // ⏳ WYLICZANIE CZASU ARCHIWIZACJI DLA TENANTA
                     if ($tenant->archived_at) {
                         $archivedAt = $tenant->archived_at instanceof \DateTimeInterface 
                             ? Carbon::instance($tenant->archived_at) 
@@ -92,7 +89,6 @@ class HandleInertiaRequests extends Middleware
                         ];
                     }
 
-                    // Weryfikacja daty wygaśnięcia
                     $endsAtRaw = $tenant->subscription_ends_at ?? $tenant->trial_ends_at ?? null;
                     $endsAt = 'Bezterminowo';
 
@@ -110,9 +106,9 @@ class HandleInertiaRequests extends Middleware
 
                     $isOnTrial = in_array($status, ['on_trial', 'trialing'], true);
                     $isActive  = $status === 'active' || $isOnTrial;
+                    $plan = null;
 
                     if ($isActive) {
-                        // 1. ODBIÓR Z DEDYKOWANEJ KOLUMNY 'enabled_features'
                         $rawFeatures = $tenant->getAttribute('enabled_features')
                             ?? $tenant->enabled_features
                             ?? $tenant->getAttribute('modules') 
@@ -121,7 +117,6 @@ class HandleInertiaRequests extends Middleware
                             ?? $tenant->features 
                             ?? null;
 
-                        // 2. ODBIÓR Z POLA JSON DATA (FALLBACK)
                         if ($rawFeatures === null) {
                             $tenantData = $tenant->data ?? [];
                             if (is_string($tenantData)) {
@@ -136,11 +131,9 @@ class HandleInertiaRequests extends Middleware
                             $rawFeatures = json_decode($rawFeatures, true);
                         }
 
-                        // 3. AKCEPTACJA ZAPISANEJ LISTY (W TYM PUSTEJ TABLICY [])
                         if (is_array($rawFeatures)) {
                             $tenantFeatures = array_values($rawFeatures);
                         } else {
-                            // 4. FALLBACK DO PLANU SUBSKRYPCJI
                             $plan = $tenant->plan_id ? Plan::on('mysql')->find($tenant->plan_id) : null;
                             $planFeatures = $plan?->features ?? [];
 
@@ -152,7 +145,7 @@ class HandleInertiaRequests extends Middleware
                                 $planFeatures = [
                                     'shop', 'ecommerce', 'online_orders', 'pos', 'kds', 
                                     'delivery', 'inventory_bom', 'inventory', 'loyalty', 
-                                    'rcp', 'multi_location', 'custom_domain'
+                                    'rcp', 'multi_location', 'custom_domain', 'qr_ordering'
                                 ];
                             }
 
@@ -171,7 +164,6 @@ class HandleInertiaRequests extends Middleware
                 Log::error('Błąd w middleware HandleInertiaRequests: ' . $e->getMessage());
             }
 
-            // Pobieranie uprawnień użytkownika i aktywnej zmiany (RCP)
             if ($user) {
                 try {
                     $activeShift = WorkShift::where('user_id', $user->id)
@@ -204,7 +196,7 @@ class HandleInertiaRequests extends Middleware
             ],
             'tenant_modules'       => $tenantFeatures,
             'archive_info'         => $archiveInfo,
-            'ecommercePausedUntil' => $ecommercePausedUntil, // 👈 Stan pauzy ("Tabaka") dla POS/KDS
+            'ecommercePausedUntil' => $ecommercePausedUntil,
             'storeSettings'        => [
                 'theme_mode' => $themeMode,
             ],

@@ -12,7 +12,7 @@ use App\Events\OrderPlaced;
 use App\Events\OrderStatusUpdated;
 use App\Services\Payment\PaymentFactory;
 use App\Services\LoyaltyService;
-use App\Services\PyszneMenuService; // 👈 Import serwisu Pyszne.pl
+use App\Services\PyszneMenuService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
@@ -21,17 +21,50 @@ use Inertia\Inertia;
 class OrderController extends Controller
 {
     /**
-     * Wyświetla panel kasy dotykowej POS dla kelnera.
+     * Wyświetla panel kasy dotykowej POS dla kelnera wraz z otwartymi rachunkami stolikowymi.
      */
     public function pos()
     {
         $products = Product::with('variants')->where('is_active', true)->orderBy('category')->get();
         $ingredients = Ingredient::orderBy('name', 'asc')->get();
 
+        $unpaidTableOrders = Order::with(['items.variant.product'])
+            ->where('type', 'lokal')
+            ->where(function ($q) {
+                $q->whereNull('payment_status')
+                  ->orWhere('payment_status', '!=', 'opłacone');
+            })
+            ->whereNotIn('status', ['anulowane'])
+            ->whereDate('created_at', today())
+            ->orderBy('created_at', 'desc')
+            ->get();
+
         return Inertia::render('Waiter/POS', [
-            'products' => $products,
-            'ingredients' => $ingredients
+            'products'          => $products,
+            'ingredients'       => $ingredients,
+            'unpaidTableOrders' => $unpaidTableOrders,
         ]);
+    }
+
+    /**
+     * Rozliczenie nieopłaconego zamówienia stolikowego przez kelnera na POS.
+     */
+    public function markPaid(Request $request, Order $order)
+    {
+        $validated = $request->validate([
+            'payment_method' => 'required|in:gotówka,karta',
+        ]);
+
+        $order->update([
+            'payment_method' => $validated['payment_method'],
+            'payment_status' => 'opłacone',
+        ]);
+
+        if (class_exists('\App\Events\OrderPlaced')) {
+            broadcast(new OrderPlaced($order))->toOthers();
+        }
+
+        return redirect()->back()->with('success', "Stolik nr {$order->table_number} rozliczony ({$validated['payment_method']}).");
     }
 
     /**
@@ -95,17 +128,41 @@ class OrderController extends Controller
     public function store(Request $request, CreateOrderAction $createOrderAction)
     {
         $validated = $request->validate([
-            'type' => 'required|in:lokal,wynos,dostawa',
-            'payment_method' => 'nullable|in:gotówka,karta,online,blik,payu',
-            'table_number' => 'nullable|integer',
-            'delivery_address' => 'nullable|string|max:500',
-            'items' => 'required|array|min:1',
-            'items.*.product_variant_id' => 'required|exists:product_variants,id',
-            'items.*.quantity' => 'required|integer|min:1',
-            'items.*.modifiers' => 'nullable|array',
+            'type'                        => 'required|in:lokal,wynos,dostawa',
+            'payment_method'              => 'nullable|in:gotówka,karta,online,blik,payu',
+            'table_number'                => 'nullable|integer',
+            'phone'                       => 'nullable|string|max:30',
+            'delivery_address'            => 'nullable|string|max:500',
+            'delivery_zone_id'            => 'nullable|integer',
+            'notes'                       => 'nullable|string|max:500',
+            'nip'                         => 'nullable|string|max:20',
+            'discount_code'               => 'nullable|string|max:50',
+            'loyalty_discount'            => 'nullable|numeric|min:0',
+            'source'                      => 'nullable|string|max:50',
+            'ignore_stock'                => 'nullable|boolean',
+            'items'                       => 'required|array|min:1',
+            'items.*.product_variant_id'  => 'required|exists:product_variants,id',
+            'items.*.quantity'            => 'required|integer|min:1',
+            'items.*.modifiers'           => 'nullable|array',
             'items.*.modifiers.*.ingredient_id' => 'required|exists:ingredients,id',
-            'items.*.modifiers.*.action' => 'required|in:ADD,REMOVE',
+            'items.*.modifiers.*.action'        => 'required|in:ADD,REMOVE',
         ]);
+
+        // Zabezpieczenie płatnego modułu QR Ordering dla zamówień przy stoliku ze strony WWW
+        if ($validated['type'] === 'lokal' && !auth()->check()) {
+            $rawFeatures = tenant()?->enabled_features ?? [];
+            $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;
+
+            if (!in_array('qr_ordering', $features, true)) {
+                return back()->withErrors([
+                    'type' => 'Zamawianie bezpośrednio do stolika (QR Ordering) nie jest aktywne w tym lokalu.'
+                ]);
+            }
+
+            $request->validate([
+                'table_number' => 'required|integer|min:1|max:500',
+            ]);
+        }
 
         $order = $createOrderAction->execute($validated);
 
@@ -149,7 +206,6 @@ class OrderController extends Controller
         $oldStatus = $order->status;
         $requestedStatus = $validated['status'];
 
-        // 🎯 OBSŁUGA PRZEPŁYWU KDS I DOSTAWY:
         if (in_array($requestedStatus, ['wydane', 'w_dostawie', 'odbierz_z_kuchni'])) {
             if ($order->type === 'dostawa') {
                 $newStatus = 'w_dostawie'; 
@@ -166,17 +222,14 @@ class OrderController extends Controller
 
         event(new OrderStatusUpdated($order));
 
-        // 🚀 DWUKIERUNKOWA SYNCHRONIZACJA Z PYSZNE.PL
         if ($order->source === 'pyszne') {
             $pyszneService->updateOrderStatus($order->id, $newStatus);
         }
 
-        // 📦 AUTOMATYKA BOM: Zdejmij surowce z Magazynu Lokalnego
         if (in_array($newStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'])) {
             $this->deductStockForOrder($order);
         }
 
-        // 🎁 AUTOMATYKA PROGRAMU LOJALNOŚCIOWEGO
         if (in_array($newStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane'])) {
             try {
                 $loyaltyService->addPointsForOrder($order);
@@ -228,7 +281,6 @@ class OrderController extends Controller
             $variant = $item->variant;
             if (!$variant) continue;
 
-            // 1. Analiza bazowej receptury
             foreach ($variant->ingredients as $ingredient) {
                 $recipeQty = $ingredient->pivot->amount_needed;
 
@@ -243,7 +295,6 @@ class OrderController extends Controller
                 $ingredient->decrement('stock_local', $totalDeduction);
             }
 
-            // 2. Modyfikatory "DODATKOWO"
             $addModifiers = $item->modifiers->where('action', 'ADD');
             foreach ($addModifiers as $modifier) {
                 $extraIngredient = Ingredient::find($modifier->ingredient_id);
@@ -254,5 +305,26 @@ class OrderController extends Controller
                 }
             }
         }
+    }
+
+    /**
+     * Widok wydruku bonu kuchennego / rachunku dla kierowcy (drukarka termiczna 80mm).
+     */
+    public function printReceipt(Order $order)
+    {
+        $order->load([
+            'items.variant.product',
+            'items.modifiers.ingredient',
+            'deliveryZone',
+            'location'
+        ]);
+
+        return Inertia::render('Erp/PrintReceipt', [
+            'order'             => $order,
+            'restaurantName'    => SystemSetting::get('restaurant_name', 'Ingastro Lokal'),
+            'restaurantAddress' => SystemSetting::get('restaurant_address', ''),
+            'restaurantPhone'   => SystemSetting::get('restaurant_phone', ''),
+            'restaurantNip'     => SystemSetting::get('restaurant_nip', ''),
+        ]);
     }
 }

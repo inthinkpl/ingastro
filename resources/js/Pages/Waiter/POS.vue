@@ -1,8 +1,8 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, onMounted, onUnmounted } from 'vue';
 import { useForm, router, Head } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { ShoppingCart } from 'lucide-vue-next';
+import { ShoppingCart, Utensils, Banknote, CreditCard, Printer, CheckCircle2 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
 import ProductGrid from './Partials/ProductGrid.vue';
@@ -13,12 +13,14 @@ import EcommercePauseButton from '@/Components/Erp/EcommercePauseButton.vue';
 
 const props = defineProps({
     products: { type: Array, default: () => [] },
-    ingredients: { type: Array, default: () => [] }
+    ingredients: { type: Array, default: () => [] },
+    unpaidTableOrders: { type: Array, default: () => [] }
 });
 
 const cart = ref([]);
 const orderType = ref('lokal');
 const tableNumber = ref('');
+const settlingOrderId = ref(null);
 
 // Stan okien modalnych
 const isModifierModalOpen = ref(false);
@@ -27,6 +29,33 @@ const activeVariant = ref(null);
 
 const isStockAlertOpen = ref(false);
 const missingIngredientName = ref('');
+
+let refreshInterval = null;
+
+onMounted(() => {
+    refreshInterval = setInterval(() => {
+        router.reload({
+            only: ['unpaidTableOrders'],
+            preserveScroll: true,
+            preserveState: true
+        });
+    }, 15000);
+
+    if (window.Echo) {
+        window.Echo.channel('kds').listen('.order.placed', () => {
+            router.reload({
+                only: ['unpaidTableOrders'],
+                preserveScroll: true,
+                preserveState: true
+            });
+        });
+    }
+});
+
+onUnmounted(() => {
+    if (refreshInterval) clearInterval(refreshInterval);
+    if (window.Echo) window.Echo.leaveChannel('kds');
+});
 
 // Otwieranie konfiguratora modyfikatorów
 const handleSelectVariant = ({ product, variant }) => {
@@ -105,6 +134,25 @@ const cancelOrderWithMissingStock = () => {
     isStockAlertOpen.value = false;
     form.clearErrors('missing_ingredient');
 };
+
+// Rozliczenie rachunku stolika (QR / Sala)
+const settleTableOrder = (orderId, method) => {
+    if (settlingOrderId.value) return;
+    settlingOrderId.value = orderId;
+
+    router.patch(route('pos.orders.markPaid', orderId), {
+        payment_method: method
+    }, {
+        preserveScroll: true,
+        onFinish: () => {
+            settlingOrderId.value = null;
+        }
+    });
+};
+
+const getOrderTotal = (order) => {
+    return Number(order.total_price ?? order.total ?? 0).toFixed(2);
+};
 </script>
 
 <template>
@@ -113,9 +161,9 @@ const cancelOrderWithMissingStock = () => {
     <AuthenticatedLayout>
         <div class="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 flex flex-col lg:flex-row font-sans transition-colors duration-200">
             
-            <!-- LEWA STRONA: MENU PRODUKTÓW -->
-            <div class="flex-1 p-6 overflow-y-auto max-h-[calc(100vh-2rem)]">
-                <header class="mb-6 border-b border-slate-200 dark:border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors">
+            <!-- LEWA STRONA: MENU PRODUKTÓW + OTWARTE STOLIKI -->
+            <div class="flex-1 p-6 overflow-y-auto max-h-[calc(100vh-2rem)] space-y-6">
+                <header class="border-b border-slate-200 dark:border-slate-800 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors">
                     <div class="flex items-center space-x-3">
                         <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-600 dark:text-amber-500 shrink-0">
                             <ShoppingCart class="w-5 h-5" />
@@ -129,6 +177,82 @@ const cancelOrderWithMissingStock = () => {
                     <!-- PRZYCISK TABAKA / WSTRZYMANIE ZAMÓWIEŃ ONLINE -->
                     <EcommercePauseButton />
                 </header>
+
+                <!-- NIEOPŁACONE ZAMÓWIENIA STOLIKOWE (QR / SALA) -->
+                <section
+                    v-if="unpaidTableOrders.length > 0"
+                    class="bg-white dark:bg-slate-900 border border-amber-500/40 rounded-2xl p-4 shadow-md space-y-3"
+                >
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2">
+                            <Utensils class="w-4 h-4 text-amber-500" />
+                            <h2 class="text-xs font-black uppercase tracking-wider text-slate-900 dark:text-white">
+                                Otwarte Rachunki Stolikowe ({{ unpaidTableOrders.length }})
+                            </h2>
+                        </div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                            Do rozliczenia przy stoliku
+                        </span>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                        <div
+                            v-for="order in unpaidTableOrders"
+                            :key="order.id"
+                            class="bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 flex flex-col justify-between space-y-3"
+                        >
+                            <div class="space-y-1.5">
+                                <div class="flex items-center justify-between">
+                                    <span class="bg-amber-500 text-slate-950 font-black text-xs px-2.5 py-0.5 rounded-lg">
+                                        Stolik #{{ order.table_number || '?' }}
+                                    </span>
+                                    <span class="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
+                                        {{ getOrderTotal(order) }} zł
+                                    </span>
+                                </div>
+
+                                <div class="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-snug">
+                                    <span v-for="(item, idx) in order.items" :key="item.id">
+                                        {{ item.quantity }}× {{ item.variant?.product?.name || 'Pozycja' }}<span v-if="idx < order.items.length - 1">, </span>
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="flex items-center gap-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+                                <button
+                                    type="button"
+                                    @click="settleTableOrder(order.id, 'gotówka')"
+                                    :disabled="settlingOrderId === order.id"
+                                    class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[10px] uppercase py-2 px-2 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer disabled:opacity-50"
+                                    title="Rozlicz gotówką"
+                                >
+                                    <Banknote class="w-3.5 h-3.5 shrink-0" />
+                                    <span>Gotówka</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    @click="settleTableOrder(order.id, 'karta')"
+                                    :disabled="settlingOrderId === order.id"
+                                    class="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-bold text-[10px] uppercase py-2 px-2 rounded-lg flex items-center justify-center space-x-1 transition cursor-pointer disabled:opacity-50"
+                                    title="Rozlicz kartą (terminal)"
+                                >
+                                    <CreditCard class="w-3.5 h-3.5 shrink-0" />
+                                    <span>Karta</span>
+                                </button>
+
+                                <a
+                                    :href="route('order.printReceipt', order.id)"
+                                    target="_blank"
+                                    class="p-2 bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition"
+                                    title="Wydrukuj rachunek 80mm"
+                                >
+                                    <Printer class="w-3.5 h-3.5" />
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </section>
 
                 <ProductGrid 
                     :products="products" 

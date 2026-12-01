@@ -4,7 +4,7 @@ import { router } from '@inertiajs/vue3';
 import { 
     Navigation, Volume2, VolumeX, PackageCheck, 
     CheckCircle2, MapPin, Phone, Car, Utensils,
-    Flame, Sparkles, Check
+    Flame, Sparkles, Printer
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -292,11 +292,11 @@ const completeOrder = (orderId) => {
                     </div>
                 </div>
 
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
                     <button 
                         v-if="order.status !== 'w_dostawie'"
                         @click="pickupOrder(order.id)" 
-                        class="w-full bg-amber-600 hover:bg-amber-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
+                        class="flex-1 bg-amber-600 hover:bg-amber-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
                     >
                         <PackageCheck class="w-4 h-4" />
                         <span>Odebrałem z kuchni</span>
@@ -305,11 +305,20 @@ const completeOrder = (orderId) => {
                     <button 
                         v-else
                         @click="completeOrder(order.id)" 
-                        class="w-full bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
+                        class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
                     >
                         <CheckCircle2 class="w-4 h-4" />
                         <span>Dostarczono do klienta</span>
                     </button>
+
+                    <a
+                        :href="route('order.printReceipt', order.id)"
+                        target="_blank"
+                        class="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl transition flex items-center justify-center shrink-0"
+                        title="Drukuj duplikat bonu (80mm)"
+                    >
+                        <Printer class="w-4 h-4" />
+                    </a>
                 </div>
             </div>
 

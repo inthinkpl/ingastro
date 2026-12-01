@@ -1,5 +1,5 @@
 <script setup>
-import { Utensils, ShoppingBag, Truck, Play, CheckCircle2, ArrowRight, Plus, Minus, PackageCheck, Share2 } from 'lucide-vue-next';
+import { Utensils, ShoppingBag, Truck, Play, CheckCircle2, Plus, Minus, PackageCheck, Share2, Printer } from 'lucide-vue-next';
 
 const props = defineProps({
     order: Object,
@@ -70,16 +70,43 @@ const getOrderTypeBadge = (type) => {
                     </span>
                 </div>
 
-                <span :class="getOrderTypeBadge(order.type).class" class="text-[10px] uppercase font-bold px-2 py-1 rounded-lg border flex items-center space-x-1 shrink-0">
-                    <component :is="getOrderTypeBadge(order.type).icon" class="w-3 h-3" />
-                    <span>{{ getOrderTypeBadge(order.type).label }}</span>
-                </span>
+                <div class="flex items-center space-x-1.5 shrink-0">
+                    <a
+                        :href="route('order.printReceipt', order.id)"
+                        target="_blank"
+                        class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 transition"
+                        title="Drukuj bon kuchenny / rachunek (80mm)"
+                    >
+                        <Printer class="w-3.5 h-3.5" />
+                    </a>
+
+                    <span :class="getOrderTypeBadge(order.type).class" class="text-[10px] uppercase font-bold px-2 py-1 rounded-lg border flex items-center space-x-1">
+                        <component :is="getOrderTypeBadge(order.type).icon" class="w-3 h-3" />
+                        <span>{{ getOrderTypeBadge(order.type).label }}</span>
+                    </span>
+                </div>
             </div>
 
             <!-- ADRES DLA DOSTAWY -->
             <p v-if="order.type === 'dostawa' && order.delivery_address" class="text-xs text-slate-500 dark:text-slate-400 -mt-2 truncate font-medium">
                 {{ order.delivery_address }}
             </p>
+
+            <!-- UWAGI KLIENTA / DOMOFON ORAZ FAKTURA NIP -->
+            <div v-if="order.notes || order.nip" class="-mt-1 space-y-1.5">
+                <div
+                    v-if="order.notes"
+                    class="bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 rounded-xl px-3 py-2 text-[11px] font-semibold leading-snug"
+                >
+                    📝 Uwagi: {{ order.notes }}
+                </div>
+                <div
+                    v-if="order.nip"
+                    class="bg-sky-500/15 border border-sky-500/40 text-sky-800 dark:text-sky-300 rounded-xl px-3 py-1.5 text-[10px] font-mono font-bold"
+                >
+                    🧾 FAKTURA VAT — NIP: {{ order.nip }}
+                </div>
+            </div>
 
             <!-- POZYCJE DANIOWE (BOM) -->
             <div class="space-y-2.5 max-h-[280px] overflow-y-auto pr-1">
@@ -95,6 +122,7 @@ const getOrderTypeBadge = (type) => {
 
                     <div v-if="item.variant?.size_name" class="text-[11px] text-slate-500 dark:text-slate-400 font-medium pl-5">
                         Rozmiar: <span class="text-slate-700 dark:text-slate-200">{{ item.variant?.size_name }}</span>
+                        <span v-if="item.variant?.weight" class="text-slate-400 dark:text-slate-500"> ({{ item.variant.weight }})</span>
                     </div>
 
                     <!-- MODYFIKATORY (EXTRA / BEZ) -->

@@ -35,20 +35,22 @@ class CreateOrderAction
             $onlineMethods = ['online', 'blik', 'payu'];
             $isOnlinePayment = in_array($data['payment_method'] ?? 'gotówka', $onlineMethods);
 
-            // Stan startowy: zamówienie gotówkowe przechodzi do "nowe"
             $initialStatus = $isOnlinePayment ? 'oczekuje na płatność' : 'nowe';
 
-            // 1. Tworzymy zamówienie w bazie z zachowaniem numeru telefonu
+            // 1. Tworzymy zamówienie w bazie wraz z uwagami i numerem NIP
             $order = Order::create([
                 'tracking_token'   => Str::random(32),
                 'user_id'          => $data['user_id'] ?? null,
                 'phone'            => $data['phone'] ?? null,
                 'type'             => $data['type'],
+                'table_number'     => $data['table_number'] ?? null,
                 'status'           => $initialStatus,
                 'payment_method'   => $data['payment_method'] ?? 'gotówka',
                 'payment_status'   => $data['payment_status'] ?? 'nieopłacone',
                 'delivery_address' => $data['delivery_address'] ?? null,
                 'delivery_zone_id' => $data['delivery_zone_id'] ?? null,
+                'notes'            => $data['notes'] ?? null,
+                'nip'              => !empty($data['nip']) ? preg_replace('/[^0-9A-Za-z]/', '', $data['nip']) : null,
                 'total_price'      => 0.00,
             ]);
 
@@ -68,7 +70,6 @@ class CreateOrderAction
                     'subtotal'           => $subtotal,
                 ]);
 
-                // Tablica wygenerowana na potrzeby przeliczania silnika promocji
                 $itemsForPromo[] = [
                     'product_variant_id' => $variant->id,
                     'quantity'           => $itemData['quantity'],
@@ -83,7 +84,6 @@ class CreateOrderAction
             $promoResult = $promoService->calculatePromotions($itemsForPromo);
             $automaticDiscount = (float) ($promoResult['discount_amount'] ?? 0.00);
 
-            // Jeśli promocja przydziela darmowe pozycje (gratisy), dopisujemy je do bazy zamówienia z kwotą 0.00 zł
             if (!empty($promoResult['free_items'])) {
                 foreach ($promoResult['free_items'] as $freeItem) {
                     $order->items()->create([
@@ -111,10 +111,7 @@ class CreateOrderAction
                 }
             }
 
-            // Kwota rabatu lojalnościowego
             $loyaltyDiscount = (float) ($data['loyalty_discount'] ?? 0.00);
-
-            // Ostateczna kwota do zapłaty z uwzględnieniem automatycznych promocji
             $finalPrice = max(0.00, $totalPrice - $automaticDiscount - $discountAmount - $loyaltyDiscount);
 
             $order->update(['total_price' => $finalPrice]);
@@ -132,13 +129,11 @@ class CreateOrderAction
                         ['points' => 0]
                     );
 
-                    // Jeśli użyto punktów lojalnościowych, odejmujemy je z konta
                     if ($loyaltyDiscount > 0 && $setting && $setting->redemption_rate > 0) {
                         $pointsRedeemed = (int) ceil($loyaltyDiscount * $setting->redemption_rate);
                         $loyaltyAccount->points = max(0, $loyaltyAccount->points - $pointsRedeemed);
                     }
 
-                    // Dodajemy nowe punkty za zrealizowane zamówienie
                     $loyaltyAccount->points += $pointsEarned;
                     $loyaltyAccount->save();
                 }
@@ -156,7 +151,6 @@ class CreateOrderAction
                     ]);
                 }
 
-                // Bez względu na wynik geokodowania przypisujemy strefę i kierowcę
                 $routeService = new RouteOptimizationService();
                 $routeService->assignZoneAndDriver($order);
 

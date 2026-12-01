@@ -367,6 +367,13 @@ Route::middleware([
             ->name('ecommerce.pause');
 
         /*
+         * ─── 🖨️ WYDRUK TERMICZNY BONU / RACHUNKU (80MM) ───
+         */
+        Route::middleware(['role:chef,staff,driver,manager,admin'])
+            ->get('/order/{order}/print-receipt', [OrderController::class, 'printReceipt'])
+            ->name('order.printReceipt');
+
+        /*
          * ─── MODUŁ KUCHNI (CHEF / KDS) ───
          */
         Route::middleware(['role:chef,admin,manager', 'feature:kds'])->group(function () {
@@ -380,6 +387,7 @@ Route::middleware([
          */
         Route::middleware(['role:staff,admin,manager', 'feature:pos'])->prefix('pos')->name('pos.')->group(function () {
             Route::get('/', [OrderController::class, 'pos'])->name('index');
+            Route::patch('/orders/{order}/mark-paid', [OrderController::class, 'markPaid'])->name('orders.markPaid');
         });
 
         /*

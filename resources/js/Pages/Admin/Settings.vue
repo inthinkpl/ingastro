@@ -6,7 +6,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { 
     MapPin, Ticket, Bell, CreditCard, ShieldCheck, Sparkles, 
     ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator,
-    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette
+    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info
 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
@@ -70,7 +70,8 @@ const moduleIcons = {
     rcp: Clock,
     pyszne_integration: Share2,
     pyszne: Share2,
-    multi_location: Building2
+    multi_location: Building2,
+    qr_ordering: QrCode
 };
 
 const selectedModuleKeys = ref(props.subscription?.features || ['pos', 'shop', 'kds']);
@@ -81,9 +82,16 @@ const toggleModule = (key) => {
             alert('Musisz wybrać przynajmniej jeden moduł.');
             return;
         }
+        if (key === 'shop' && selectedModuleKeys.value.includes('qr_ordering')) {
+            alert('Moduł „Zamawianie przy stoliku (QR Menu)” wymaga aktywnego modułu Sklep Online (E-Commerce). Najpierw odznacz moduł QR Menu.');
+            return;
+        }
         selectedModuleKeys.value = selectedModuleKeys.value.filter(k => k !== key);
     } else {
         selectedModuleKeys.value.push(key);
+        if (key === 'qr_ordering' && !selectedModuleKeys.value.includes('shop')) {
+            selectedModuleKeys.value.push('shop');
+        }
     }
 };
 
@@ -97,6 +105,11 @@ const calculatedTotalPrice = computed(() => {
 const handleCheckoutModules = async () => {
     if (selectedModuleKeys.value.length === 0) {
         alert('Wybierz co najmniej jeden moduł, aby przejść do płatności.');
+        return;
+    }
+
+    if (selectedModuleKeys.value.includes('qr_ordering') && !selectedModuleKeys.value.includes('shop')) {
+        alert('Moduł „Zamawianie przy stoliku (QR Menu)” wymaga jednoczesnego aktywowania modułu Sklep Online (E-Commerce).');
         return;
     }
 
@@ -282,20 +295,31 @@ const handleCheckoutModules = async () => {
                                             : 'bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800 text-slate-500 opacity-60 hover:opacity-100'
                                     ]"
                                 >
-                                    <div class="flex items-center justify-between">
-                                        <div class="flex items-center space-x-2">
-                                            <div class="p-2 bg-slate-200 dark:bg-slate-900 rounded-lg text-amber-600 dark:text-amber-400 border border-slate-300 dark:border-slate-800">
-                                                <component :is="moduleIcons[mod.key] || Sparkles" class="w-4 h-4" />
+                                    <div class="space-y-2.5">
+                                        <div class="flex items-center justify-between">
+                                            <div class="flex items-center space-x-2">
+                                                <div class="p-2 bg-slate-200 dark:bg-slate-900 rounded-lg text-amber-600 dark:text-amber-400 border border-slate-300 dark:border-slate-800">
+                                                    <component :is="moduleIcons[mod.key] || Sparkles" class="w-4 h-4" />
+                                                </div>
+                                                <span class="text-xs font-bold text-slate-900 dark:text-white">{{ mod.name }}</span>
                                             </div>
-                                            <span class="text-xs font-bold text-slate-900 dark:text-white">{{ mod.name }}</span>
+
+                                            <span class="text-xs font-mono font-bold text-amber-600 dark:text-amber-400 shrink-0 ml-2">
+                                                +{{ Number(mod.price_monthly).toFixed(2) }} zł
+                                            </span>
                                         </div>
 
-                                        <span class="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
-                                            +{{ Number(mod.price_monthly).toFixed(2) }} zł
-                                        </span>
-                                    </div>
+                                        <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{{ mod.description }}</p>
 
-                                    <p class="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{{ mod.description }}</p>
+                                        <!-- INFORMACJA O WYMAGANIU E-COMMERCE DLA QR ORDERING -->
+                                        <div
+                                            v-if="mod.key === 'qr_ordering'"
+                                            class="bg-amber-500/15 border border-amber-500/30 text-amber-700 dark:text-amber-300 rounded-lg px-2.5 py-1.5 text-[10px] font-semibold flex items-center space-x-1.5"
+                                        >
+                                            <Info class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                            <span>Wymaga aktywnego modułu Sklep Online (E-Commerce)</span>
+                                        </div>
+                                    </div>
 
                                     <div class="flex items-center justify-between pt-2 border-t border-slate-200 dark:border-slate-800/60">
                                         <span class="text-[10px] font-bold uppercase tracking-wider" :class="selectedModuleKeys.includes(mod.key) ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'">

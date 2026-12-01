@@ -1,12 +1,14 @@
 <script setup>
-import { computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { Head, Link, router, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
+import OnboardingChecklist from '@/Components/Erp/OnboardingChecklist.vue';
+import QrTableGeneratorModal from '@/Components/Erp/QrTableGeneratorModal.vue';
 import {
     LayoutDashboard, ShoppingCart, ChefHat, Car, Package,
     TrendingUp, Receipt, Percent, Flame, Clock, CheckCircle2,
     Truck, AlertTriangle, ArrowRightLeft, Users, Utensils,
-    ShoppingBag, Share2, Award, Lock
+    ShoppingBag, Share2, Award, Lock, QrCode
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -40,11 +42,18 @@ const props = defineProps({
     topProductsToday: {
         type: Array,
         default: () => []
+    },
+    onboarding: {
+        type: Object,
+        default: null
     }
 });
 
 const page = usePage();
 const userName = computed(() => page.props.auth?.user?.name || 'Manager');
+const restaurantName = computed(() => page.props.restaurant?.name || 'Nasz Lokal');
+
+const isQrModalOpen = ref(false);
 
 // Weryfikacja aktywnych modułów tenanta (A la Carte)
 const tenantFeatures = computed(() => page.props.auth?.tenant_features || page.props.tenant_modules || []);
@@ -58,6 +67,7 @@ const hasKds = computed(() => hasFeature('kds'));
 const hasDelivery = computed(() => hasFeature('delivery'));
 const hasInventory = computed(() => hasFeature('inventory_bom') || hasFeature('inventory'));
 const hasRcp = computed(() => hasFeature('rcp'));
+const hasQrOrdering = computed(() => hasFeature('qr_ordering'));
 
 let refreshInterval = null;
 
@@ -102,7 +112,7 @@ const calculateLiveDuration = (clockIn) => {
 </script>
 
 <template>
-    <Head title="Centrum Dowodzenia - Savona Admin" />
+    <Head title="Centrum Dowodzenia - Ingastro" />
 
     <AuthenticatedLayout>
         <div class="p-6 max-w-7xl mx-auto space-y-6 font-sans bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">
@@ -123,8 +133,30 @@ const calculateLiveDuration = (clockIn) => {
                     </div>
                 </div>
 
-                <!-- SZYBKIE PRZYCISKI STANOWISK Z OZNACZENIEM KŁÓDKĄ -->
+                <!-- SZYBKIE PRZYCISKI STANOWISK Z OZNACZENIEM KŁÓDKĄ + GENERATOR QR -->
                 <div class="flex flex-wrap items-center gap-2">
+                    <button
+                        v-if="hasQrOrdering"
+                        type="button"
+                        @click="isQrModalOpen = true"
+                        class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-800 font-bold text-xs uppercase tracking-wider px-3.5 py-2.5 rounded-xl transition shadow-sm flex items-center space-x-2 cursor-pointer"
+                        title="Wygeneruj kod QR na stoliki lub ulotki"
+                    >
+                        <QrCode class="w-4 h-4 text-amber-500 shrink-0" />
+                        <span>Kody QR</span>
+                    </button>
+
+                    <Link
+                        v-else
+                        :href="route('admin.settings.edit')"
+                        class="bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 opacity-75 hover:opacity-100 font-bold text-xs uppercase tracking-wider px-3.5 py-2.5 rounded-xl transition shadow-sm flex items-center space-x-2"
+                        title="Moduł QR Ordering nieaktywny — kliknij, aby aktywować"
+                    >
+                        <QrCode class="w-4 h-4 text-amber-500 shrink-0" />
+                        <span>Kody QR</span>
+                        <Lock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                    </Link>
+
                     <Link
                         :href="route('pos.index')"
                         :title="hasPos ? 'Otwórz Kasę POS' : 'Moduł POS nieaktywny — kliknij, aby sprawdzić'"
@@ -172,6 +204,9 @@ const calculateLiveDuration = (clockIn) => {
                     </Link>
                 </div>
             </header>
+
+            <!-- CHECKLISTA STARTOWA NOWEGO LOKALU (ONBOARDING) -->
+            <OnboardingChecklist v-if="onboarding" :onboarding="onboarding" />
 
             <!-- SEKCJA 1: KARTY KPI DNIA -->
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -562,6 +597,14 @@ const calculateLiveDuration = (clockIn) => {
                 </div>
 
             </div>
+
+            <!-- MODAL GENERATORA KODÓW QR NA STOLIKI / ULOTKI -->
+            <QrTableGeneratorModal
+                v-if="hasQrOrdering"
+                :is-open="isQrModalOpen"
+                :restaurant-name="restaurantName"
+                @close="isQrModalOpen = false"
+            />
 
         </div>
     </AuthenticatedLayout>

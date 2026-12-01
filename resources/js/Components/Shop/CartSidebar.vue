@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { useForm, usePage } from '@inertiajs/vue3';
 import axios from 'axios';
 import { ShoppingBag } from 'lucide-vue-next';
 
@@ -21,16 +21,31 @@ const props = defineProps({
 
 const emit = defineEmits(['remove-item', 'add-to-cart', 'clear-cart', 'open-privacy']);
 
+const page = usePage();
 const isLight = computed(() => props.themeMode === 'light');
+
+// Sprawdzenie, czy lokal ma wykupiony płatny moduł QR Ordering
+const tenantFeatures = computed(() => page.props.auth?.tenant_features || page.props.tenant_modules || []);
+const hasQrOrdering = computed(() => Array.isArray(tenantFeatures.value) && tenantFeatures.value.includes('qr_ordering'));
+
+// Numer stolika zeskanowany z kodu QR (?table=5)
+const detectedTableNumber = ref(null);
 
 // Nawigacja krokowa
 const currentStep = ref(1);
 
+const isStep2Valid = computed(() => {
+    if (form.type === 'lokal') {
+        return Boolean(form.table_number);
+    }
+    if (!form.phone) return false;
+    if (form.type === 'dostawa' && !form.delivery_address) return false;
+    return true;
+});
+
 const goToStep = (step) => {
     if (step === 2 && props.cart.length === 0) return;
-    if (step === 3) {
-        if (!form.phone || (form.type === 'dostawa' && !form.delivery_address)) return;
-    }
+    if (step === 3 && !isStep2Valid.value) return;
     currentStep.value = step;
 };
 
@@ -110,10 +125,13 @@ const addUpsellItem = (product) => {
 // Formularz zamówienia
 const form = useForm({
     type: 'dostawa',
+    table_number: null,
     payment_method: props.hasOnlinePayment ? 'blik' : 'gotówka',
     location_id: props.selectedLocation?.id || null,
     phone: '',
     delivery_address: '',
+    notes: '',
+    nip: '',
     discount_code: '',
     loyalty_discount: 0,
     items: []
@@ -140,6 +158,22 @@ const isSendingOtp = ref(false);
 const isVerifyingOtp = ref(false);
 
 onMounted(() => {
+    // 1. Odczyt parametru stolika z QR (?table=5) lub sessionStorage
+    if (hasQrOrdering.value && typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const urlTable = params.get('table');
+        const storedTable = sessionStorage.getItem('ingastro_qr_table');
+        const resolvedTable = parseInt(urlTable || storedTable || '', 10);
+
+        if (!Number.isNaN(resolvedTable) && resolvedTable > 0) {
+            detectedTableNumber.value = resolvedTable;
+            sessionStorage.setItem('ingastro_qr_table', String(resolvedTable));
+            form.type = 'lokal';
+            form.table_number = resolvedTable;
+        }
+    }
+
+    // 2. Sprawdzenie punktów lojalnościowych
     if (form.phone && form.phone.replace(/\D/g, '').length >= 9) {
         checkPhoneLoyalty(form.phone);
     }
@@ -266,6 +300,10 @@ const checkout = () => {
         form.payment_method = 'gotówka';
     }
 
+    if (form.type !== 'lokal') {
+        form.table_number = null;
+    }
+
     form.items = props.cart.map(item => ({
         product_variant_id: item.variantId,
         quantity: item.quantity,
@@ -278,9 +316,14 @@ const checkout = () => {
     form.post(route('order.store'), {
         onSuccess: () => {
             localStorage.removeItem('savona_cart');
+            localStorage.removeItem('ingastro_cart');
             emit('clear-cart');
 
-            form.reset('delivery_address', 'discount_code', 'phone', 'loyalty_discount');
+            form.reset('delivery_address', 'notes', 'nip', 'discount_code', 'phone', 'loyalty_discount');
+            if (detectedTableNumber.value && hasQrOrdering.value) {
+                form.type = 'lokal';
+                form.table_number = detectedTableNumber.value;
+            }
             form.payment_method = props.hasOnlinePayment ? 'blik' : 'gotówka';
             appliedDiscount.value = null;
             discountCodeInput.value = '';
@@ -289,8 +332,6 @@ const checkout = () => {
             autoDiscount.value = 0;
             freeItemsFromPromo.value = [];
             currentStep.value = 1;
-
-            alert('Super! Twoje zamówienie zostało przekazane do realizacji.');
         }
     });
 };
@@ -303,6 +344,17 @@ const checkout = () => {
             : 'bg-slate-900 border-slate-800 shadow-2xl'"
         class="border rounded-2xl p-6 sticky top-24 space-y-4 transition-colors duration-200"
     >
+        <!-- BANER AKTYWNEGO STOLIKA Z KODU QR -->
+        <div
+            v-if="hasQrOrdering && detectedTableNumber && form.type === 'lokal'"
+            class="bg-amber-500/15 border border-amber-500/40 text-amber-700 dark:text-amber-300 rounded-xl px-3.5 py-2 text-xs font-bold flex items-center justify-between"
+        >
+            <span>Zamawiasz do stolika nr {{ detectedTableNumber }}</span>
+            <span class="text-[10px] uppercase tracking-wider bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-black">
+                W lokalu
+            </span>
+        </div>
+
         <!-- NAGŁÓWEK KOSZYKA Z PASEM KROKÓW -->
         <div
             :class="isLight ? 'border-slate-200' : 'border-slate-800'"
@@ -341,13 +393,13 @@ const checkout = () => {
                             : (isLight ? 'bg-slate-100 text-slate-500 border border-slate-200' : 'bg-[#0B0F19] text-slate-500 border border-slate-800'))"
                     class="py-1.5 rounded-lg text-[10px] uppercase font-bold transition flex items-center justify-center space-x-1 cursor-pointer disabled:opacity-40"
                 >
-                    <span>2. Dostawa</span>
+                    <span>2. {{ form.type === 'lokal' ? 'Stolik' : 'Dostawa' }}</span>
                 </button>
 
                 <button 
                     type="button"
                     @click="goToStep(3)"
-                    :disabled="!form.phone || (form.type === 'dostawa' && !form.delivery_address)"
+                    :disabled="!isStep2Valid"
                     :class="currentStep === 3
                         ? 'bg-amber-500 text-slate-950 font-black shadow-sm'
                         : (isLight ? 'bg-slate-100 text-slate-500 border border-slate-200' : 'bg-[#0B0F19] text-slate-500 border border-slate-800')"
@@ -382,6 +434,7 @@ const checkout = () => {
             v-if="currentStep === 2"
             :form="form"
             :min-order-warning="minOrderWarning"
+            :detected-table-number="hasQrOrdering ? detectedTableNumber : null"
             :theme-mode="themeMode"
             @go-to-step1="goToStep(1)"
             @go-to-step3="goToStep(3)"

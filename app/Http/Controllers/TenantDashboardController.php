@@ -2,9 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DeliveryZone;
 use App\Models\Ingredient;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Product;
+use App\Models\SystemSetting;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -101,6 +104,55 @@ class TenantDashboardController extends Controller
                 'qty'  => (int) $item->total_qty,
             ]);
 
+        // 7. Checklista Startowa (Onboarding nowego lokalu)
+        $hasRestaurantData = !empty(SystemSetting::get('restaurant_name'))
+            && !empty(SystemSetting::get('restaurant_phone'))
+            && !empty(SystemSetting::get('restaurant_address'));
+
+        $hasProducts = Schema::hasTable('products') && Product::count() > 0;
+
+        $hasAppearance = !empty(SystemSetting::get('cms_hero_title'))
+            || !empty(SystemSetting::get('cms_logo_path'));
+
+        $hasDeliveryZones = Schema::hasTable('delivery_zones') && DeliveryZone::count() > 0;
+
+        $onboardingSteps = [
+            [
+                'key'         => 'restaurant_data',
+                'title'       => 'Uzupełnij dane kontaktowe i adres lokalu',
+                'description' => 'Nazwa restauracji, telefon i adres widoczne dla klientów oraz na paragonach.',
+                'completed'   => $hasRestaurantData,
+                'route'       => route('admin.settings.edit'),
+                'cta'         => 'Ustawienia lokalu',
+            ],
+            [
+                'key'         => 'menu_products',
+                'title'       => 'Dodaj pierwsze pozycje do karty dań',
+                'description' => 'Wprowadź dania, warianty rozmiarowe, gramaturę oraz listę alergenów.',
+                'completed'   => $hasProducts,
+                'route'       => route('manager.products.index'),
+                'cta'         => 'Kreator Menu',
+            ],
+            [
+                'key'         => 'store_cms',
+                'title'       => 'Spersonalizuj wygląd strony i baner powitalny',
+                'description' => 'Wgraj logo, zdjęcie główne oraz wybierz jasny lub ciemny motyw sklepu.',
+                'completed'   => $hasAppearance,
+                'route'       => route('admin.settings.edit'),
+                'cta'         => 'Wygląd sklepu',
+            ],
+            [
+                'key'         => 'delivery_zones',
+                'title'       => 'Skonfiguruj strefy dostaw i minimalną kwotę zamówienia',
+                'description' => 'Określ zasięg dowozu, koszt dostawy oraz próg darmowej dostawy.',
+                'completed'   => $hasDeliveryZones,
+                'route'       => route('manager.delivery_zones.index'),
+                'cta'         => 'Strefy dostaw',
+            ],
+        ];
+
+        $completedStepsCount = collect($onboardingSteps)->where('completed', true)->count();
+
         return Inertia::render('Dashboard', [
             'kpi' => [
                 'today_revenue'      => round($todayRevenue, 2),
@@ -125,6 +177,11 @@ class TenantDashboardController extends Controller
             'lowStockIngredients' => $lowStockIngredients,
             'activeShifts'        => $activeShifts,
             'topProductsToday'    => $topProductsToday,
+            'onboarding'          => [
+                'steps'     => $onboardingSteps,
+                'completed' => $completedStepsCount,
+                'total'     => count($onboardingSteps),
+            ],
         ]);
     }
 }

@@ -22,6 +22,13 @@ class CentralSubscriptionController extends Controller
             'modules.*' => 'required|string|exists:mysql.system_modules,key',
         ]);
 
+        // 🛡️ Weryfikacja zależności: QR Ordering wymaga aktywnego modułu Sklep Online (shop)
+        if (in_array('qr_ordering', $validated['modules'], true) && !in_array('shop', $validated['modules'], true)) {
+            return response()->json([
+                'message' => 'Moduł „Zamawianie przy stoliku (QR Menu)” wymaga jednoczesnego aktywowania modułu Sklep Online (E-Commerce).'
+            ], 422);
+        }
+
         $stripeSecret = config('services.stripe.secret');
 
         // 🛡️ Weryfikacja poprawności klucza Stripe Secret w konfiguracji przed połączeniem
@@ -135,8 +142,8 @@ class CentralSubscriptionController extends Controller
 
         switch ($event->type) {
             case 'checkout.session.completed':
-                $session  = $event->data->object;
-                $tenantId = $session->metadata->tenant_id ?? null;
+                $session    = $event->data->object;
+                $tenantId   = $session->metadata->tenant_id ?? null;
                 $rawModules = $session->metadata->modules ?? null;
 
                 if ($tenantId) {
@@ -144,12 +151,11 @@ class CentralSubscriptionController extends Controller
                     if ($tenant) {
                         $tenantData = [
                             'subscription_status'    => 'active',
-                            'archived_at'            => null, // 👈 Automatyczne zdjęcie flagi archiwizacji
+                            'archived_at'            => null,
                             'subscription_ends_at'   => now()->addMonth(),
                             'stripe_subscription_id' => $session->subscription,
                         ];
 
-                        // Jeśli przekazano listę modułów w metadata
                         if ($rawModules) {
                             $tenantData['enabled_features'] = $rawModules;
                         }
@@ -171,7 +177,7 @@ class CentralSubscriptionController extends Controller
                     ];
 
                     if ($newStatus === 'active') {
-                        $updateData['archived_at'] = null; // 👈 Zdjęcie archiwizacji po odnowieniu
+                        $updateData['archived_at'] = null;
                     }
 
                     $tenant->update($updateData);
@@ -185,7 +191,6 @@ class CentralSubscriptionController extends Controller
                 $tenant = Tenant::on('mysql')->where('stripe_customer_id', $customerId)->first();
 
                 if ($tenant) {
-                    // Płatność zakończona sukcesem – odnawiamy konto i wyjmujemy z archiwum
                     $tenant->update([
                         'subscription_status'  => 'active',
                         'archived_at'           => null,
