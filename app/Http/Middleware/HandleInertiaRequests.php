@@ -104,58 +104,20 @@ class HandleInertiaRequests extends Middleware
                         }
                     }
 
-                    $isOnTrial = in_array($status, ['on_trial', 'trialing'], true);
-                    $isActive  = $status === 'active' || $isOnTrial;
-                    $plan = null;
+                    $isOnTrial = method_exists($tenant, 'isOnActiveTrial')
+                        ? $tenant->isOnActiveTrial()
+                        : in_array($status, ['on_trial', 'trialing'], true);
 
-                    if ($isActive) {
-                        $rawFeatures = $tenant->getAttribute('enabled_features')
-                            ?? $tenant->enabled_features
-                            ?? $tenant->getAttribute('modules') 
-                            ?? $tenant->getAttribute('features')
-                            ?? $tenant->modules 
-                            ?? $tenant->features 
-                            ?? null;
+                    $plan = $tenant->plan_id ? Plan::on('mysql')->find($tenant->plan_id) : null;
 
-                        if ($rawFeatures === null) {
-                            $tenantData = $tenant->data ?? [];
-                            if (is_string($tenantData)) {
-                                $tenantData = json_decode($tenantData, true) ?? [];
-                            }
-                            if (is_array($tenantData)) {
-                                $rawFeatures = $tenantData['enabled_features'] ?? $tenantData['modules'] ?? $tenantData['features'] ?? null;
-                            }
-                        }
-
-                        if (is_string($rawFeatures)) {
-                            $rawFeatures = json_decode($rawFeatures, true);
-                        }
-
-                        if (is_array($rawFeatures)) {
-                            $tenantFeatures = array_values($rawFeatures);
-                        } else {
-                            $plan = $tenant->plan_id ? Plan::on('mysql')->find($tenant->plan_id) : null;
-                            $planFeatures = $plan?->features ?? [];
-
-                            if (is_string($planFeatures)) {
-                                $planFeatures = json_decode($planFeatures, true) ?? [];
-                            }
-
-                            if ($isOnTrial && empty($planFeatures)) {
-                                $planFeatures = [
-                                    'shop', 'ecommerce', 'online_orders', 'pos', 'kds', 
-                                    'delivery', 'inventory_bom', 'inventory', 'loyalty', 
-                                    'rcp', 'multi_location', 'custom_domain', 'qr_ordering'
-                                ];
-                            }
-
-                            $tenantFeatures = is_array($planFeatures) ? array_values($planFeatures) : [];
-                        }
-                    }
+                    // Pobieramy efektywną listę modułów (dla aktywnego triala zwraca pełny pakiet wszystkich modułów)
+                    $tenantFeatures = method_exists($tenant, 'getEffectiveFeatures')
+                        ? $tenant->getEffectiveFeatures()
+                        : [];
 
                     $subscriptionInfo = [
                         'plan_id'   => $tenant->plan_id ?? 1,
-                        'plan_name' => $plan?->name ?? ($isOnTrial ? 'Pakiet Próbny (14 Dni)' : 'Starter'),
+                        'plan_name' => $isOnTrial ? 'Pakiet Próbny (14 Dni - Pełny Dostęp)' : ($plan?->name ?? 'Starter'),
                         'ends_at'   => $endsAt,
                         'status'    => $isOnTrial ? 'trialing' : $status,
                     ];

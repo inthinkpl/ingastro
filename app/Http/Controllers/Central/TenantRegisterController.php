@@ -57,13 +57,17 @@ class TenantRegisterController extends Controller
         // Pobieramy wybrany plan lub pierwszy dostępny z bazy centralnej jako domyślny
         $defaultPlanId = $validated['plan_id'] ?? Plan::first()?->id;
 
-        // 1. Tworzenie Tenanta z 14-dniowym okresem próbnym (Trialing)
+        // Pobieramy wszystkie aktywne moduły platformy na start 14-dniowego okresu próbnego
+        $trialFeatures = Tenant::getAllAvailableFeatureKeys();
+
+        // 1. Tworzenie Tenanta z 14-dniowym okresem próbnym (Trialing) i pełnym dostępem do modułów
         $tenant = Tenant::create([
             'id'                   => $subdomain,
             'tenancy_db_name'      => 'tenant_' . $subdomain,
             'plan_id'              => $defaultPlanId,
             'subscription_status'  => 'trialing',
             'subscription_ends_at' => now()->addDays(14),
+            'enabled_features'     => $trialFeatures,
         ]);
 
         $tenant->createDomain(['domain' => $fullDomain]);

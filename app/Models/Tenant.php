@@ -11,6 +11,7 @@ use Laravel\Cashier\Subscription;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Carbon;
 
 class Tenant extends BaseTenant implements TenantWithDatabase
 {
@@ -70,7 +71,6 @@ class Tenant extends BaseTenant implements TenantWithDatabase
      */
     public function purgeCompletely(): void
     {
-        // 1. Bezpieczne usunięcie bazy danych zapytaniem IF EXISTS (nie wyrzuci błędu 1008, gdy baza nie istnieje)
         $dbName = $this->tenancy_db_name ?? ('tenant_' . $this->id);
         try {
             DB::statement("DROP DATABASE IF EXISTS `{$dbName}`");
@@ -78,7 +78,6 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             // Ignorujemy ew. błędy brakującej bazy
         }
 
-        // 2. Usunięcie katalogów z plikami tenanta ze storage
         if (Storage::disk('local')->exists("tenants/{$this->id}")) {
             Storage::disk('local')->deleteDirectory("tenants/{$this->id}");
         }
@@ -92,15 +91,11 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             File::deleteDirectory($tenantCustomStorage);
         }
 
-        // 3. Usunięcie powiązanych domen
         $this->domains()->delete();
 
-        // 4. Usunięcie wpisu tenanta z bazy centralnej
         try {
             $this->delete();
         } catch (\Throwable $e) {
-            // Jeśli event listener Tenancy rzuci błąd przy ponownej próbie usunięcia usuniętej bazy,
-            // usuwamy rekord bezpośrednio z tabeli centralnej 'tenants'
             DB::table('tenants')->where('id', $this->id)->delete();
         }
     }
@@ -142,37 +137,129 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     }
 
     /**
+     * Zwraca pełną listę kluczy modułów dostępnych na platformie (z centralnej tabeli system_modules).
+     */
+    public static function getAllAvailableFeatureKeys(): array
+    {
+        $fallbackKeys = [
+            'pos',
+            'shop',
+            'ecommerce',
+            'online_orders',
+            'kds',
+            'delivery',
+            'inventory_bom',
+            'inventory',
+            'loyalty',
+            'promotions',
+            'rcp',
+            'multi_location',
+            'custom_domain',
+            'qr_ordering',
+        ];
+
+        try {
+            $dbKeys = SystemModule::on('mysql')
+                ->where('is_active', true)
+                ->pluck('key')
+                ->toArray();
+
+            if (!empty($dbKeys)) {
+                return array_values(array_unique(array_merge($dbKeys, $fallbackKeys)));
+            }
+        } catch (\Throwable $e) {
+            // Fallback do listy zapasowej
+        }
+
+        return $fallbackKeys;
+    }
+
+    /**
+     * Sprawdza, czy tenant znajduje się obecnie w aktywnym 14-dniowym okresie próbnym.
+     */
+    public function isOnActiveTrial(): bool
+    {
+        $status = $this->subscription_status ?? 'expired';
+
+        if (!in_array($status, ['on_trial', 'trialing'], true)) {
+            return false;
+        }
+
+        $endsAtRaw = $this->subscription_ends_at ?? $this->trial_ends_at ?? null;
+        if (!$endsAtRaw) {
+            return true;
+        }
+
+        $endsAt = $endsAtRaw instanceof \DateTimeInterface
+            ? Carbon::instance($endsAtRaw)
+            : Carbon::parse($endsAtRaw);
+
+        return !$endsAt->isPast();
+    }
+
+    /**
+     * Zwraca efektywną listę aktywnych modułów dla tenanta (uwzględnia 14-dniowy trial oraz wykupione dodatki).
+     */
+    public function getEffectiveFeatures(): array
+    {
+        $status = $this->subscription_status ?? 'expired';
+
+        // 1. W trakcie aktywnego okresu próbnego (14 dni) odblokowujemy WSZYSTKIE moduły
+        if ($this->isOnActiveTrial()) {
+            return self::getAllAvailableFeatureKeys();
+        }
+
+        // 2. Jeśli subskrypcja wygasła lub została anulowana
+        if ($status !== 'active') {
+            return [];
+        }
+
+        // 3. Odczyt indywidualnie przypisanych modułów (z kolumny lub pola JSON data)
+        $rawFeatures = $this->getAttribute('enabled_features')
+            ?? $this->enabled_features
+            ?? $this->getAttribute('modules')
+            ?? $this->getAttribute('features')
+            ?? $this->modules
+            ?? $this->features
+            ?? null;
+
+        if ($rawFeatures === null) {
+            $tenantData = $this->data ?? [];
+            if (is_string($tenantData)) {
+                $tenantData = json_decode($tenantData, true) ?? [];
+            }
+            if (is_array($tenantData)) {
+                $rawFeatures = $tenantData['enabled_features'] ?? $tenantData['modules'] ?? $tenantData['features'] ?? null;
+            }
+        }
+
+        if (is_string($rawFeatures)) {
+            $rawFeatures = json_decode($rawFeatures, true);
+        }
+
+        if (is_array($rawFeatures)) {
+            return array_values($rawFeatures);
+        }
+
+        // 4. Fallback do przypisanego planu w bazie centralnej
+        $this->loadMissing('plan');
+        if ($this->plan && $this->plan->features) {
+            $planFeatures = is_array($this->plan->features)
+                ? $this->plan->features
+                : (json_decode($this->plan->features, true) ?? []);
+
+            return is_array($planFeatures) ? array_values($planFeatures) : [];
+        }
+
+        return ['pos'];
+    }
+
+    /**
      * Sprawdza, czy tenant ma dostęp do podanej funkcji (wspiera okres próbny i datę wygaśnięcia).
      */
     public function hasFeature(string $feature): bool
     {
-        $status = $this->subscription_status ?? 'expired';
-        $isOnTrial = in_array($status, ['on_trial', 'trialing'], true);
-
-        // Jeśli subskrypcja nie jest aktywna ani w trakcie okresu próbnego -> brak dostępu
-        if ($status !== 'active' && !$isOnTrial) {
-            return false;
-        }
-
-        // 🛡️ W trakcie okresu próbnego (trial) udostępniamy pełny pakiet funkcji
-        if ($isOnTrial) {
-            return true;
-        }
-
-        // 🛡️ Automatyczne dociągnięcie planu, jeśli relacja nie została wcześniej załadowana
-        $this->loadMissing('plan');
-
-        if (!$this->plan) {
-            return false;
-        }
-
-        $features = $this->plan->features ?? [];
-
-        if (is_string($features)) {
-            $features = json_decode($features, true) ?? [];
-        }
-
-        return is_array($features) && in_array($feature, $features, true);
+        return in_array($feature, $this->getEffectiveFeatures(), true);
     }
 
     /**

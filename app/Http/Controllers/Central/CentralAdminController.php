@@ -17,30 +17,47 @@ use Inertia\Inertia;
 
 class CentralAdminController extends Controller
 {
+    private function getCentralHost(): string
+    {
+        return config('tenancy.central_domains')[0]
+            ?? parse_url(config('app.url'), PHP_URL_HOST)
+            ?? 'ingastro.pl';
+    }
+
     /**
      * Główny dashboard Super Admina z podglądem lokali, modułów i szablonów e-mail
      */
     public function index(Request $request)
     {
-        $status =$request->get('status', 'active'); // 'active' lub 'archived'
+        $status = $request->get('status', 'active'); // 'active' lub 'archived'
 
-        $modules = SystemModule::on('mysql')->orderBy('sort_order', 'asc')->get();$emailTemplates = EmailTemplate::on('mysql')->get();
+        $modules = SystemModule::on('mysql')->orderBy('sort_order', 'asc')->get();
+        $emailTemplates = EmailTemplate::on('mysql')->get();
+        $allActiveModuleKeys = $modules->where('is_active', true)->pluck('key')->values()->toArray();
 
         $query = Tenant::on('mysql')->with(['domains']);
 
-        if ($status === 'archived') {$query->archived();
+        if ($status === 'archived') {
+            $query->archived();
         } else {
             $query->active();
         }
 
-        $tenants = $query->get()->map(function ($tenant) {
-            $enabledFeatures =$tenant->enabled_features ?? ['pos', 'shop', 'kds'];
-            if (is_string($enabledFeatures)) {
-                $enabledFeatures = json_decode($enabledFeatures, true) ?? ['pos', 'shop', 'kds'];
+        $tenants = $query->get()->map(function ($tenant) use ($allActiveModuleKeys) {
+            $subStatus = $tenant->subscription_status ?? 'active';
+            $isTrial = in_array($subStatus, ['trialing', 'on_trial'], true);
+
+            if ($isTrial && $tenant->isOnActiveTrial()) {
+                $enabledFeatures = $allActiveModuleKeys;
+            } else {
+                $enabledFeatures = $tenant->enabled_features ?? ['pos', 'shop', 'kds'];
+                if (is_string($enabledFeatures)) {
+                    $enabledFeatures = json_decode($enabledFeatures, true) ?? ['pos', 'shop', 'kds'];
+                }
             }
 
             $daysInArchive = $tenant->archived_at ? (int) $tenant->archived_at->diffInDays(now()) : 0;
-            $daysLeft = max(0, 60 -$daysInArchive);
+            $daysLeft = max(0, 60 - $daysInArchive);
 
             // Dociągnięcie dodatkowych danych kontaktowych z bazy lokalu
             $restaurantDetails = [
@@ -51,18 +68,20 @@ class CentralAdminController extends Controller
             ];
 
             try {
-                $tenant->run(function () use (&$restaurantDetails) {$admin = \App\Models\User::where('role', 'admin')->first();
-                    $name = DB::table('system_settings')->where('key', 'restaurant_name')->value('value');$phone = DB::table('system_settings')->where('key', 'phone')->value('value');
+                $tenant->run(function () use (&$restaurantDetails) {
+                    $admin = \App\Models\User::where('role', 'admin')->first();
+                    $name  = DB::table('system_settings')->where('key', 'restaurant_name')->value('value');
+                    $phone = DB::table('system_settings')->where('key', 'phone')->value('value');
 
                     if ($admin) {
-                        $restaurantDetails['admin_name'] =$admin->name;
-                        $restaurantDetails['email']      =$admin->email;
+                        $restaurantDetails['admin_name'] = $admin->name;
+                        $restaurantDetails['email']      = $admin->email;
                     }
                     if ($name) {
-                        $restaurantDetails['restaurant_name'] =$name;
+                        $restaurantDetails['restaurant_name'] = $name;
                     }
                     if ($phone) {
-                        $restaurantDetails['phone'] =$phone;
+                        $restaurantDetails['phone'] = $phone;
                     }
                 });
             } catch (\Throwable $e) {
@@ -72,13 +91,13 @@ class CentralAdminController extends Controller
             return [
                 'id'                   => $tenant->id,
                 'domain'               => $tenant->domains->first()?->domain,
-                'subscription_status'  => $tenant->subscription_status ?? 'active',
+                'subscription_status'  => $subStatus,
                 'subscription_ends_at' => $tenant->subscription_ends_at 
                     ? (is_string($tenant->subscription_ends_at) 
                         ? $tenant->subscription_ends_at 
                         : $tenant->subscription_ends_at->format('Y-m-d')) 
                     : '',
-                'enabled_features'     => $enabledFeatures,
+                'enabled_features'     => array_values((array) $enabledFeatures),
                 'company_name'         => $tenant->company_name ?? '',
                 'nip'                  => $tenant->nip ?? '',
                 'address'              => $tenant->address ?? '',
@@ -94,9 +113,10 @@ class CentralAdminController extends Controller
             ];
         });
 
-        $totalMrr =$tenants->where('subscription_status', 'active')->sum(function ($t) use ($modules) {
-            $features =$t['enabled_features'];
-            return $modules->whereIn('key',$features)->sum('price_monthly');
+        // MRR liczymy wyłącznie z aktywnych płatnych subskrypcji (bez darmowego 14-dniowego triala)
+        $totalMrr = $tenants->where('subscription_status', 'active')->sum(function ($t) use ($modules) {
+            $features = $t['enabled_features'];
+            return $modules->whereIn('key', $features)->sum('price_monthly');
         });
 
         return Inertia::render('Central/Admin/Dashboard', [
@@ -107,6 +127,7 @@ class CentralAdminController extends Controller
             'stats'          => [
                 'total_tenants'        => Tenant::on('mysql')->count(),
                 'active_subscriptions' => Tenant::on('mysql')->active()->where('subscription_status', 'active')->count(),
+                'trial_tenants'        => Tenant::on('mysql')->active()->whereIn('subscription_status', ['trialing', 'on_trial'])->count(),
                 'archived_tenants'     => Tenant::on('mysql')->archived()->count(),
                 'monthly_mrr'          => (float) $totalMrr,
             ]
@@ -118,7 +139,7 @@ class CentralAdminController extends Controller
      */
     public function archiveTenant($tenant)
     {
-        $tenantModel =$tenant instanceof Tenant ? $tenant : Tenant::on('mysql')->findOrFail($tenant);
+        $tenantModel = $tenant instanceof Tenant ? $tenant : Tenant::on('mysql')->findOrFail($tenant);
 
         $tenantModel->update([
             'archived_at'         => now(),
@@ -133,7 +154,9 @@ class CentralAdminController extends Controller
      */
     public function restoreTenant($id)
     {
-        $tenant = Tenant::on('mysql')->findOrFail($id);$tenant->update([
+        $tenant = Tenant::on('mysql')->findOrFail($id);
+
+        $tenant->update([
             'archived_at'         => null,
             'subscription_status' => 'active'
         ]);
@@ -147,7 +170,7 @@ class CentralAdminController extends Controller
     public function forceDeleteTenant($id)
     {
         $tenant = Tenant::on('mysql')->findOrFail($id);
-        $tenantId =$tenant->id;
+        $tenantId = $tenant->id;
 
         $tenant->purgeCompletely();
 
@@ -155,18 +178,25 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Rejestracja nowego lokalu gastronomicznego
+     * Rejestracja nowego lokalu gastronomicznego z poziomu Super Admina
      */
     public function storeTenant(Request $request)
     {
-        $validated =$request->validate([
+        $centralHost = $this->getCentralHost();
+
+        $validated = $request->validate([
             'restaurant_name'      => ['required', 'string', 'max:255'],
             'subdomain'            => [
                 'required', 
                 'string', 
                 'alpha_dash', 
                 'max:50', 
-                Rule::unique('domains', 'domain')
+                function ($attribute, $value, $fail) use ($centralHost) {
+                    $candidateDomain = Str::slug($value) . '.' . $centralHost;
+                    if (DB::table('domains')->where('domain', $candidateDomain)->exists()) {
+                        $fail('Ten adres subdomeny jest już zajęty.');
+                    }
+                },
             ],
             'admin_name'           => ['required', 'string', 'max:255'],
             'email'                => ['required', 'string', 'email', 'max:255'],
@@ -188,12 +218,13 @@ class CentralAdminController extends Controller
         ]);
 
         // Wymuszenie obecności modułu podstawowego POS
-        $features =$validated['enabled_features'];
-        if (!in_array('pos', $features)) {$features[] = 'pos';
+        $features = $validated['enabled_features'];
+        if (!in_array('pos', $features)) {
+            $features[] = 'pos';
         }
 
-        $subdomain = Str::slug($validated['subdomain']);
-        $centralHost = config('app.central_domain', 'localhost');$fullDomain = "{$subdomain}.{$centralHost}";
+        $subdomain  = Str::slug($validated['subdomain']);
+        $fullDomain = "{$subdomain}.{$centralHost}";
 
         // 1. Kopiowanie domyślnych zasobów/zdjęć ze wzorca
         $sourcePath = storage_path('app/public/products');
@@ -201,7 +232,7 @@ class CentralAdminController extends Controller
 
         if (File::exists($sourcePath)) {
             File::makeDirectory($tenantStorageDir, 0755, true, true);
-            File::copyDirectory($sourcePath,$tenantStorageDir);
+            File::copyDirectory($sourcePath, $tenantStorageDir);
         }
 
         // 2. Utworzenie rekordu Tenanta w bazie centralnej
@@ -218,7 +249,7 @@ class CentralAdminController extends Controller
             'city'                 => $validated['city'],
         ]);
 
-        $tenant->createDomain(['domain' =>$fullDomain]);
+        $tenant->createDomain(['domain' => $fullDomain]);
 
         // 3. Utworzenie konta administratora i wpisanie ustawień lokalu
         $tenant->run(function () use ($validated) {
@@ -239,7 +270,7 @@ class CentralAdminController extends Controller
                 'phone'               => $validated['phone'] ?? '',
             ];
 
-            foreach ($settings as $key =>$value) {
+            foreach ($settings as $key => $value) {
                 DB::table('system_settings')->updateOrInsert(
                     ['key' => $key],
                     ['value' => $value, 'created_at' => now(), 'updated_at' => now()]
@@ -276,9 +307,9 @@ class CentralAdminController extends Controller
     /**
      * Aktualizacja pełnych danych fakturowych, kontaktowych i subskrypcji wybranego lokalu
      */
-    public function updateTenantSubscription(Request $request,$tenant)
+    public function updateTenantSubscription(Request $request, $tenant)
     {
-        $validated =$request->validate([
+        $validated = $request->validate([
             'restaurant_name'      => ['required', 'string', 'max:255'],
             'admin_name'           => ['required', 'string', 'max:255'],
             'email'                => ['required', 'email', 'max:255'],
@@ -293,11 +324,16 @@ class CentralAdminController extends Controller
             'subscription_status'  => ['required', 'in:active,trialing,expired,cancelled'],
         ]);
 
-        $tenantModel =$tenant instanceof Tenant ? $tenant : Tenant::on('mysql')->findOrFail($tenant);
+        $tenantModel = $tenant instanceof Tenant ? $tenant : Tenant::on('mysql')->findOrFail($tenant);
 
-        // Wymuszenie modułu POS
-        $features = $validated['enabled_features'] ?? $tenantModel->enabled_features;
-        if (is_array($features) && !in_array('pos', $features)) {$features[] = 'pos';
+        // Jeśli status zmieniono na trialing i nie podano listy modułów, przypisujemy pełen pakiet
+        if ($validated['subscription_status'] === 'trialing' && empty($validated['enabled_features'])) {
+            $features = Tenant::getAllAvailableFeatureKeys();
+        } else {
+            $features = $validated['enabled_features'] ?? $tenantModel->enabled_features;
+            if (is_array($features) && !in_array('pos', $features)) {
+                $features[] = 'pos';
+            }
         }
 
         // 1. Zapis poprawek w bazie centralnej
@@ -313,8 +349,10 @@ class CentralAdminController extends Controller
         ]);
 
         // 2. Zapis w bazie lokalu
-        $tenantModel->run(function () use ($validated) {$admin = \App\Models\User::where('role', 'admin')->first();
-            if ($admin) {$admin->update([
+        $tenantModel->run(function () use ($validated) {
+            $admin = \App\Models\User::where('role', 'admin')->first();
+            if ($admin) {
+                $admin->update([
                     'name'  => $validated['admin_name'],
                     'email' => $validated['email'],
                 ]);
@@ -330,7 +368,7 @@ class CentralAdminController extends Controller
                 'phone'               => $validated['phone'] ?? '',
             ];
 
-            foreach ($settings as $key =>$value) {
+            foreach ($settings as $key => $value) {
                 DB::table('system_settings')->updateOrInsert(
                     ['key' => $key],
                     ['value' => $value, 'updated_at' => now()]
@@ -344,9 +382,9 @@ class CentralAdminController extends Controller
     /**
      * Edycja parametrów modułu systemowego
      */
-    public function updateModule(Request $request, SystemModule$module)
+    public function updateModule(Request $request, SystemModule $module)
     {
-        $validated =$request->validate([
+        $validated = $request->validate([
             'name'          => ['required', 'string', 'max:255'],
             'price_monthly' => ['required', 'numeric', 'min:0'],
             'is_active'     => ['required', 'boolean'],
@@ -363,7 +401,7 @@ class CentralAdminController extends Controller
      */
     public function storeModule(Request $request)
     {
-        $validated =$request->validate([
+        $validated = $request->validate([
             'key'           => ['required', 'string', 'max:50', Rule::unique('mysql.system_modules', 'key')],
             'name'          => ['required', 'string', 'max:255'],
             'description'   => ['nullable', 'string'],
@@ -379,11 +417,11 @@ class CentralAdminController extends Controller
     /**
      * Aktualizacja treści szablonu powiadomień e-mail
      */
-    public function updateEmailTemplate(Request $request,$id)
+    public function updateEmailTemplate(Request $request, $id)
     {
         $template = EmailTemplate::on('mysql')->findOrFail($id);
         
-        $validated =$request->validate([
+        $validated = $request->validate([
             'subject'   => ['required', 'string', 'max:255'],
             'body'      => ['required', 'string'],
             'is_active' => ['boolean'],
@@ -397,21 +435,22 @@ class CentralAdminController extends Controller
     /**
      * Wysyłka testowa wskazanego szablonu
      */
-    public function sendTestEmail(Request $request,$id)
+    public function sendTestEmail(Request $request, $id)
     {
         $template = EmailTemplate::on('mysql')->findOrFail($id);
         
-        $validated =$request->validate([
+        $validated = $request->validate([
             'test_email' => ['required', 'email']
         ]);
 
         $dummyVars = [];
         if (is_array($template->available_variables)) {
-            foreach ($template->available_variables as$key => $label) {$dummyVars[$key] = "[TEST] " . $label;
+            foreach ($template->available_variables as $key => $label) {
+                $dummyVars[$key] = "[TEST] " . $label;
             }
         }
 
-        SaaSMailer::send($template->event_key, $validated['test_email'],$dummyVars);
+        SaaSMailer::send($template->event_key, $validated['test_email'], $dummyVars);
 
         return redirect()->back()->with('success', 'Testowy e-mail wysłany na: ' . $validated['test_email']);
     }

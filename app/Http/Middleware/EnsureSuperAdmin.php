@@ -17,8 +17,8 @@ class EnsureSuperAdmin
             abort(404);
         }
 
-        // 2. Opcjonalna biała lista IP z .env
-        $allowedIpsRaw = (string) config('SUPER_ADMIN_ALLOWED_IPS', '');
+        // 2. Opcjonalna biała lista IP z config/app.php
+        $allowedIpsRaw = (string) config('app.super_admin_allowed_ips', '');
         if (trim($allowedIpsRaw) !== '') {
             $allowedIps = array_map('trim', explode(',', $allowedIpsRaw));
             if (!in_array($request->ip(), $allowedIps, true)) {

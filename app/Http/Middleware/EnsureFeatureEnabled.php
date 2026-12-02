@@ -25,6 +25,7 @@ class EnsureFeatureEnabled
         'rcp'            => 'Ewidencja i Czas Pracy (RCP)',
         'multi_location' => 'Wsparcie dla wielu lokalizacji',
         'custom_domain'  => 'Własna domena',
+        'qr_ordering'    => 'Zamówienia ze stolika (QR Menu)',
     ];
 
     /**
@@ -39,54 +40,16 @@ class EnsureFeatureEnabled
             return $next($request);
         }
 
-        // 2. Pobieramy aktywne moduły przypisane do tenanta z bazy centralnej
-        $rawFeatures = $tenant->getAttribute('enabled_features')
-            ?? $tenant->enabled_features
-            ?? $tenant->getAttribute('modules')
-            ?? $tenant->getAttribute('features')
-            ?? $tenant->modules
-            ?? $tenant->features
-            ?? null;
+        // 2. Weryfikacja dostępu (uwzględnia aktywny 14-dniowy okres próbny oraz przypisane moduły)
+        $hasAccess = method_exists($tenant, 'hasFeature')
+            ? $tenant->hasFeature($feature)
+            : false;
 
-        // Fallback dla danych zapisanych w obiekcie/polu JSON data
-        if ($rawFeatures === null) {
-            $tenantData = $tenant->data ?? [];
-            if (is_string($tenantData)) {
-                $tenantData = json_decode($tenantData, true) ?? [];
-            }
-            if (is_array($tenantData)) {
-                $rawFeatures = $tenantData['enabled_features'] ?? $tenantData['modules'] ?? $tenantData['features'] ?? null;
-            }
-        }
-
-        if (is_string($rawFeatures)) {
-            $rawFeatures = json_decode($rawFeatures, true);
-        }
-
-        // 3. Sprawdzamy dostęp na podstawie odczytanych modułów
-        $hasAccess = false;
-
-        if (is_array($rawFeatures)) {
-            $hasAccess = in_array($feature, $rawFeatures, true);
-        } else {
-            $tenant->loadMissing('plan');
-            $plan = $tenant->plan;
-
-            if ($plan && $plan->features) {
-                $features = is_array($plan->features) 
-                    ? $plan->features 
-                    : (json_decode($plan->features, true) ?? []);
-
-                $hasAccess = in_array($feature, $features, true);
-            }
-        }
-
-        // 4. Jeśli moduł jest nieaktywny, blokujemy dostęp
+        // 3. Jeśli moduł jest nieaktywny, blokujemy dostęp
         if (!$hasAccess) {
             $readableName = $this->featureNames[$feature] ?? $feature;
             $message = "Moduł \"{$readableName}\" nie jest aktywny na Twoim koncie.";
 
-            // Nawigacja Inertia (<Link> lub router.visit) -> poprawny redirect z danymi do popupa
             if ($request->header('X-Inertia')) {
                 return redirect()
                     ->back(fallback: route('dashboard'))
@@ -97,7 +60,6 @@ class EnsureFeatureEnabled
                     ]);
             }
 
-            // Czyste zapytania API / Axios (bez Inertia)
             if ($request->wantsJson() || $request->expectsJson()) {
                 return response()->json([
                     'message' => $message,
@@ -105,7 +67,6 @@ class EnsureFeatureEnabled
                 ], 403);
             }
 
-            // Tradycyjne wejście z paska adresu (pełne przeładowanie strony)
             return redirect()
                 ->route('dashboard')
                 ->with('locked_feature', [
