@@ -40,9 +40,14 @@ class HandleInertiaRequests extends Middleware
         $archiveInfo = null;
         $permissions = [];
         $activeShift = null;
-        $user = $request->user();
+        $user = null;
 
         if (tenant()) {
+            try {
+                $user = $request->user();
+            } catch (\Throwable $e) {
+                $user = null;
+            }
             
             // Pobieranie ustawień lokalu, motywu e-commerce i stanu pauzy sklepu
             try {
@@ -110,7 +115,6 @@ class HandleInertiaRequests extends Middleware
 
                     $plan = $tenant->plan_id ? Plan::on('mysql')->find($tenant->plan_id) : null;
 
-                    // Pobieramy efektywną listę modułów (dla aktywnego triala zwraca pełny pakiet wszystkich modułów)
                     $tenantFeatures = method_exists($tenant, 'getEffectiveFeatures')
                         ? $tenant->getEffectiveFeatures()
                         : [];
