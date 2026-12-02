@@ -4,7 +4,7 @@ import { Head, useForm, router, Link } from '@inertiajs/vue3';
 import { 
     Users, LayoutGrid, Settings, CheckCircle2, XCircle, Clock, 
     TrendingUp, Plus, Edit2, ShieldAlert, Building2, Mail, Send,
-    Archive, RotateCcw, Trash2, Phone, FileText
+    Archive, RotateCcw, Trash2, Phone, FileText, LogOut
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -19,6 +19,10 @@ const props = defineProps({
 });
 
 const activeTab = ref('tenants');
+
+const logoutSuperAdmin = () => {
+    router.post(route('central.admin.logout'));
+};
 
 // ==========================
 // TWORZENIE NOWEGO LOKALU
@@ -188,7 +192,7 @@ const submitEditEmail = () => {
 };
 
 const sendTestEmail = () => {
-    testEmailForm.post(`/super-admin/email-templates/${editEmailForm.id}/test`, {
+    testEmailForm.post(route('central.admin.email-templates.test', editEmailForm.id), {
         preserveScroll: true,
         onSuccess: () => {
             alert(`Wysłano testowy e-mail na adres ${testEmailForm.test_email}!`);
@@ -224,13 +228,23 @@ const getStatusBadge = (status) => {
         
         <!-- HEADER & METRYKI STATYSTYCZNE -->
         <div class="max-w-7xl mx-auto space-y-6">
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-4">
                 <div class="flex items-center space-x-3">
                     <div class="p-3 bg-amber-500 rounded-xl text-slate-950 shadow-lg shadow-amber-500/20">
                         <ShieldAlert class="w-6 h-6" />
                     </div>
-                    <h1 class="text-3xl font-black text-slate-900 tracking-tight">Super Admin <span class="text-amber-500">HQ</span></h1>
+                    <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Super Admin <span class="text-amber-500">HQ</span></h1>
                 </div>
+
+                <button
+                    type="button"
+                    @click="logoutSuperAdmin"
+                    class="inline-flex items-center space-x-2 px-4 py-2.5 rounded-xl bg-white hover:bg-red-50 border border-slate-200 hover:border-red-200 text-slate-700 hover:text-red-600 text-xs font-bold uppercase tracking-wider transition shadow-sm cursor-pointer"
+                    title="Wyloguj z panelu Central HQ"
+                >
+                    <LogOut class="w-4 h-4 text-red-500" />
+                    <span>Wyloguj</span>
+                </button>
             </div>
 
             <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
@@ -267,7 +281,7 @@ const getStatusBadge = (status) => {
                 </div>
             </div>
 
-            <!-- TADY NAWIGACJI GŁÓWNEJ -->
+            <!-- ZAKŁADKI NAWIGACJI GŁÓWNEJ -->
             <div class="flex items-center space-x-2 border-b border-slate-200 pt-4">
                 <button @click="activeTab = 'tenants'" :class="['px-6 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all', activeTab === 'tenants' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Lokale (Tenanci)
@@ -309,7 +323,7 @@ const getStatusBadge = (status) => {
                         </Link>
                     </div>
 
-                    <button @click="isCreateTenantModalOpen = true" class="flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition">
+                    <button @click="isCreateTenantModalOpen = true" class="flex items-center space-x-2 bg-slate-900 hover:bg-slate-800 text-white px-5 py-2.5 rounded-xl font-bold text-sm transition cursor-pointer">
                         <Plus class="w-4 h-4" /> <span>Dodaj Nowy Lokal</span>
                     </button>
                 </div>
@@ -354,11 +368,11 @@ const getStatusBadge = (status) => {
                                 <td class="px-6 py-4 text-right">
                                     
                                     <div v-if="!tenant.archived_at" class="flex items-center justify-end space-x-2">
-                                        <button @click="openEditTenant(tenant)" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition" title="Pełna edycja lokalu">
+                                        <button @click="openEditTenant(tenant)" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer" title="Pełna edycja lokalu">
                                             <Edit2 class="w-4 h-4" />
                                         </button>
 
-                                        <button @click="archiveTenant(tenant.id)" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg text-xs font-bold transition flex items-center space-x-1" title="Przenieś do archiwum">
+                                        <button @click="archiveTenant(tenant.id)" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer" title="Przenieś do archiwum">
                                             <Archive class="w-3.5 h-3.5" />
                                             <span>Archiwizuj</span>
                                         </button>
@@ -369,12 +383,12 @@ const getStatusBadge = (status) => {
                                             Kasacja za: <strong class="text-amber-600 font-bold">{{ tenant.days_left_to_purge }}d</strong>
                                         </span>
 
-                                        <button @click="restoreTenant(tenant.id)" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold transition flex items-center space-x-1">
+                                        <button @click="restoreTenant(tenant.id)" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer">
                                             <RotateCcw class="w-3.5 h-3.5" />
                                             <span>Przywróć</span>
                                         </button>
 
-                                        <button @click="forceDeleteTenant(tenant.id)" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1">
+                                        <button @click="forceDeleteTenant(tenant.id)" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs font-bold transition flex items-center space-x-1 cursor-pointer">
                                             <Trash2 class="w-3.5 h-3.5" />
                                             <span>Usuń Trwale</span>
                                         </button>
@@ -416,7 +430,7 @@ const getStatusBadge = (status) => {
                                     <span v-else class="px-3 py-1 bg-red-100 text-red-800 rounded-full text-xs font-bold uppercase">Wyłączony</span>
                                 </td>
                                 <td class="px-6 py-4 text-right">
-                                    <button @click="openEditModule(mod)" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition"><Edit2 class="w-4 h-4" /></button>
+                                    <button @click="openEditModule(mod)" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer"><Edit2 class="w-4 h-4" /></button>
                                 </td>
                             </tr>
                         </tbody>
@@ -448,7 +462,7 @@ const getStatusBadge = (status) => {
                                     <span v-else class="px-3 py-1 bg-slate-100 text-slate-600 rounded-full text-xs font-bold uppercase">Wstrzymane</span>
                                 </td>
                                 <td class="px-6 py-4 text-right space-x-2">
-                                    <button @click="openEditEmail(tpl)" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition">
+                                    <button @click="openEditEmail(tpl)" class="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition cursor-pointer">
                                         <Edit2 class="w-4 h-4" />
                                     </button>
                                 </td>
@@ -804,7 +818,7 @@ const getStatusBadge = (status) => {
                         <h4 class="text-xs font-bold uppercase text-slate-500 mb-3 border-b border-slate-200 pb-2 flex items-center"><Send class="w-4 h-4 mr-2"/> Wyślij Test</h4>
                         <div class="space-y-3">
                             <input type="email" v-model="testEmailForm.test_email" placeholder="Wpisz adres email" required class="w-full border-slate-200 rounded-lg text-sm" />
-                            <button @click="sendTestEmail" :disabled="testEmailForm.processing" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2 rounded-lg transition flex items-center justify-center">
+                            <button @click="sendTestEmail" :disabled="testEmailForm.processing" class="w-full bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold py-2 rounded-lg transition flex items-center justify-center cursor-pointer">
                                 Wyślij test
                             </button>
                         </div>

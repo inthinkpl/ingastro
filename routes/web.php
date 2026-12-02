@@ -3,28 +3,23 @@
 use App\Http\Controllers\Central\TenantRegisterController;
 use App\Http\Controllers\Central\CentralAdminController;
 use App\Http\Controllers\Central\CentralSubscriptionController;
-use App\Http\Controllers\SubscriptionController;
+use App\Http\Controllers\Central\SuperAdminAuthController;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
-/*
-|--------------------------------------------------------------------------
-| CENTRAL ROUTES (Ograniczone do domen centralnych z config/tenancy.php)
-|--------------------------------------------------------------------------
-*/
-
 $centralDomains = config('tenancy.central_domains', ['localhost', '127.0.0.1']);
+$adminPrefix = trim(env('SUPER_ADMIN_PATH', 'super-admin'), '/');
 
 foreach ($centralDomains as $index => $domain) {
-    Route::domain($domain)->group(function () use ($index) {
+    Route::domain($domain)->group(function () use ($index, $adminPrefix) {
         
-        // 🏠 Strona Główna SaaS (Landing Page)
+        // Strona Główna SaaS (Landing Page)
         $homeRoute = Route::get('/', function () {
             return Inertia::render('Central/Home');
         });
         if ($index === 0) $homeRoute->name('central.home');
 
-        // 📝 Publiczny Formularz Rejestracji Lokalu Gastronomicznego
+        // Publiczny Formularz Rejestracji Lokalu Gastronomicznego
         $registerGet = Route::get('/register-restaurant', [TenantRegisterController::class, 'create']);
         $registerPost = Route::post('/register-restaurant', [TenantRegisterController::class, 'store']);
         if ($index === 0) {
@@ -32,38 +27,50 @@ foreach ($centralDomains as $index => $domain) {
             $registerPost->name('central.register.store');
         }
 
-        // 💳 Przekierowanie do Stripe Checkout dla Modułów (A la Carte)
+        // Przekierowanie do Stripe Checkout dla Modułów
         $checkoutRoute = Route::post('/subscription/checkout', [CentralSubscriptionController::class, 'checkoutStripe'])
             ->middleware(['auth']);
         if ($index === 0) $checkoutRoute->name('subscription.checkout');
 
-        // 💳 Domyślny Webhook Laravel Cashier / Stripe
+        // Webhook Stripe
         $webhookRoute = Route::post('/stripe/webhook', [CentralSubscriptionController::class, 'handleStripeWebhook']);
         if ($index === 0) $webhookRoute->name('central.webhooks.stripe');
 
-        // 👑 Panel Centralny Super Admina (Central HQ)
-        Route::prefix('super-admin')->group(function () use ($index) {
-            $dashRoute          = Route::get('/', [CentralAdminController::class, 'index']);
-            $storeRoute         = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
-            $updateRoute        = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
-            $archiveRoute       = Route::put('/tenants/{tenant}/archive', [CentralAdminController::class, 'archiveTenant']);
-            $restoreRoute       = Route::put('/tenants/{id}/restore', [CentralAdminController::class, 'restoreTenant']);
-            $forceDeleteRoute   = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
-            $updateModuleRoute  = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
-            $updateEmailRoute   = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
-            $testEmailRoute     = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
+        // Panel Centralny Super Admina (ukryty prefix + osobny guard super_admin)
+        Route::prefix($adminPrefix)->group(function () use ($index) {
+            $loginGet  = Route::get('/login', [SuperAdminAuthController::class, 'showLogin']);
+            $loginPost = Route::post('/login', [SuperAdminAuthController::class, 'login'])->middleware('throttle:10,1');
+            $logout    = Route::post('/logout', [SuperAdminAuthController::class, 'logout']);
 
             if ($index === 0) {
-                $dashRoute->name('central.admin.dashboard');
-                $storeRoute->name('central.admin.tenants.store');
-                $updateRoute->name('central.admin.tenants.subscription.update');
-                $archiveRoute->name('central.admin.tenants.archive');
-                $restoreRoute->name('central.admin.tenants.restore');
-                $forceDeleteRoute->name('central.admin.tenants.force_delete');
-                $updateModuleRoute->name('central.admin.modules.update');
-                $updateEmailRoute->name('central.admin.email-templates.update');
-                $testEmailRoute->name('central.admin.email-templates.test');
+                $loginGet->name('central.admin.login');
+                $loginPost->name('central.admin.login.post');
+                $logout->name('central.admin.logout');
             }
+
+            Route::middleware(['super_admin', 'throttle:60,1'])->group(function () use ($index) {
+                $dashRoute         = Route::get('/', [CentralAdminController::class, 'index']);
+                $storeRoute        = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
+                $updateRoute       = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
+                $archiveRoute      = Route::put('/tenants/{tenant}/archive', [CentralAdminController::class, 'archiveTenant']);
+                $restoreRoute      = Route::put('/tenants/{id}/restore', [CentralAdminController::class, 'restoreTenant']);
+                $forceDeleteRoute  = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
+                $updateModuleRoute = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
+                $updateEmailRoute  = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
+                $testEmailRoute    = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
+
+                if ($index === 0) {
+                    $dashRoute->name('central.admin.dashboard');
+                    $storeRoute->name('central.admin.tenants.store');
+                    $updateRoute->name('central.admin.tenants.subscription.update');
+                    $archiveRoute->name('central.admin.tenants.archive');
+                    $restoreRoute->name('central.admin.tenants.restore');
+                    $forceDeleteRoute->name('central.admin.tenants.force_delete');
+                    $updateModuleRoute->name('central.admin.modules.update');
+                    $updateEmailRoute->name('central.admin.email-templates.update');
+                    $testEmailRoute->name('central.admin.email-templates.test');
+                }
+            });
         });
 
     });

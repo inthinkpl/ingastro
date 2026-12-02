@@ -34,6 +34,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ecommerce.active'   => \App\Http\Middleware\EnsureEcommerceIsActive::class,
             'feature'            => \App\Http\Middleware\EnsureFeatureEnabled::class,
             'tenant.not_archived' => \App\Http\Middleware\CheckArchivedTenant::class,
+            'super_admin'         => \App\Http\Middleware\EnsureSuperAdmin::class,
         ]);
 
         $middleware->web(append: [
