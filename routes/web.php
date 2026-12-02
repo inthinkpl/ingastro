@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
 
 $centralDomains = config('tenancy.central_domains', ['localhost', '127.0.0.1']);
-$adminPrefix = trim(env('SUPER_ADMIN_PATH', 'super-admin'), '/');
+$adminPrefix = trim(config('SUPER_ADMIN_PATH', 'super-admin'), '/');
 
 foreach ($centralDomains as $index => $domain) {
     Route::domain($domain)->group(function () use ($index, $adminPrefix) {

@@ -121,6 +121,9 @@ return [
     'maintenance' => [
         'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
+
+    'super_admin_path' => env('SUPER_ADMIN_PATH', 'super-admin'),
+    'super_admin_allowed_ips' => env('SUPER_ADMIN_ALLOWED_IPS', ''),
     ],
     
     // Współrzędne GPS Pizzerii Savona (Białystok, ul. Legionowa)
