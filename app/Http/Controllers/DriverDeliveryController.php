@@ -18,8 +18,12 @@ class DriverDeliveryController extends Controller
     {
         $user = auth()->user();
 
-        // Pobieramy wszystkie aktywne zamówienia w procesie dostawy
-        $query = Order::with('deliveryZone')
+        // Pobieramy wszystkie aktywne zamówienia w procesie dostawy wraz z pozycjami i opcjami
+        $query = Order::with([
+                'deliveryZone',
+                'items.variant.product',
+                'items.modifiers.ingredient',
+            ])
             ->where('type', 'dostawa')
             ->whereIn('status', ['nowe', 'w_przygotowaniu', 'gotowe', 'w_dostawie']);
 

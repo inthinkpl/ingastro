@@ -1,12 +1,13 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
-import { Edit3, X, Upload, Trash2, Wand2, Plus } from 'lucide-vue-next';
+import { Edit3, X, Upload, Trash2, Wand2, Plus, ListChecks } from 'lucide-vue-next';
 
 const props = defineProps({
     isOpen: Boolean,
     product: Object,
-    categories: Array
+    categories: Array,
+    optionGroups: { type: Array, default: () => [] }
 });
 
 const emit = defineEmits(['close']);
@@ -17,6 +18,14 @@ const VARIANT_PRESETS = {
     'Pizza': [
         { size_name: 'Mała (32cm)', weight: '420g', price: 28.00 },
         { size_name: 'Duża (42cm)', weight: '680g', price: 38.00 }
+    ],
+    'Kebab': [
+        { size_name: 'Mały', weight: '350g', price: 22.00 },
+        { size_name: 'Duży', weight: '500g', price: 28.00 }
+    ],
+    'Burgery': [
+        { size_name: 'Pojedynczy', weight: '340g', price: 29.00 },
+        { size_name: 'Podwójny', weight: '500g', price: 39.00 }
     ],
     'Makarony': [
         { size_name: 'Porcja Standard', weight: '350g', price: 32.00 },
@@ -60,35 +69,55 @@ const editForm = useForm({
     allergens: '',
     image: null,
     is_active: true,
+    option_group_ids: [],
     variants: []
 });
 
-watch(() => props.product, (newProduct) => {
-    if (newProduct) {
-        editForm.name = newProduct.name || '';
-        editForm.category = newProduct.category || '';
-        editForm.vat_rate = Number(newProduct.vat_rate ?? 8);
-        editForm.description = newProduct.description || '';
-        editForm.allergens = newProduct.allergens || '';
-        editForm.is_active = Boolean(newProduct.is_active);
-        editForm.image = null;
+const toggleOptionGroup = (groupId) => {
+    const id = Number(groupId);
+    const idx = editForm.option_group_ids.indexOf(id);
+    if (idx === -1) {
+        editForm.option_group_ids.push(id);
+    } else {
+        editForm.option_group_ids.splice(idx, 1);
+    }
+};
 
-        if (newProduct.variants && newProduct.variants.length > 0) {
-            editForm.variants = newProduct.variants.map(v => ({
-                id: v.id,
-                size_name: v.size_name,
-                weight: v.weight || '',
-                price: parseFloat(v.price)
-            }));
-        } else {
-            editForm.variants = [{ size_name: 'Porcja Standard', weight: '', price: 0.00 }];
-        }
+const hydrateFormFromProduct = (prod) => {
+    if (!prod) return;
+    editForm.clearErrors();
+    editForm.name = prod.name || '';
+    editForm.category = prod.category || '';
+    editForm.vat_rate = Number(prod.vat_rate ?? 8);
+    editForm.description = prod.description || '';
+    editForm.allergens = prod.allergens || '';
+    editForm.is_active = Boolean(prod.is_active);
+    editForm.image = null;
 
-        if (props.categories && props.categories.length > 0) {
-            isCustomCategory.value = !props.categories.includes(newProduct.category);
-        } else {
-            isCustomCategory.value = true;
-        }
+    const existingGroups = prod.option_groups || prod.active_option_groups || [];
+    editForm.option_group_ids = existingGroups.map(g => Number(g.id));
+
+    if (prod.variants && prod.variants.length > 0) {
+        editForm.variants = prod.variants.map(v => ({
+            id: v.id,
+            size_name: v.size_name,
+            weight: v.weight || '',
+            price: parseFloat(v.price)
+        }));
+    } else {
+        editForm.variants = [{ size_name: 'Porcja Standard', weight: '', price: 0.00 }];
+    }
+
+    if (props.categories && props.categories.length > 0) {
+        isCustomCategory.value = !props.categories.includes(prod.category);
+    } else {
+        isCustomCategory.value = true;
+    }
+};
+
+watch(() => [props.product, props.isOpen], ([newProduct, opened]) => {
+    if (opened && newProduct) {
+        hydrateFormFromProduct(newProduct);
     }
 }, { immediate: true, deep: true });
 
@@ -147,17 +176,23 @@ const handleClose = () => {
 const submitEdit = () => {
     if (!props.product) return;
 
-    editForm.post(route('manager.products.update', props.product.id), {
-        preserveScroll: true,
-        forceFormData: true,
-        onSuccess: () => {
-            editForm.reset();
-            emit('close');
-        },
-        onError: (errors) => {
-            console.error('Błędy aktualizacji produktu/zdjęcia:', errors);
-        }
-    });
+    editForm
+        .transform((data) => ({
+            ...data,
+            variants: JSON.stringify(data.variants),
+            option_group_ids: JSON.stringify(data.option_group_ids || []),
+        }))
+        .post(route('manager.products.update', props.product.id), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                editForm.image = null;
+                emit('close');
+            },
+            onError: (errors) => {
+                console.error('Błędy aktualizacji produktu/zdjęcia:', errors);
+            }
+        });
 };
 </script>
 
@@ -302,6 +337,40 @@ const submitEdit = () => {
                         <Plus class="w-3.5 h-3.5 text-amber-500" />
                         <span>Dodaj nowy wariant / rozmiar</span>
                     </button>
+                </div>
+
+                <!-- GRUPY OPCJI WYBORU (NP. MIĘSO, SOSY) -->
+                <div v-if="optionGroups.length > 0" class="space-y-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                    <label class="block font-bold text-amber-600 dark:text-amber-500 uppercase flex items-center gap-1.5">
+                        <ListChecks class="w-3.5 h-3.5" />
+                        <span>Wymagane i opcjonalne grupy wyboru przy zamówieniu</span>
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <label
+                            v-for="group in optionGroups"
+                            :key="group.id"
+                            :class="editForm.option_group_ids.includes(Number(group.id))
+                                ? 'bg-amber-500/15 border-amber-500 text-slate-900 dark:text-white'
+                                : 'bg-slate-50 dark:bg-[#0B0F19] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'"
+                            class="p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition"
+                        >
+                            <div class="flex items-center gap-2 min-w-0">
+                                <input
+                                    type="checkbox"
+                                    :checked="editForm.option_group_ids.includes(Number(group.id))"
+                                    @change="toggleOptionGroup(group.id)"
+                                    class="rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 h-4 w-4 cursor-pointer"
+                                />
+                                <span class="font-bold truncate">{{ group.name }}</span>
+                            </div>
+                            <span
+                                :class="group.is_required ? 'text-red-500' : 'text-slate-400'"
+                                class="text-[9px] uppercase font-black shrink-0"
+                            >
+                                {{ group.is_required ? 'Wymagane' : 'Opcja' }}
+                            </span>
+                        </label>
+                    </div>
                 </div>
 
                 <!-- OPIS DANIA -->

@@ -60,6 +60,9 @@ const formatDate = (dateStr) => {
 };
 
 const getItemLineTotal = (item) => {
+    if (item.subtotal !== undefined && item.subtotal !== null) {
+        return Number(item.subtotal).toFixed(2);
+    }
     const unit = Number(item.unit_price ?? item.price ?? item.variant?.price ?? 0);
     return (unit * Number(item.quantity || 1)).toFixed(2);
 };
@@ -176,9 +179,24 @@ const discountAmount = computed(() => {
                     <div class="flex justify-between items-start gap-2 font-bold">
                         <span>
                             {{ item.quantity }}x {{ item.variant?.product?.name || 'Produkt' }}
-                            <span v-if="item.variant?.name" class="font-normal">({{ item.variant.name }})</span>
+                            <span v-if="item.variant?.size_name || item.variant?.name" class="font-normal">
+                                ({{ item.variant.size_name || item.variant.name }})
+                            </span>
                         </span>
                         <span class="shrink-0">{{ getItemLineTotal(item) }} zł</span>
+                    </div>
+
+                    <!-- WYBRANE OPCJE PRODUKTU (NP. MIĘSO, SOS) -->
+                    <div
+                        v-if="item.selected_options && item.selected_options.length > 0"
+                        class="pl-3 mt-0.5 space-y-0.5 text-[11px]"
+                    >
+                        <div v-for="(opt, oIdx) in item.selected_options" :key="oIdx">
+                            <span class="font-black">•</span>
+                            <span v-if="opt.group_name"> {{ opt.group_name }}:</span>
+                            <span class="font-bold"> {{ opt.name }}</span>
+                            <span v-if="Number(opt.price || 0) > 0"> (+{{ Number(opt.price).toFixed(2) }} zł)</span>
+                        </div>
                     </div>
 
                     <!-- MODYFIKATORY (DODATKI / USUNIĘCIA) -->
@@ -223,7 +241,10 @@ const discountAmount = computed(() => {
 
             <!-- STOPKA -->
             <div class="text-center text-[10px] space-y-0.5">
-                <div>Dokument niefiskalny — wydruk wewnętrzny</div>
+                <div v-if="order.is_fiscalized" class="font-bold uppercase">
+                    Zafiskalizowano{{ order.fiscal_receipt_number ? ` • Paragon #${order.fiscal_receipt_number}` : '' }}
+                </div>
+                <div v-else>Dokument niefiskalny — wydruk wewnętrzny</div>
                 <div class="font-bold">Dziękujemy i zapraszamy ponownie!</div>
             </div>
 

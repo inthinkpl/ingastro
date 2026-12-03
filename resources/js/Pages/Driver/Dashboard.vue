@@ -4,7 +4,7 @@ import { router } from '@inertiajs/vue3';
 import { 
     Navigation, Volume2, VolumeX, PackageCheck, 
     CheckCircle2, MapPin, Phone, Car, Utensils,
-    Flame, Sparkles, Printer
+    Flame, Sparkles, Printer, ShoppingBag
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -262,12 +262,12 @@ const completeOrder = (orderId) => {
 
             <div v-for="(order, idx) in (orders || [])" :key="order.id" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-md transition-colors">
                 <div class="flex items-start justify-between gap-2">
-                    <div class="flex items-start space-x-3">
+                    <div class="flex items-start space-x-3 w-full">
                         <div :class="order.status === 'w_dostawie' ? 'bg-emerald-600' : 'bg-amber-500'" class="h-8 w-8 rounded-full text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5 shadow">
                             {{ order.route_sequence || (idx + 1) }}
                         </div>
 
-                        <div class="space-y-1">
+                        <div class="space-y-1.5 flex-1 min-w-0">
                             <div class="flex items-center space-x-2 flex-wrap gap-1">
                                 <h3 class="font-bold text-xs uppercase text-slate-900 dark:text-white flex items-center space-x-1">
                                     <MapPin class="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -281,13 +281,73 @@ const completeOrder = (orderId) => {
                             </div>
 
                             <p class="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                Zamówienie #{{ order.id }} — <span class="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span> ({{ order.payment_method }})
+                                Zamówienie #{{ order.id }} — <span class="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span>
+                                <span :class="order.payment_status === 'opłacone' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400 font-bold'">
+                                    ({{ order.payment_method }}{{ order.payment_status === 'opłacone' ? ' - OPŁACONE' : ' - DO POBRANIA' }})
+                                </span>
                             </p>
 
-                            <p v-if="order.phone" class="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-bold flex items-center space-x-1 pt-0.5">
+                            <p v-if="order.phone" class="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-bold flex items-center space-x-1">
                                 <Phone class="w-3 h-3 text-amber-500" />
                                 <a :href="'tel:' + order.phone" class="underline hover:text-amber-700 dark:hover:text-amber-300">{{ order.phone }}</a>
                             </p>
+
+                            <!-- UWAGI DO DOSTAWY (DOMOFON / KLATKA) ORAZ FAKTURA VAT -->
+                            <div v-if="order.notes || order.nip" class="space-y-1 pt-0.5">
+                                <div
+                                    v-if="order.notes"
+                                    class="bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold leading-snug"
+                                >
+                                    📝 {{ order.notes }}
+                                </div>
+                                <div
+                                    v-if="order.nip"
+                                    class="bg-sky-500/15 border border-sky-500/40 text-sky-800 dark:text-sky-300 rounded-xl px-2.5 py-1 text-[10px] font-mono font-bold"
+                                >
+                                    🧾 FAKTURA VAT — NIP: {{ order.nip }}
+                                </div>
+                            </div>
+
+                            <!-- ZAWARTOŚĆ ZAMÓWIENIA (DO WERYFIKACJI SOSÓW / NAPOJÓW PRZY WYDANIU) -->
+                            <div
+                                v-if="order.items && order.items.length > 0"
+                                class="bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 space-y-1.5 mt-1"
+                            >
+                                <div class="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center space-x-1">
+                                    <ShoppingBag class="w-3 h-3" />
+                                    <span>Zawartość paczki ({{ order.items.length }}):</span>
+                                </div>
+
+                                <div v-for="item in order.items" :key="item.id" class="text-[11px] leading-snug">
+                                    <div class="font-bold text-slate-800 dark:text-slate-200">
+                                        <span class="text-amber-600 dark:text-amber-400 font-mono">{{ item.quantity }}×</span>
+                                        {{ item.variant?.product?.name || 'Pozycja' }}
+                                        <span v-if="item.variant?.size_name" class="text-slate-400 font-normal">({{ item.variant.size_name }})</span>
+                                    </div>
+
+                                    <!-- Wybrane opcje (np. sosy, napoje) -->
+                                    <div
+                                        v-if="item.selected_options && item.selected_options.length > 0"
+                                        class="pl-3 text-[10px] font-semibold text-amber-700 dark:text-amber-400"
+                                    >
+                                        • {{ item.selected_options.map(o => o.name).join(', ') }}
+                                    </div>
+
+                                    <!-- Dodatki EXTRA / BEZ -->
+                                    <div
+                                        v-if="item.modifiers && item.modifiers.length > 0"
+                                        class="pl-3 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
+                                    >
+                                        <span
+                                            v-for="(mod, mIdx) in item.modifiers"
+                                            :key="mod.id"
+                                            :class="mod.action === 'ADD' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'"
+                                        >
+                                            {{ mod.action === 'ADD' ? '+' : '-' }}{{ mod.ingredient?.name }}<span v-if="mIdx < item.modifiers.length - 1">, </span>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>

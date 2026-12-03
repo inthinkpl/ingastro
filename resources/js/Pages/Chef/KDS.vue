@@ -26,16 +26,22 @@ const handleChangeStatus = ({ orderId, nextStatus }) => {
     form.patch(route('order.updateStatus', orderId), { preserveScroll: true });
 };
 
+const reloadOrders = () => {
+    router.reload({ only: ['orders'], preserveScroll: true });
+};
+
 onMounted(() => {
     if (window.Echo) {
-        window.Echo.channel('kds').listen('.order.placed', () => {
-            router.reload({ only: ['orders'], preserveScroll: true });
-        });
+        window.Echo.channel('kds')
+            .listen('.order.placed', reloadOrders)
+            .listen('.order.status.updated', reloadOrders);
     }
 });
 
 onUnmounted(() => {
-    if (window.Echo) window.Echo.leaveChannel('kds');
+    if (window.Echo) {
+        window.Echo.leaveChannel('kds');
+    }
 });
 </script>
 

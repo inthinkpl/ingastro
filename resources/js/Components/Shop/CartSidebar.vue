@@ -97,11 +97,15 @@ const upsellProducts = computed(() => {
 
     let matched = props.products.filter(p => {
         const catName = p.category?.toLowerCase() || '';
-        return categoriesToSuggest.some(c => catName.includes(c)) && p.variants?.length > 0;
+        const hasRequiredOptions = (p.active_option_groups || p.option_groups || []).some(g => g.is_required);
+        return !hasRequiredOptions && categoriesToSuggest.some(c => catName.includes(c)) && p.variants?.length > 0;
     });
 
     if (matched.length === 0) {
-        matched = props.products.filter(p => p.category?.toLowerCase() !== 'pizza' && p.variants?.length > 0);
+        matched = props.products.filter(p => {
+            const hasRequiredOptions = (p.active_option_groups || p.option_groups || []).some(g => g.is_required);
+            return !hasRequiredOptions && p.category?.toLowerCase() !== 'pizza' && p.variants?.length > 0;
+        });
     }
 
     return matched.slice(0, 6);
@@ -118,6 +122,7 @@ const addUpsellItem = (product) => {
         price: parseFloat(variant.price),
         quantity: 1,
         locationId: props.selectedLocation?.id || null,
+        selected_options: [],
         modifiers: []
     });
 };
@@ -307,6 +312,7 @@ const checkout = () => {
     form.items = props.cart.map(item => ({
         product_variant_id: item.variantId,
         quantity: item.quantity,
+        selected_options: item.selected_options || [],
         modifiers: (item.modifiers || []).map(m => ({
             ingredient_id: m.ingredient_id,
             action: m.action

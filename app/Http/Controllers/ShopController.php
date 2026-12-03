@@ -77,12 +77,10 @@ class ShopController extends Controller
             return false;
         }
 
-        // Sprawdzenie globalnego przełącznika sklepu w ustawieniach
         if (!filter_var(SystemSetting::get('is_ecommerce_active', '1'), FILTER_VALIDATE_BOOLEAN)) {
             return false;
         }
 
-        // Sprawdzenie czasowej pauzy z POS/KDS ("Tabaka")
         $pausedUntilRaw = SystemSetting::get('ecommerce_paused_until');
         if ($pausedUntilRaw) {
             if (Carbon::parse($pausedUntilRaw)->isFuture()) {
@@ -94,10 +92,6 @@ class ShopController extends Controller
         return true;
     }
 
-    /**
-     * Sprawdza, czy tenant ma skonfigurowaną produkcyjną płatność online.
-     * Jeśli false -> w sklepie dostępna jest wyłącznie płatność przy odbiorze (gotówka/karta przy odbiorze).
-     */
     private function hasOnlinePayment(): bool
     {
         $gateway = SystemSetting::get('payment_gateway', 'simulation');
@@ -115,9 +109,6 @@ class ShopController extends Controller
         return false;
     }
 
-    /**
-     * Pobiera wszystkie ustawienia treści (Mini-CMS) danego tenanta
-     */
     private function getCmsSettings(): array
     {
         $restaurantName = SystemSetting::get('restaurant_name', 'Nasz Lokal');
@@ -154,6 +145,7 @@ class ShopController extends Controller
             'variants' => function ($query) {
                 $query->where('is_active', true);
             },
+            'activeOptionGroups.activeOptions',
         ];
 
         if ($hasBomModule) {
@@ -207,6 +199,7 @@ class ShopController extends Controller
             'variants' => function ($query) {
                 $query->where('is_active', true);
             },
+            'activeOptionGroups.activeOptions',
         ];
 
         if ($hasBomModule) {

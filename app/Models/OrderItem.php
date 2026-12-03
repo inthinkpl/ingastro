@@ -15,11 +15,13 @@ class OrderItem extends Model
         'subtotal',
         'vat_rate',
         'fiscal_ptu',
+        'selected_options',
     ];
 
     protected $casts = [
-        'subtotal' => 'decimal:2',
-        'vat_rate' => 'decimal:2',
+        'subtotal'         => 'decimal:2',
+        'vat_rate'         => 'decimal:2',
+        'selected_options' => 'array',
     ];
 
     public function order(): BelongsTo

@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue';
 import { Head, Link, usePage } from '@inertiajs/vue3';
 import {
-    Pizza, ShoppingBag, MapPin, Phone, CheckCircle2,
+    Pizza, ShoppingBag, MapPin, CheckCircle2,
     Building2, ShieldCheck, X, ArrowRight
 } from 'lucide-vue-next';
 import { useCart } from '@/Composables/useCart';
@@ -13,6 +13,7 @@ import CategoryFilter from '@/Components/Shop/CategoryFilter.vue';
 import HalfHalfBanner from '@/Components/Shop/HalfHalfBanner.vue';
 import HalfHalfModal from '@/Components/Shop/HalfHalfModal.vue';
 import ModifierModal from '@/Components/Shop/ModifierModal.vue';
+import ProductOptionsModal from '@/Components/Shop/ProductOptionsModal.vue';
 import CartSidebar from '@/Components/Shop/CartSidebar.vue';
 import ContactSection from '@/Components/Shop/ContactSection.vue';
 
@@ -48,6 +49,7 @@ const { cart, addToCart, removeFromCart, clearCart, cartItemsCount } = useCart()
 // Modale
 const isHalfHalfModalOpen = ref(false);
 const isModifierModalOpen = ref(false);
+const isOptionsModalOpen = ref(false);
 const isPrivacyModalOpen = ref(false);
 const activeProduct = ref(null);
 const activeVariant = ref(null);
@@ -68,8 +70,20 @@ const filterProducts = (cat) => {
     activeCategoryFilter.value = cat;
 };
 
+const getProductOptionGroups = (product) => {
+    return product?.active_option_groups || product?.option_groups || [];
+};
+
 const handleVariantSelect = (product, variant) => {
     if (!props.hasEcommerceModule) return;
+
+    const optionGroups = getProductOptionGroups(product);
+    if (optionGroups.length > 0) {
+        activeProduct.value = product;
+        activeVariant.value = variant;
+        isOptionsModalOpen.value = true;
+        return;
+    }
 
     const isPizza = (product.category || '').toLowerCase() === 'pizza';
     const hasIngredients = props.hasBomModule && variant.ingredients && variant.ingredients.length > 0;
@@ -86,9 +100,17 @@ const handleVariantSelect = (product, variant) => {
             price: parseFloat(variant.price),
             quantity: 1,
             locationId: selectedLocation.value?.id || null,
+            selected_options: [],
             modifiers: []
         });
     }
+};
+
+const handleConfirmOptions = (item) => {
+    addToCart({
+        ...item,
+        locationId: selectedLocation.value?.id || null,
+    });
 };
 
 const scrollToSection = (id) => {
@@ -366,9 +388,15 @@ const privacyPolicyContent = computed(() => {
                                         :class="isLight
                                             ? 'text-slate-700 group-hover:text-white group-disabled:group-hover:text-slate-700'
                                             : 'text-slate-300 group-hover:text-white group-disabled:group-hover:text-slate-300'"
-                                        class="font-medium"
+                                        class="font-medium flex items-center gap-1.5"
                                     >
-                                        {{ variant.size_name }}
+                                        <span>{{ variant.size_name }}</span>
+                                        <span
+                                            v-if="getProductOptionGroups(product).length > 0"
+                                            class="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 group-hover:bg-white/20 group-hover:text-white"
+                                        >
+                                            Wybór opcji
+                                        </span>
                                     </span>
                                     <span
                                         :class="isLight
@@ -508,6 +536,18 @@ const privacyPolicyContent = computed(() => {
             :theme-mode="activeThemeMode"
             @close="isModifierModalOpen = false" 
             @add-to-cart="addToCart" 
+        />
+
+        <!-- MODAL WYBORU OPCJI + SKŁADNIKI BOM -->
+        <ProductOptionsModal
+            v-if="hasEcommerceModule"
+            :is-open="isOptionsModalOpen"
+            :product="activeProduct"
+            :variant="activeVariant"
+            :has-bom-module="hasBomModule"
+            :theme-mode="activeThemeMode"
+            @close="isOptionsModalOpen = false"
+            @confirm="handleConfirmOptions"
         />
 
     </div>

@@ -1,11 +1,12 @@
 <script setup>
 import { useForm } from '@inertiajs/vue3';
-import { Save, Loader2, Truck, Sparkles, Pizza, Store } from 'lucide-vue-next';
+import { MapPin, ShoppingBag, Truck, Sparkles, Save } from 'lucide-vue-next';
 
 const props = defineProps({
-    restaurantName: { type: String, default: '' },
+    restaurantName: { type: String, default: 'Lokal' },
     restaurantPhone: { type: String, default: '' },
     restaurantAddress: { type: String, default: '' },
+    restaurantNip: { type: String, default: '' },
     minOrderAmount: { type: [Number, String], default: 40.00 },
     isEcommerceActive: { type: Boolean, default: true },
     freeDeliveryEnabled: { type: Boolean, default: false },
@@ -17,30 +18,31 @@ const props = defineProps({
     payuPosId: { type: String, default: '' },
     payuClientId: { type: String, default: '' },
     payuClientSecret: { type: String, default: '' },
-    payuSecondKey: { type: String, default: '' }
+    payuSecondKey: { type: String, default: '' },
 });
 
 const form = useForm({
-    restaurant_name: props.restaurantName,
-    restaurant_phone: props.restaurantPhone,
-    restaurant_address: props.restaurantAddress,
-    min_order_amount: props.minOrderAmount,
-    is_ecommerce_active: props.isEcommerceActive,
-    free_delivery_enabled: props.freeDeliveryEnabled,
-    free_delivery_min_amount: props.freeDeliveryMinAmount,
-    upsell_enabled: props.upsellEnabled,
-    half_half_enabled: props.halfHalfEnabled,
-    payment_gateway: props.currentGateway,
-    payu_env: props.payuEnv,
-    payu_pos_id: props.payuPosId,
-    payu_client_id: props.payuClientId,
-    payu_client_secret: props.payuClientSecret,
-    payu_second_key: props.payuSecondKey
+    restaurant_name: props.restaurantName || '',
+    restaurant_phone: props.restaurantPhone || '',
+    restaurant_address: props.restaurantAddress || '',
+    restaurant_nip: props.restaurantNip || '',
+    min_order_amount: Number(props.minOrderAmount ?? 40.00),
+    is_ecommerce_active: Boolean(props.isEcommerceActive),
+    free_delivery_enabled: Boolean(props.freeDeliveryEnabled),
+    free_delivery_min_amount: Number(props.freeDeliveryMinAmount ?? 60.00),
+    upsell_enabled: Boolean(props.upsellEnabled),
+    half_half_enabled: Boolean(props.halfHalfEnabled),
+    payment_gateway: props.currentGateway || 'simulation',
+    payu_env: props.payuEnv || 'sandbox',
+    payu_pos_id: props.payuPosId || '',
+    payu_client_id: props.payuClientId || '',
+    payu_client_secret: props.payuClientSecret || '',
+    payu_second_key: props.payuSecondKey || '',
 });
 
 const submit = () => {
     form.post(route('admin.settings.save'), {
-        preserveScroll: true
+        preserveScroll: true,
     });
 };
 </script>
@@ -48,188 +50,199 @@ const submit = () => {
 <template>
     <form @submit.prevent="submit" class="space-y-6">
         
-        <!-- SEKCJA STANU SKLEPU E-COMMERCE -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-md dark:shadow-xl transition-colors duration-200">
-            <h3 class="text-sm font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wide border-b border-slate-200 dark:border-slate-800 pb-3 flex items-center space-x-2">
-                <Store class="w-4 h-4 text-amber-500" />
-                <span>Moduł Zamówień E-Commerce</span>
-            </h3>
-
-            <div class="bg-slate-50 dark:bg-[#0B0F19] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between items-center gap-4 transition-colors">
-                <div>
-                    <span class="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide">Status Sklepu Internetowego</span>
-                    <span class="text-[10px] text-slate-500 dark:text-slate-400">Wyłączenie sklepu zablokuje składanie zamówień online przez klientów (zostaną przekierowani na stronę techniczną). Administracja i Menedżerowie zachowają podgląd.</span>
+        <!-- SEKCJA 1: DANE WIZYTÓWKI I WYDRUKU -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 shadow-lg transition-colors">
+            <div class="border-b border-slate-100 dark:border-slate-800 pb-4 flex items-center space-x-3">
+                <div class="p-2.5 bg-amber-500/10 border border-amber-500/20 rounded-xl text-amber-600 dark:text-amber-500">
+                    <MapPin class="w-5 h-5" />
                 </div>
-                <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input 
-                        type="checkbox" 
-                        v-model="form.is_ecommerce_active" 
-                        class="sr-only peer"
-                    >
-                    <div class="w-11 h-6 bg-slate-300 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                </label>
+                <div>
+                    <h2 class="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                        Dane Lokalu & Nagłówek Bonów
+                    </h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Informacje wyświetlane w sklepie online oraz w nagłówku wydruków termicznych 80mm.
+                    </p>
+                </div>
             </div>
-        </div>
 
-        <!-- SEKCJA WIZYTÓWKI LOKALU -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-md dark:shadow-xl transition-colors duration-200">
-            <h3 class="text-sm font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wide border-b border-slate-200 dark:border-slate-800 pb-3">
-                Dane Wizytówki Pizzerii
-            </h3>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-1">
-                        Nazwa Restauracji
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                        Nazwa Lokalu <span class="text-red-500">*</span>
                     </label>
-                    <input 
-                        v-model="form.restaurant_name" 
-                        type="text" 
-                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 focus:border-amber-500 focus:outline-none rounded-xl p-2.5 text-xs text-slate-900 dark:text-white transition-colors" 
-                        required 
+                    <input
+                        v-model="form.restaurant_name"
+                        type="text"
+                        required
+                        placeholder="np. Pizzeria Napoli"
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-medium focus:border-amber-500 focus:outline-none"
                     />
+                    <span v-if="form.errors.restaurant_name" class="text-red-500 block mt-1">{{ form.errors.restaurant_name }}</span>
                 </div>
 
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-1">
-                        Telefon kontaktowy
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                        Telefon Kontaktowy
                     </label>
-                    <input 
-                        v-model="form.restaurant_phone" 
-                        type="text" 
-                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 focus:border-amber-500 focus:outline-none rounded-xl p-2.5 text-xs text-slate-900 dark:text-white transition-colors" 
+                    <input
+                        v-model="form.restaurant_phone"
+                        type="text"
+                        placeholder="np. +48 500 600 700"
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-mono focus:border-amber-500 focus:outline-none"
                     />
+                    <span v-if="form.errors.restaurant_phone" class="text-red-500 block mt-1">{{ form.errors.restaurant_phone }}</span>
                 </div>
 
-                <div class="md:col-span-2">
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-1">
+                <div>
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
                         Adres Lokalu
                     </label>
-                    <input 
-                        v-model="form.restaurant_address" 
-                        type="text" 
-                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 focus:border-amber-500 focus:outline-none rounded-xl p-2.5 text-xs text-slate-900 dark:text-white transition-colors" 
+                    <input
+                        v-model="form.restaurant_address"
+                        type="text"
+                        placeholder="np. ul. Kościuszki 12, 16-400 Suwałki"
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none"
                     />
+                    <span v-if="form.errors.restaurant_address" class="text-red-500 block mt-1">{{ form.errors.restaurant_address }}</span>
                 </div>
-            </div>
-        </div>
 
-        <!-- SEKCJA MINIMALNEGO ZAMÓWIENIA I DARMOWEJ DOSTAWY -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-md dark:shadow-xl transition-colors duration-200">
-            <h3 class="text-sm font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wide border-b border-slate-200 dark:border-slate-800 pb-3 flex items-center space-x-2">
-                <Truck class="w-4 h-4 text-amber-500" />
-                <span>Zasady Dostawy & Progi Zamówień</span>
-            </h3>
-
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- MINIMALNA KWOTA ZAMÓWIENIA -->
                 <div>
-                    <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-1">
-                        Minimum w dostawie (zł)
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                        NIP Lokalu (na wydruk 80mm)
                     </label>
-                    <input 
-                        v-model.number="form.min_order_amount" 
-                        type="number" 
-                        step="0.01" 
-                        min="0"
-                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 focus:border-amber-500 focus:outline-none rounded-xl p-2.5 text-xs text-slate-900 dark:text-white font-mono transition-colors" 
-                        required 
+                    <input
+                        v-model="form.restaurant_nip"
+                        type="text"
+                        maxlength="20"
+                        placeholder="np. 844-000-00-00"
+                        class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-mono focus:border-amber-500 focus:outline-none"
                     />
-                    <p class="text-[10px] text-slate-500 dark:text-slate-400 mt-1">Poniżej tej kwoty klient nie będzie mógł złożyć zamówienia z dostawą.</p>
+                    <span v-if="form.errors.restaurant_nip" class="text-red-500 block mt-1">{{ form.errors.restaurant_nip }}</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- SEKCJA 2: ZASADY ZAMÓWIEŃ ONLINE I DOSTAW -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 space-y-5 shadow-lg transition-colors">
+            <div class="border-b border-slate-100 dark:border-slate-800 pb-4 flex items-center space-x-3">
+                <div class="p-2.5 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-emerald-600 dark:text-emerald-400">
+                    <ShoppingBag class="w-5 h-5" />
+                </div>
+                <div>
+                    <h2 class="text-sm font-black text-slate-900 dark:text-white uppercase tracking-wider">
+                        Zasady Sklepu Online & Dostawy
+                    </h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        Kontroluj dostępność zamówień internetowych, progi kwotowe i funkcje koszyka.
+                    </p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+                    <div>
+                        <div class="font-bold text-slate-900 dark:text-white uppercase">Przyjmowanie zamówień online</div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Wyłączenie blokuje składanie nowych zamówień ze strony WWW (tryb Tabaka).
+                        </p>
+                    </div>
+                    <input
+                        v-model="form.is_ecommerce_active"
+                        type="checkbox"
+                        class="h-5 w-5 rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 cursor-pointer shrink-0"
+                    />
                 </div>
 
-                <!-- PASEK DARMOWEJ DOSTAWY -->
-                <div class="space-y-3 bg-slate-50 dark:bg-[#0B0F19] p-4 rounded-xl border border-slate-200 dark:border-slate-800 transition-colors">
-                    <div class="flex justify-between items-center gap-4">
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                        Minimalna wartość zamówienia (zł) <span class="text-red-500">*</span>
+                    </label>
+                    <input
+                        v-model.number="form.min_order_amount"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        required
+                        class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-slate-900 dark:text-white font-mono font-bold focus:border-amber-500 focus:outline-none"
+                    />
+                    <span v-if="form.errors.min_order_amount" class="text-red-500 block mt-1">{{ form.errors.min_order_amount }}</span>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+                    <div class="flex items-start space-x-2.5">
+                        <Truck class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
                         <div>
-                            <span class="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide">Paseczek Darmowej Dostawy</span>
-                            <span class="text-[10px] text-slate-500 dark:text-slate-400">Wyświetla pasek motywacyjny w koszyku klienta</span>
+                            <div class="font-bold text-slate-900 dark:text-white uppercase">Darmowa dostawa od kwoty</div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                Pokazuje pasek postępu do darmowej dostawy w koszyku klienta.
+                            </p>
                         </div>
-                        <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                            <input 
-                                type="checkbox" 
-                                v-model="form.free_delivery_enabled" 
-                                class="sr-only peer"
-                            >
-                            <div class="w-11 h-6 bg-slate-300 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                        </label>
                     </div>
+                    <input
+                        v-model="form.free_delivery_enabled"
+                        type="checkbox"
+                        class="h-5 w-5 rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 cursor-pointer shrink-0"
+                    />
+                </div>
 
-                    <div v-if="form.free_delivery_enabled" class="pt-3 border-t border-slate-200 dark:border-slate-800">
-                        <label class="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-1">
-                            Progowa kwota darmowej dostawy (zł)
-                        </label>
-                        <input 
-                            v-model.number="form.free_delivery_min_amount" 
-                            type="number" 
-                            step="1" 
-                            min="0"
-                            placeholder="np. 60"
-                            class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 focus:border-amber-500 focus:outline-none rounded-xl p-2.5 text-xs text-slate-900 dark:text-white font-mono transition-colors" 
-                            required 
-                        />
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                        Próg darmowej dostawy (zł)
+                    </label>
+                    <input
+                        v-model.number="form.free_delivery_min_amount"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        :disabled="!form.free_delivery_enabled"
+                        class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-slate-900 dark:text-white font-mono font-bold focus:border-amber-500 focus:outline-none disabled:opacity-50"
+                    />
+                    <span v-if="form.errors.free_delivery_min_amount" class="text-red-500 block mt-1">{{ form.errors.free_delivery_min_amount }}</span>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+                    <div class="flex items-start space-x-2.5">
+                        <Sparkles class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        <div>
+                            <div class="font-bold text-slate-900 dark:text-white uppercase">Rekomendacje w koszyku (Upselling)</div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                Proponuje napoje i sosy jednym kliknięciem przed finalizacją zamówienia.
+                            </p>
+                        </div>
                     </div>
+                    <input
+                        v-model="form.upsell_enabled"
+                        type="checkbox"
+                        class="h-5 w-5 rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 cursor-pointer shrink-0"
+                    />
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+                    <div>
+                        <div class="font-bold text-slate-900 dark:text-white uppercase">Kreator Pół na Pół</div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Pozwala łączyć dwa różne smaki pizzy na jednym placku.
+                        </p>
+                    </div>
+                    <input
+                        v-model="form.half_half_enabled"
+                        type="checkbox"
+                        class="h-5 w-5 rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 cursor-pointer shrink-0"
+                    />
                 </div>
             </div>
-        </div>
 
-        <!-- SEKCJA PIZZY PÓŁ NA PÓŁ -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-md dark:shadow-xl transition-colors duration-200">
-            <h3 class="text-sm font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wide border-b border-slate-200 dark:border-slate-800 pb-3 flex items-center space-x-2">
-                <Pizza class="w-4 h-4 text-amber-500" />
-                <span>Konfigurator Pizzy Pół na Pół</span>
-            </h3>
-
-            <div class="bg-slate-50 dark:bg-[#0B0F19] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between items-center gap-4 transition-colors">
-                <div>
-                    <span class="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide">Moduł Pizzy Pół na Pół</span>
-                    <span class="text-[10px] text-slate-500 dark:text-slate-400">Udostępnia klientom możliwość komponowania pizzy z dwóch osobnych połówek na banerze oraz w menu</span>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input 
-                        type="checkbox" 
-                        v-model="form.half_half_enabled" 
-                        class="sr-only peer"
-                    >
-                    <div class="w-11 h-6 bg-slate-300 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                </label>
+            <div class="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
+                <button
+                    type="submit"
+                    :disabled="form.processing"
+                    class="px-6 py-3 bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-700 hover:to-amber-600 text-white font-bold rounded-xl text-xs uppercase tracking-wider shadow-lg transition flex items-center space-x-2 cursor-pointer disabled:opacity-50"
+                >
+                    <Save class="w-4 h-4" />
+                    <span>{{ form.processing ? 'Zapisywanie...' : 'Zapisz ustawienia lokalu' }}</span>
+                </button>
             </div>
-        </div>
-
-        <!-- SEKCJA UP-SELLING / CZĘSTO ZAMAWIANE RAZEM -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 rounded-2xl space-y-4 shadow-md dark:shadow-xl transition-colors duration-200">
-            <h3 class="text-sm font-bold text-amber-600 dark:text-amber-400 uppercase tracking-wide border-b border-slate-200 dark:border-slate-800 pb-3 flex items-center space-x-2">
-                <Sparkles class="w-4 h-4 text-amber-500" />
-                <span>Rekomendacje & Dodatki w Koszyku (Upselling)</span>
-            </h3>
-
-            <div class="bg-slate-50 dark:bg-[#0B0F19] p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex justify-between items-center gap-4 transition-colors">
-                <div>
-                    <span class="block text-xs font-bold text-slate-800 dark:text-slate-200 uppercase tracking-wide">Pasek „Często zamawiane razem”</span>
-                    <span class="text-[10px] text-slate-500 dark:text-slate-400">Automatycznie sugeruje w koszyku szybkie dodanie sosów i napojów 1-kliknięciem</span>
-                </div>
-                <label class="relative inline-flex items-center cursor-pointer shrink-0">
-                    <input 
-                        type="checkbox" 
-                        v-model="form.upsell_enabled" 
-                        class="sr-only peer"
-                    >
-                    <div class="w-11 h-6 bg-slate-300 dark:bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-                </label>
-            </div>
-        </div>
-
-        <!-- PRZYCISK ZAPISU -->
-        <div class="flex justify-end">
-            <button 
-                type="submit" 
-                :disabled="form.processing"
-                class="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold px-6 py-2.5 rounded-xl text-xs uppercase tracking-wider flex items-center space-x-2 transition cursor-pointer shadow-lg shadow-amber-500/20 disabled:opacity-50"
-            >
-                <Loader2 v-if="form.processing" class="w-4 h-4 animate-spin" />
-                <Save v-else class="w-4 h-4" />
-                <span>Zapisz Ustawienia</span>
-            </button>
         </div>
 
     </form>

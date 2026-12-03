@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Traits\BelongsToLocation;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Product extends Model
@@ -62,5 +63,26 @@ class Product extends Model
     public function activeVariants(): HasMany
     {
         return $this->hasMany(ProductVariant::class)->where('is_active', true);
+    }
+
+    /**
+     * Grupy opcji wyboru (np. Wybór mięsa, Wybór sosu) przypisane do produktu.
+     */
+    public function optionGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(ProductOptionGroup::class, 'product_option_group_product')
+            ->withPivot('sort_order')
+            ->orderByPivot('sort_order')
+            ->orderBy('product_option_groups.sort_order');
+    }
+
+    /**
+     * Tylko aktywne grupy opcji wraz z aktywnymi pozycjami wyboru.
+     */
+    public function activeOptionGroups(): BelongsToMany
+    {
+        return $this->optionGroups()
+            ->where('product_option_groups.is_active', true)
+            ->with('activeOptions');
     }
 }

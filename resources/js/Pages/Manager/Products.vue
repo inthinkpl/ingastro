@@ -2,24 +2,26 @@
 import { ref, computed } from 'vue';
 import { router, Head } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
-import { Pizza, Plus, Filter } from 'lucide-vue-next';
+import { Pizza, Plus, Filter, ListChecks } from 'lucide-vue-next';
 
 // Komponenty cząstkowe z resources/js/Pages/Manager/Products/Partials/
 import ProductTable from './Products/Partials/ProductTable.vue';
 import AddProductModal from './Products/Partials/AddProductModal.vue';
 import EditProductModal from './Products/Partials/EditProductModal.vue';
 import BomRecipeModal from './Products/Partials/BomRecipeModal.vue';
+import OptionGroupsManagerModal from './Products/Partials/OptionGroupsManagerModal.vue';
 
 const props = defineProps({
     products: { type: Array, default: () => [] },
-    ingredients: { type: Array, default: () => [] }
+    ingredients: { type: Array, default: () => [] },
+    optionGroups: { type: Array, default: () => [] }
 });
 
 // STAN FILTROWANIA KATEGORII
 const selectedCategory = ref('Wszystko');
 
 // Domyślne kategorie + automatyczne wykrywanie nowych z produktów
-const defaultCategories = ['Pizza', 'Sałatki', 'Makarony', 'Napoje', 'Desery', 'Sosy'];
+const defaultCategories = ['Pizza', 'Kebab', 'Burgery', 'Sałatki', 'Makarony', 'Napoje', 'Desery', 'Sosy'];
 
 const categories = computed(() => {
     const fromProducts = props.products ? props.products.map(p => p.category).filter(Boolean) : [];
@@ -38,6 +40,7 @@ const filteredProducts = computed(() => {
 const isAddModalOpen = ref(false);
 const isEditModalOpen = ref(false);
 const isRecipeModalOpen = ref(false);
+const isOptionGroupsModalOpen = ref(false);
 
 const selectedProduct = ref(null);
 
@@ -80,17 +83,27 @@ const handleDeleteProduct = (id) => {
                     </div>
                     <div>
                         <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Kreator Menu & Karta Dań</h1>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">Zarządzaj pozycjami w menu, opisami potraw oraz recepturami produkcyjnymi BOM.</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">Zarządzaj pozycjami w menu, grupami wyboru (np. mięso, sosy) oraz recepturami BOM.</p>
                     </div>
                 </div>
 
-                <button 
-                    @click="isAddModalOpen = true"
-                    class="bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-700 hover:to-amber-600 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition shadow-lg flex items-center space-x-2 cursor-pointer shrink-0"
-                >
-                    <Plus class="w-4 h-4" />
-                    <span>Dodaj Nowe Danie</span>
-                </button>
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button 
+                        @click="isOptionGroupsModalOpen = true"
+                        class="bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-amber-400 border border-slate-200 dark:border-slate-700 font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition shadow-sm flex items-center space-x-2 cursor-pointer"
+                    >
+                        <ListChecks class="w-4 h-4 text-amber-500" />
+                        <span>Grupy Opcji ({{ optionGroups.length }})</span>
+                    </button>
+
+                    <button 
+                        @click="isAddModalOpen = true"
+                        class="bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-700 hover:to-amber-600 text-white font-bold text-xs uppercase tracking-wider px-4 py-2.5 rounded-xl transition shadow-lg flex items-center space-x-2 cursor-pointer"
+                    >
+                        <Plus class="w-4 h-4" />
+                        <span>Dodaj Nowe Danie</span>
+                    </button>
+                </div>
             </header>
 
             <!-- KOMUNIKAT FLASH -->
@@ -142,6 +155,7 @@ const handleDeleteProduct = (id) => {
             <AddProductModal 
                 :is-open="isAddModalOpen"
                 :categories="categories"
+                :option-groups="optionGroups"
                 @close="isAddModalOpen = false"
             />
 
@@ -149,6 +163,7 @@ const handleDeleteProduct = (id) => {
                 :is-open="isEditModalOpen"
                 :product="activeSelectedProduct"
                 :categories="categories"
+                :option-groups="optionGroups"
                 @close="isEditModalOpen = false"
             />
 
@@ -157,6 +172,13 @@ const handleDeleteProduct = (id) => {
                 :product="activeSelectedProduct"
                 :ingredients="ingredients"
                 @close="isRecipeModalOpen = false"
+            />
+
+            <OptionGroupsManagerModal
+                :is-open="isOptionGroupsModalOpen"
+                :option-groups="optionGroups"
+                :products="products"
+                @close="isOptionGroupsModalOpen = false"
             />
 
         </div>

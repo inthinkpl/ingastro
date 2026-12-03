@@ -80,8 +80,27 @@ const isAddModifier = (mod) => (mod?.action || '').toUpperCase() === 'ADD';
                         {{ item.quantity }}x {{ item.name }}
                     </div>
                     <div :class="isLight ? 'text-slate-500' : 'text-slate-400'" class="text-[10px]">
-                        {{ item.size }}
+                        {{ item.baseSize || item.size }}
                     </div>
+
+                    <!-- WYBRANE OPCJE PRODUKTU (NP. MIĘSO, SOS) -->
+                    <div
+                        v-if="item.selected_options && item.selected_options.length > 0"
+                        class="flex flex-wrap gap-1 pt-0.5"
+                    >
+                        <span
+                            v-for="(opt, oIdx) in item.selected_options"
+                            :key="oIdx"
+                            :class="isLight
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-amber-500/10 text-amber-300 border-amber-500/30'"
+                            class="text-[9px] px-1.5 py-0.5 rounded border font-semibold"
+                        >
+                            <span v-if="opt.group_name" class="opacity-75">{{ opt.group_name }}: </span>{{ opt.name }}<template v-if="Number(opt.price) > 0"> (+{{ Number(opt.price).toFixed(2) }} zł)</template>
+                        </span>
+                    </div>
+
+                    <!-- MODYFIKATORY BOM (EXTRA / BEZ) -->
                     <div v-if="item.modifiers && item.modifiers.length > 0" class="flex flex-wrap gap-1 pt-0.5">
                         <span
                             v-for="(mod, mIdx) in item.modifiers"

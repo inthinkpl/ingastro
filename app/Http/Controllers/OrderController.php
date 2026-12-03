@@ -25,7 +25,14 @@ class OrderController extends Controller
      */
     public function pos()
     {
-        $products = Product::with('variants')->where('is_active', true)->orderBy('category')->get();
+        $products = Product::with([
+                'variants.ingredients',
+                'activeOptionGroups.activeOptions',
+            ])
+            ->where('is_active', true)
+            ->orderBy('category')
+            ->get();
+
         $ingredients = Ingredient::orderBy('name', 'asc')->get();
 
         $unpaidTableOrders = Order::with(['items.variant.product'])
@@ -135,8 +142,8 @@ class OrderController extends Controller
     public function kds()
     {
         $orders = Order::with([
-                'items.variant.product', 
-                'items.modifiers.ingredient', 
+                'items.variant.product',
+                'items.modifiers.ingredient',
                 'driver'
             ])
             ->whereIn('status', ['nowe', 'w_przygotowaniu', 'gotowe'])
@@ -185,24 +192,31 @@ class OrderController extends Controller
     public function store(Request $request, CreateOrderAction $createOrderAction)
     {
         $validated = $request->validate([
-            'type'                        => 'required|in:lokal,wynos,dostawa',
-            'payment_method'              => 'nullable|in:gotówka,karta,online,blik,payu',
-            'table_number'                => 'nullable|integer',
-            'phone'                       => 'nullable|string|max:30',
-            'delivery_address'            => 'nullable|string|max:500',
-            'delivery_zone_id'            => 'nullable|integer',
-            'notes'                       => 'nullable|string|max:500',
-            'nip'                         => 'nullable|string|max:20',
-            'discount_code'               => 'nullable|string|max:50',
-            'loyalty_discount'            => 'nullable|numeric|min:0',
-            'source'                      => 'nullable|string|max:50',
-            'ignore_stock'                => 'nullable|boolean',
-            'items'                       => 'required|array|min:1',
-            'items.*.product_variant_id'  => 'required|exists:product_variants,id',
-            'items.*.quantity'            => 'required|integer|min:1',
-            'items.*.modifiers'           => 'nullable|array',
-            'items.*.modifiers.*.ingredient_id' => 'required|exists:ingredients,id',
-            'items.*.modifiers.*.action'        => 'required|in:ADD,REMOVE',
+            'type'                                  => 'required|in:lokal,wynos,dostawa',
+            'payment_method'                        => 'nullable|in:gotówka,karta,online,blik,payu',
+            'table_number'                          => 'nullable|integer',
+            'location_id'                           => 'nullable|integer',
+            'phone'                                 => 'nullable|string|max:30',
+            'delivery_address'                      => 'nullable|string|max:500',
+            'delivery_zone_id'                      => 'nullable|integer',
+            'notes'                                 => 'nullable|string|max:500',
+            'nip'                                   => 'nullable|string|max:20',
+            'discount_code'                         => 'nullable|string|max:50',
+            'loyalty_discount'                      => 'nullable|numeric|min:0',
+            'source'                                => 'nullable|string|max:50',
+            'ignore_stock'                          => 'nullable|boolean',
+            'items'                                 => 'required|array|min:1',
+            'items.*.product_variant_id'            => 'required|exists:product_variants,id',
+            'items.*.quantity'                      => 'required|integer|min:1',
+            'items.*.selected_options'              => 'nullable|array',
+            'items.*.selected_options.*.group_id'   => 'nullable|integer',
+            'items.*.selected_options.*.group_name' => 'nullable|string|max:120',
+            'items.*.selected_options.*.option_id'  => 'nullable|integer',
+            'items.*.selected_options.*.name'       => 'required_with:items.*.selected_options|string|max:120',
+            'items.*.selected_options.*.price'      => 'nullable|numeric|min:0',
+            'items.*.modifiers'                     => 'nullable|array',
+            'items.*.modifiers.*.ingredient_id'     => 'required|exists:ingredients,id',
+            'items.*.modifiers.*.action'            => 'required|in:ADD,REMOVE',
         ]);
 
         if ($validated['type'] === 'lokal' && !auth()->check()) {
@@ -264,9 +278,9 @@ class OrderController extends Controller
 
         if (in_array($requestedStatus, ['wydane', 'w_dostawie', 'odbierz_z_kuchni'])) {
             if ($order->type === 'dostawa') {
-                $newStatus = 'w_dostawie'; 
+                $newStatus = 'w_dostawie';
             } else {
-                $newStatus = 'zrealizowane'; 
+                $newStatus = 'zrealizowane';
             }
         } else {
             $newStatus = $requestedStatus;
@@ -282,7 +296,11 @@ class OrderController extends Controller
             $pyszneService->updateOrderStatus($order->id, $newStatus);
         }
 
-        if (in_array($newStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'])) {
+        $rawFeatures = tenant()?->enabled_features ?? [];
+        $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;
+        $bomAlreadyDeducted = in_array('inventory_bom', $features, true);
+
+        if (!$bomAlreadyDeducted && in_array($newStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'])) {
             $this->deductStockForOrder($order);
         }
 
@@ -345,7 +363,7 @@ class OrderController extends Controller
                     ->where('action', 'REMOVE')
                     ->isNotEmpty();
 
-                if ($isRemoved) continue; 
+                if ($isRemoved) continue;
 
                 $totalDeduction = $recipeQty * $item->quantity;
                 $ingredient->decrement('stock_local', $totalDeduction);
@@ -355,7 +373,7 @@ class OrderController extends Controller
             foreach ($addModifiers as $modifier) {
                 $extraIngredient = Ingredient::find($modifier->ingredient_id);
                 if ($extraIngredient) {
-                    $extraQty = $modifier->quantity ?? $modifier->amount ?? 0.05; 
+                    $extraQty = $modifier->quantity ?? $modifier->amount ?? 0.05;
                     $totalExtraDeduction = $extraQty * $item->quantity;
                     $extraIngredient->decrement('stock_local', $totalExtraDeduction);
                 }

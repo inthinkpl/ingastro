@@ -171,6 +171,14 @@ const statusMeta = computed(() => {
         icon: Hourglass
     };
 });
+
+const getItemLineTotal = (item) => {
+    if (item.subtotal !== undefined && item.subtotal !== null) {
+        return Number(item.subtotal).toFixed(2);
+    }
+    const unit = Number(item.price ?? item.unit_price ?? item.variant?.price ?? 0);
+    return (unit * Number(item.quantity || 1)).toFixed(2);
+};
 </script>
 
 <template>
@@ -274,14 +282,29 @@ const statusMeta = computed(() => {
                         <div 
                             v-for="item in order.items" 
                             :key="item.id" 
-                            class="bg-[#0B0F19] p-3.5 rounded-xl border border-slate-800 flex justify-between items-center text-xs"
+                            class="bg-[#0B0F19] p-3.5 rounded-xl border border-slate-800 flex justify-between items-start gap-3 text-xs"
                         >
-                            <div class="space-y-1">
+                            <div class="space-y-1.5 min-w-0">
                                 <div class="font-bold text-slate-100 uppercase text-xs sm:text-sm">
                                     {{ item.quantity }}x {{ item.variant?.product?.name || 'Pozycja' }}
                                     <span class="text-slate-400 text-xs font-normal ml-1">({{ item.variant?.size_name }})</span>
                                 </div>
 
+                                <!-- WYBRANE OPCJE PRODUKTU (NP. CIASTO, SOS, MIĘSO) -->
+                                <div
+                                    v-if="item.selected_options && item.selected_options.length > 0"
+                                    class="flex flex-wrap gap-1 pt-0.5"
+                                >
+                                    <span
+                                        v-for="(opt, oIdx) in item.selected_options"
+                                        :key="oIdx"
+                                        class="text-[10px] font-bold px-1.5 py-0.5 rounded border bg-amber-500/10 text-amber-300 border-amber-500/30"
+                                    >
+                                        <span v-if="opt.group_name" class="opacity-75">{{ opt.group_name }}: </span>{{ opt.name }}<template v-if="Number(opt.price || 0) > 0"> (+{{ Number(opt.price).toFixed(2) }} zł)</template>
+                                    </span>
+                                </div>
+
+                                <!-- MODYFIKATORY BOM (EXTRA / BEZ) -->
                                 <div v-if="item.modifiers && item.modifiers.length > 0" class="flex flex-wrap gap-1 pt-0.5">
                                     <span 
                                         v-for="mod in item.modifiers" 
@@ -294,8 +317,8 @@ const statusMeta = computed(() => {
                                 </div>
                             </div>
 
-                            <span class="font-mono font-bold text-slate-200 text-xs sm:text-sm">
-                                {{ (Number(item.price ?? item.unit_price ?? item.variant?.price ?? 0) * item.quantity).toFixed(2) }} zł
+                            <span class="font-mono font-bold text-slate-200 text-xs sm:text-sm shrink-0">
+                                {{ getItemLineTotal(item) }} zł
                             </span>
                         </div>
                     </div>

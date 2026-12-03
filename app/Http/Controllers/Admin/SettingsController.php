@@ -126,6 +126,7 @@ class SettingsController extends Controller
             'restaurantName'        => SystemSetting::get('restaurant_name', 'Ingastro'),
             'restaurantPhone'       => SystemSetting::get('restaurant_phone', ''),
             'restaurantAddress'     => SystemSetting::get('restaurant_address', ''),
+            'restaurantNip'         => SystemSetting::get('restaurant_nip', ''),
             'minOrderAmount'        => (float) SystemSetting::get('min_order_amount', 40.00),
 
             'isEcommerceActive'     => filter_var(SystemSetting::get('is_ecommerce_active', '1'), FILTER_VALIDATE_BOOLEAN),
@@ -156,8 +157,8 @@ class SettingsController extends Controller
             // 🧾 Ustawienia fiskalizacji i paragonów
             'fiscalSettings'        => [
                 'fiscal_mode'             => SystemSetting::get('fiscal_mode', 'manual'),
-                'fiscal_bridge_url'       => SystemSetting::get('fiscal_bridge_url', 'http://localhost:9100/print'),
-                'fiscal_printer_protocol' => SystemSetting::get('fiscal_printer_protocol', 'posnet'),
+                'fiscal_bridge_url'       => SystemSetting::get('fiscal_bridge_url') ?: 'http://localhost:9100/print',
+                'fiscal_printer_protocol' => SystemSetting::get('fiscal_printer_protocol') ?: 'posnet',
                 'fiscal_virtual_api_key'  => SystemSetting::get('fiscal_virtual_api_key', ''),
             ],
         ]);
@@ -172,6 +173,7 @@ class SettingsController extends Controller
             'restaurant_name'          => 'required|string|max:255',
             'restaurant_phone'         => 'nullable|string|max:50',
             'restaurant_address'       => 'nullable|string|max:500',
+            'restaurant_nip'           => 'nullable|string|max:20',
             'payment_gateway'          => 'nullable|string|in:simulation,payu,stripe',
             'payu_env'                 => 'nullable|string|in:sandbox,production',
             'min_order_amount'         => 'required|numeric|min:0',
@@ -197,7 +199,7 @@ class SettingsController extends Controller
             if (in_array($key, $booleanKeys, true)) {
                 SystemSetting::set($key, filter_var($value, FILTER_VALIDATE_BOOLEAN));
             } else {
-                SystemSetting::set($key, $value);
+                SystemSetting::set($key, $value ?? '');
             }
         }
 
@@ -217,7 +219,7 @@ class SettingsController extends Controller
         ]);
 
         foreach ($validated as $key => $value) {
-            SystemSetting::set($key, $value);
+            SystemSetting::set($key, $value ?? '');
         }
 
         return redirect()->back()->with('success', 'Konfiguracja fiskalizacji i paragonów została zapisana.');

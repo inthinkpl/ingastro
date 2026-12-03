@@ -10,6 +10,7 @@ import ProductGrid from './Partials/ProductGrid.vue';
 import OrderReceiptPanel from './Partials/OrderReceiptPanel.vue';
 import ModifierModal from './Partials/ModifierModal.vue';
 import StockAlertModal from './Partials/StockAlertModal.vue';
+import ProductOptionsModal from '@/Components/Shop/ProductOptionsModal.vue';
 import EcommercePauseButton from '@/Components/Erp/EcommercePauseButton.vue';
 
 const props = defineProps({
@@ -34,6 +35,7 @@ const fiscalizingOrderId = ref(null);
 
 // Stan okien modalnych
 const isModifierModalOpen = ref(false);
+const isOptionsModalOpen = ref(false);
 const activeProduct = ref(null);
 const activeVariant = ref(null);
 
@@ -67,17 +69,29 @@ onUnmounted(() => {
     if (window.Echo) window.Echo.leaveChannel('kds');
 });
 
-// Otwieranie konfiguratora modyfikatorów
+// Otwieranie konfiguratora opcji (wraz ze składnikami BOM dla pizzy) lub modyfikatorów
 const handleSelectVariant = ({ product, variant }) => {
     activeProduct.value = product;
     activeVariant.value = variant;
+
+    const optionGroups = product?.active_option_groups || product?.option_groups || [];
+    if (optionGroups.length > 0) {
+        isOptionsModalOpen.value = true;
+        return;
+    }
+
     isModifierModalOpen.value = true;
 };
 
 // Dodanie spersonalizowanego produktu do koszyka
 const handleAddToCartFromModal = (customizedItem) => {
-    cart.value.push(customizedItem);
+    cart.value.push({
+        ...customizedItem,
+        selected_options: customizedItem.selected_options || [],
+        modifiers: customizedItem.modifiers || []
+    });
     isModifierModalOpen.value = false;
+    isOptionsModalOpen.value = false;
 };
 
 const handleRemoveFromCart = (index) => {
@@ -101,7 +115,8 @@ const submitOrder = () => {
     form.items = cart.value.map(item => ({
         product_variant_id: item.variantId,
         quantity: item.quantity,
-        modifiers: item.modifiers.map(m => ({
+        selected_options: item.selected_options || [],
+        modifiers: (item.modifiers || []).map(m => ({
             ingredient_id: m.ingredient_id,
             action: m.action
         }))
@@ -288,10 +303,25 @@ const getOrderTotal = (order) => {
                                     </span>
                                 </div>
 
-                                <div class="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-snug">
-                                    <span v-for="(item, idx) in order.items" :key="item.id">
-                                        {{ item.quantity }}× {{ item.variant?.product?.name || 'Pozycja' }}<span v-if="idx < order.items.length - 1">, </span>
-                                    </span>
+                                <div class="text-[11px] text-slate-600 dark:text-slate-400 space-y-1 leading-snug">
+                                    <div v-for="item in order.items" :key="item.id">
+                                        <span class="font-semibold text-slate-800 dark:text-slate-200">
+                                            {{ item.quantity }}× {{ item.variant?.product?.name || 'Pozycja' }}
+                                        </span>
+                                        <span
+                                            v-if="item.selected_options && item.selected_options.length > 0"
+                                            class="block pl-3 text-[10px] font-semibold text-amber-600 dark:text-amber-400"
+                                        >
+                                            • {{ item.selected_options.map(o => o.name).join(', ') }}
+                                        </span>
+                                    </div>
+
+                                    <p
+                                        v-if="order.notes"
+                                        class="text-[10px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-md px-2 py-1 mt-1"
+                                    >
+                                        📝 {{ order.notes }}
+                                    </p>
                                 </div>
                             </div>
 
@@ -375,6 +405,16 @@ const getOrderTotal = (order) => {
                     @submit-order="submitOrder"
                 />
             </div>
+
+            <!-- OKNO MODALNE: WYBÓR OPCJI PRODUKTU + SKŁADNIKI BOM -->
+            <ProductOptionsModal
+                :is-open="isOptionsModalOpen"
+                :product="activeProduct"
+                :variant="activeVariant"
+                :has-bom-module="true"
+                @close="isOptionsModalOpen = false"
+                @confirm="handleAddToCartFromModal"
+            />
 
             <!-- OKNO MODALNE: MODYFIKATORY DANIOWE -->
             <ModifierModal 

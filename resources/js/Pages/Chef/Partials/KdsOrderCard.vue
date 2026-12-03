@@ -108,7 +108,7 @@ const getOrderTypeBadge = (type) => {
                 </div>
             </div>
 
-            <!-- POZYCJE DANIOWE (BOM) -->
+            <!-- POZYCJE DANIOWE (BOM + OPCJE WYBORU) -->
             <div class="space-y-2.5 max-h-[280px] overflow-y-auto pr-1">
                 <div 
                     v-for="item in order.items" 
@@ -123,6 +123,22 @@ const getOrderTypeBadge = (type) => {
                     <div v-if="item.variant?.size_name" class="text-[11px] text-slate-500 dark:text-slate-400 font-medium pl-5">
                         Rozmiar: <span class="text-slate-700 dark:text-slate-200">{{ item.variant?.size_name }}</span>
                         <span v-if="item.variant?.weight" class="text-slate-400 dark:text-slate-500"> ({{ item.variant.weight }})</span>
+                    </div>
+
+                    <!-- WYBRANE OPCJE PRODUKTU (NP. MIĘSO, SOS) -->
+                    <div
+                        v-if="item.selected_options && item.selected_options.length > 0"
+                        class="pl-5 pt-1.5 border-t border-slate-200/60 dark:border-slate-800/60 space-y-0.5 mt-1.5"
+                    >
+                        <div
+                            v-for="(opt, oIdx) in item.selected_options"
+                            :key="oIdx"
+                            class="text-[11px] font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1"
+                        >
+                            <span>•</span>
+                            <span v-if="opt.group_name" class="text-slate-500 dark:text-slate-400 font-semibold">{{ opt.group_name }}:</span>
+                            <span>{{ opt.name }}</span>
+                        </div>
                     </div>
 
                     <!-- MODYFIKATORY (EXTRA / BEZ) -->

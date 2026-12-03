@@ -24,6 +24,7 @@ const props = defineProps({
     restaurantName: { type: String, default: 'Lokal' },
     restaurantPhone: { type: String, default: '' },
     restaurantAddress: { type: String, default: '' },
+    restaurantNip: { type: String, default: '' },
     minOrderAmount: { type: [Number, String], default: 40.00 },
     isEcommerceActive: { type: Boolean, default: true },
     freeDeliveryEnabled: { type: Boolean, default: false },
@@ -269,6 +270,7 @@ const handleCheckoutModules = async () => {
                     :restaurant-name="restaurantName"
                     :restaurant-phone="restaurantPhone"
                     :restaurant-address="restaurantAddress"
+                    :restaurant-nip="restaurantNip"
                     :min-order-amount="minOrderAmount"
                     :is-ecommerce-active="isEcommerceActive"
                     :free-delivery-enabled="freeDeliveryEnabled"

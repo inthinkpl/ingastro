@@ -26,6 +26,7 @@ use App\Http\Controllers\Admin\PyszneIntegrationController;
 use App\Http\Controllers\Admin\LocationController;
 
 use App\Http\Controllers\Manager\ProductController;
+use App\Http\Controllers\Manager\ProductOptionGroupController;
 use App\Http\Controllers\Manager\DeliveryZoneController;
 use App\Http\Controllers\Manager\LoyaltyAdminController;
 use App\Http\Controllers\InventoryController;
@@ -309,7 +310,7 @@ Route::middleware([
                 Route::delete('/promotions/{promotion}', [PromotionController::class, 'destroy'])->name('promotions.destroy');
             });
 
-            // 🍕 Kreator produktów karty dań i receptury BOM
+            // 🍕 Kreator produktów karty dań, grup opcji wyboru i receptury BOM
             Route::middleware('permission:products.manage')->group(function () {
                 Route::get('/products', [ProductController::class, 'index'])->name('products.index');
                 Route::post('/products', [ProductController::class, 'store'])->name('products.store');
@@ -318,6 +319,11 @@ Route::middleware([
 
                 Route::post('/products/{product}/variants', [ProductController::class, 'storeVariant'])->name('products.variants.store');
                 Route::delete('/products/variants/{variant}', [ProductController::class, 'destroyVariant'])->name('products.variants.destroy');
+
+                // Szablony wymaganych i opcjonalnych grup wyboru (np. Wybór mięsa, Wybór sosu)
+                Route::post('/option-groups', [ProductOptionGroupController::class, 'store'])->name('option_groups.store');
+                Route::put('/option-groups/{optionGroup}', [ProductOptionGroupController::class, 'update'])->name('option_groups.update');
+                Route::delete('/option-groups/{optionGroup}', [ProductOptionGroupController::class, 'destroy'])->name('option_groups.destroy');
 
                 Route::middleware(['feature:inventory_bom'])->group(function () {
                     Route::post('/products/variants/{variant}/recipe', [ProductController::class, 'saveRecipe'])->name('products.save_recipe');

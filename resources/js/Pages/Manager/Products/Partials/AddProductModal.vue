@@ -1,11 +1,12 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { Plus, X, Upload, Trash2, Wand2 } from 'lucide-vue-next';
+import { Plus, X, Upload, Trash2, Wand2, ListChecks } from 'lucide-vue-next';
 
 const props = defineProps({
     isOpen: Boolean,
-    categories: Array
+    categories: Array,
+    optionGroups: { type: Array, default: () => [] }
 });
 
 const emit = defineEmits(['close']);
@@ -16,6 +17,14 @@ const VARIANT_PRESETS = {
     'Pizza': [
         { size_name: 'Mała (32cm)', weight: '420g', price: 28.00 },
         { size_name: 'Duża (42cm)', weight: '680g', price: 38.00 }
+    ],
+    'Kebab': [
+        { size_name: 'Mały', weight: '350g', price: 22.00 },
+        { size_name: 'Duży', weight: '500g', price: 28.00 }
+    ],
+    'Burgery': [
+        { size_name: 'Pojedynczy', weight: '340g', price: 29.00 },
+        { size_name: 'Podwójny', weight: '500g', price: 39.00 }
     ],
     'Makarony': [
         { size_name: 'Porcja Standard', weight: '350g', price: 32.00 },
@@ -58,11 +67,21 @@ const addForm = useForm({
     allergens: '',
     image: null,
     is_active: true,
+    option_group_ids: [],
     variants: [
         { size_name: 'Mała (32cm)', weight: '420g', price: 28.00 },
         { size_name: 'Duża (42cm)', weight: '680g', price: 38.00 }
     ]
 });
+
+const toggleOptionGroup = (groupId) => {
+    const idx = addForm.option_group_ids.indexOf(groupId);
+    if (idx === -1) {
+        addForm.option_group_ids.push(groupId);
+    } else {
+        addForm.option_group_ids.splice(idx, 1);
+    }
+};
 
 watch(() => addForm.category, (newCategory) => {
     if (newCategory && VARIANT_PRESETS[newCategory]) {
@@ -110,6 +129,7 @@ const removeVariantRow = (index) => {
 const handleClose = () => {
     isCustomCategory.value = false;
     addForm.reset();
+    addForm.option_group_ids = [];
     addForm.clearErrors();
     emit('close');
 };
@@ -121,6 +141,7 @@ const submitAdd = () => {
         onSuccess: () => {
             isCustomCategory.value = false;
             addForm.reset();
+            addForm.option_group_ids = [];
             emit('close');
         },
         onError: (errors) => {
@@ -152,7 +173,7 @@ const submitAdd = () => {
                     <input 
                         v-model="addForm.name" 
                         type="text" 
-                        placeholder="np. Spaghetti Carbonara / Pizza Capricciosa" 
+                        placeholder="np. Kebab w bułce / Pizza Capricciosa" 
                         class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 font-medium focus:border-red-500 focus:outline-none transition" 
                         required 
                     />
@@ -274,6 +295,40 @@ const submitAdd = () => {
                         <Plus class="w-3.5 h-3.5 text-amber-500" />
                         <span>Dodaj kolejny wariant / rozmiar</span>
                     </button>
+                </div>
+
+                <!-- GRUPY OPCJI WYBORU (NP. MIĘSO, SOSY) -->
+                <div v-if="optionGroups.length > 0" class="space-y-2 border-b border-slate-100 dark:border-slate-800 pb-3">
+                    <label class="block font-bold text-amber-600 dark:text-amber-500 uppercase flex items-center gap-1.5">
+                        <ListChecks class="w-3.5 h-3.5" />
+                        <span>Wymagane i opcjonalne grupy wyboru przy zamówieniu</span>
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <label
+                            v-for="group in optionGroups"
+                            :key="group.id"
+                            :class="addForm.option_group_ids.includes(group.id)
+                                ? 'bg-amber-500/15 border-amber-500 text-slate-900 dark:text-white'
+                                : 'bg-slate-50 dark:bg-[#0B0F19] border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'"
+                            class="p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition"
+                        >
+                            <div class="flex items-center gap-2 min-w-0">
+                                <input
+                                    type="checkbox"
+                                    :checked="addForm.option_group_ids.includes(group.id)"
+                                    @change="toggleOptionGroup(group.id)"
+                                    class="rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 h-4 w-4 cursor-pointer"
+                                />
+                                <span class="font-bold truncate">{{ group.name }}</span>
+                            </div>
+                            <span
+                                :class="group.is_required ? 'text-red-500' : 'text-slate-400'"
+                                class="text-[9px] uppercase font-black shrink-0"
+                            >
+                                {{ group.is_required ? 'Wymagane' : 'Opcja' }}
+                            </span>
+                        </label>
+                    </div>
                 </div>
 
                 <!-- OPIS DANIA -->

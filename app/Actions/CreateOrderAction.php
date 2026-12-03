@@ -3,9 +3,11 @@
 namespace App\Actions;
 
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\ProductVariant;
+use App\Models\ProductOption;
 use App\Models\Ingredient;
 use App\Models\DiscountCode;
 use App\Models\LoyaltyAccount;
@@ -33,11 +35,83 @@ class CreateOrderAction
     }
 
     /**
-     * Wykonuje pełny potok zapisu zamówienia oraz aktualizacji magazynu, promocji i programu lojalnościowego.
+     * Waliduje wymagane grupy opcji dla produktu (np. Mięso, Sos) i zwraca snapshot oraz łączną dopłatę.
      *
-     * @param array $data Dane wejściowe
-     * @return Order
-     * @throws Exception
+     * @return array{snapshot: array, extra_price: float}
+     */
+    private function resolveSelectedOptions(ProductVariant $variant, array $selectedOptionIds): array
+    {
+        $product = $variant->product;
+        if (!$product) {
+            return ['snapshot' => [], 'extra_price' => 0.00];
+        }
+
+        $product->loadMissing('activeOptionGroups.activeOptions');
+        $groups = $product->activeOptionGroups;
+
+        if ($groups->isEmpty()) {
+            return ['snapshot' => [], 'extra_price' => 0.00];
+        }
+
+        $selectedIds = collect($selectedOptionIds)
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $snapshot = [];
+        $extraPrice = 0.00;
+
+        foreach ($groups as $group) {
+            $validOptions = $group->activeOptions->keyBy('id');
+            $chosenInGroup = $selectedIds
+                ->filter(fn ($id) => $validOptions->has($id))
+                ->map(fn ($id) => $validOptions->get($id))
+                ->values();
+
+            $count = $chosenInGroup->count();
+            $minRequired = $group->is_required ? max(1, (int) $group->min_selections) : 0;
+
+            if ($count < $minRequired) {
+                throw ValidationException::withMessages([
+                    'items' => "Produkt \"{$product->name}\" wymaga wyboru opcji z grupy: {$group->name}.",
+                ]);
+            }
+
+            if ($group->selection_type === 'single' && $count > 1) {
+                throw ValidationException::withMessages([
+                    'items' => "W grupie \"{$group->name}\" dla produktu \"{$product->name}\" można wybrać tylko jedną opcję.",
+                ]);
+            }
+
+            if ($group->max_selections !== null && $count > (int) $group->max_selections) {
+                throw ValidationException::withMessages([
+                    'items' => "W grupie \"{$group->name}\" dla produktu \"{$product->name}\" można wybrać maksymalnie {$group->max_selections} opcji.",
+                ]);
+            }
+
+            foreach ($chosenInGroup as $option) {
+                /** @var ProductOption $option */
+                $optPrice = (float) $option->price_modifier;
+                $extraPrice += $optPrice;
+
+                $snapshot[] = [
+                    'group_id'   => $group->id,
+                    'group_name' => $group->name,
+                    'option_id'  => $option->id,
+                    'name'       => $option->name,
+                    'price'      => round($optPrice, 2),
+                ];
+            }
+        }
+
+        return [
+            'snapshot'    => $snapshot,
+            'extra_price' => round($extraPrice, 2),
+        ];
+    }
+
+    /**
+     * Wykonuje pełny potok zapisu zamówienia oraz aktualizacji magazynu, promocji i programu lojalnościowego.
      */
     public function execute(array $data): Order
     {
@@ -55,6 +129,7 @@ class CreateOrderAction
                 'user_id'          => $data['user_id'] ?? null,
                 'phone'            => $data['phone'] ?? null,
                 'type'             => $data['type'],
+                'location_id'      => $data['location_id'] ?? null,
                 'table_number'     => $data['table_number'] ?? null,
                 'status'           => $initialStatus,
                 'payment_method'   => $data['payment_method'] ?? 'gotówka',
@@ -72,9 +147,19 @@ class CreateOrderAction
             $totalPrice = 0.00;
             $itemsForPromo = [];
 
-            // 2. Przetwarzamy pozycje z koszyka wraz ze snapshotem VAT, PTU oraz dopłatami za składniki EXTRA
+            // 2. Przetwarzamy pozycje z koszyka wraz ze snapshotem VAT, PTU, wymaganymi opcjami i składnikami EXTRA
             foreach ($data['items'] as $itemData) {
-                $variant = ProductVariant::with(['ingredients', 'product'])->findOrFail($itemData['product_variant_id']);
+                $variant = ProductVariant::with(['ingredients', 'product.activeOptionGroups.activeOptions'])
+                    ->findOrFail($itemData['product_variant_id']);
+
+                // Walidacja i rozliczenie opcji wyboru (np. Mięso, Sos)
+                $rawSelectedOptions = $itemData['selected_options'] ?? $itemData['option_ids'] ?? [];
+                $selectedOptionIds = collect($rawSelectedOptions)->map(function ($entry) {
+                    return is_array($entry) ? ($entry['option_id'] ?? $entry['id'] ?? null) : $entry;
+                })->filter()->values()->all();
+
+                $optionsResult = $this->resolveSelectedOptions($variant, $selectedOptionIds);
+
                 $modifiers = $bomActive ? ($itemData['modifiers'] ?? []) : [];
 
                 $extrasUnitPrice = 0.00;
@@ -96,7 +181,7 @@ class CreateOrderAction
                     }
                 }
 
-                $unitPrice = round((float) $variant->price + $extrasUnitPrice, 2);
+                $unitPrice = round((float) $variant->price + $optionsResult['extra_price'] + $extrasUnitPrice, 2);
                 $subtotal = round($unitPrice * $itemData['quantity'], 2);
                 $totalPrice += $subtotal;
 
@@ -109,6 +194,7 @@ class CreateOrderAction
                     'subtotal'           => $subtotal,
                     'vat_rate'           => $vatRate,
                     'fiscal_ptu'         => $fiscalPtu,
+                    'selected_options'   => !empty($optionsResult['snapshot']) ? $optionsResult['snapshot'] : null,
                 ]);
 
                 $itemsForPromo[] = [
@@ -169,7 +255,7 @@ class CreateOrderAction
             ]);
 
             // 5. PROGRAM LOJALNOŚCIOWY – NALICZANIE I REJESTRACJA PUNKTÓW
-            if (!empty($data['phone'])) {
+            if (!empty($data['phone']) && class_exists(LoyaltyAccount::class) && class_exists(LoyaltySetting::class)) {
                 $cleanPhone = preg_replace('/[^0-9]/', '', $data['phone']);
                 if (strlen($cleanPhone) >= 9) {
                     $setting = LoyaltySetting::first();
@@ -267,7 +353,7 @@ class CreateOrderAction
                 if ($isEcommerce || $isForcedByWaiter) {
                     $lockedIngredient->update(['stock_local' => 0]);
                 } else {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
+                    throw ValidationException::withMessages([
                         'missing_ingredient' => $lockedIngredient->name
                     ]);
                 }
