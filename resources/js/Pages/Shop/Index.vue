@@ -16,6 +16,7 @@ import ModifierModal from '@/Components/Shop/ModifierModal.vue';
 import ProductOptionsModal from '@/Components/Shop/ProductOptionsModal.vue';
 import CartSidebar from '@/Components/Shop/CartSidebar.vue';
 import ContactSection from '@/Components/Shop/ContactSection.vue';
+import CookieBanner from '@/Components/CookieBanner.vue';
 
 const props = defineProps({
     hasEcommerceModule: { type: Boolean, default: true },
@@ -132,8 +133,9 @@ const privacyPolicyContent = computed(() => {
 
     return `1. Administratorem Twoich danych osobowych jest ${brandName.value}${address ? ` (${address})` : ''}.
 2. Dane podane podczas składania zamówienia (numer telefonu, adres dostawy, historia zamówień) przetwarzane są wyłącznie w celu realizacji zamówienia, dostawy oraz obsługi programu lojalnościowego.
-3. Kontakt z Administratorem w sprawach ochrony danych osobowych możliwy jest${email ? ` pod adresem e-mail: ${email}` : ''}${phone ? ` lub telefonicznie: ${phone}` : ''}.
-4. Masz prawo dostępu do swoich danych, ich sprostowania, usunięcia lub ograniczenia przetwarzania.`;
+3. Strona wykorzystuje pliki cookies oraz pamięć lokalną przeglądarki (localStorage / sessionStorage) w celu zapewnienia bezpieczeństwa sesji, zapamiętania zawartości koszyka, numeru stolika QR oraz ustawień prywatności.
+4. Kontakt z Administratorem w sprawach ochrony danych osobowych możliwy jest${email ? ` pod adresem e-mail: ${email}` : ''}${phone ? ` lub telefonicznie: ${phone}` : ''}.
+5. Masz prawo dostępu do swoich danych, ich sprostowania, usunięcia lub ograniczenia przetwarzania.`;
 });
 </script>
 
@@ -548,6 +550,12 @@ const privacyPolicyContent = computed(() => {
             :theme-mode="activeThemeMode"
             @close="isOptionsModalOpen = false"
             @confirm="handleConfirmOptions"
+        />
+
+        <!-- BANER INFORMACYJNY COOKIES -->
+        <CookieBanner
+            :theme-mode="activeThemeMode"
+            @open-privacy="isPrivacyModalOpen = true"
         />
 
     </div>

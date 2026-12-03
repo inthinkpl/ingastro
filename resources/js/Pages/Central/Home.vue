@@ -7,6 +7,7 @@ import {
     Building2, Store, Coffee, Pizza, Flame, Check, Layers, Share2, QrCode,
     TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X
 } from 'lucide-vue-next';
+import CookieBanner from '@/Components/CookieBanner.vue';
 
 // Kompletna lista modułów w ofercie z cenami dla każdego typu gastronomii
 const modules = ref([
@@ -796,12 +797,12 @@ const scrollToSection = (id) => {
             </div>
 
             <div class="max-w-7xl mx-auto px-6 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-                <div>&copy; 2026 InGastro. Kompleksowe rozwiązania dla gastronomii małej i dużej.</div>
+                <div>&copy; {{ new Date().getFullYear() }} InGastro. Kompleksowe rozwiązania dla gastronomii małej i dużej.</div>
                 <div class="flex items-center space-x-6">
-                    <button type="button" @click="legalModalType = 'terms'" class="hover:text-amber-600 underline cursor-pointer">
+                    <button type="button" @click="legalModalType = 'terms'" class="hover:text-amber-600 underline cursor-pointer font-semibold">
                         Regulamin usługi
                     </button>
-                    <button type="button" @click="legalModalType = 'privacy'" class="hover:text-amber-600 underline cursor-pointer">
+                    <button type="button" @click="legalModalType = 'privacy'" class="hover:text-amber-600 underline cursor-pointer font-semibold">
                         Polityka Prywatności (RODO)
                     </button>
                 </div>
@@ -810,28 +811,67 @@ const scrollToSection = (id) => {
 
         <!-- MODAL REGULAMINU / POLITYKI PRYWATNOŚCI -->
         <div v-if="legalModalType" class="fixed inset-0 bg-slate-950/75 flex items-center justify-center p-4 backdrop-blur-sm z-50">
-            <div class="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-2xl shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="bg-white border border-slate-200 rounded-2xl p-6 w-full max-w-3xl shadow-2xl flex flex-col max-h-[85vh]">
                 <div class="border-b border-slate-200 pb-3 mb-4 flex justify-between items-center">
                     <h3 class="text-sm font-black text-slate-900 uppercase tracking-wider">
-                        {{ legalModalType === 'terms' ? 'Regulamin świadczenia usług InGastro SaaS' : 'Polityka Prywatności i Ochrony Danych (RODO)' }}
+                        {{ legalModalType === 'terms' ? 'Regulamin świadczenia usług InGastro SaaS' : 'Polityka Prywatności i Plików Cookies (RODO)' }}
                     </h3>
                     <button type="button" @click="legalModalType = null" class="text-slate-400 hover:text-slate-800 cursor-pointer">
                         <X class="w-5 h-5" />
                     </button>
                 </div>
 
-                <div class="overflow-y-auto pr-2 text-xs sm:text-sm text-slate-600 leading-relaxed space-y-3 flex-1">
+                <div class="overflow-y-auto pr-2 text-xs sm:text-sm text-slate-600 leading-relaxed space-y-4 flex-1">
                     <template v-if="legalModalType === 'terms'">
-                        <p><strong>1. Postanowienia ogólne:</strong> System InGastro SaaS udostępniany jest w modelu chmurowym (Software as a Service) dla podmiotów prowadzących działalność gastronomiczną.</p>
-                        <p><strong>2. Okres próbny (Trial):</strong> Każdy nowy lokal otrzymuje 14-dniowy bezpłatny okres testowy bez obowiązku podawania danych karty płatniczej.</p>
-                        <p><strong>3. Rozliczenia modułowe:</strong> Po okresie próbnym Usługobiorca samodzielnie komponuje zestaw aktywnych modułów i opłaca abonament w cyklu miesięcznym. Brak jest opłat prowizyjnych od wartości zamówień realizowanych przez lokal.</p>
-                        <p><strong>4. Rezygnacja:</strong> Usługobiorca może w dowolnym momencie zrezygnować z przedłużenia subskrypcji na kolejny okres rozliczeniowy.</p>
+                        <p class="font-bold text-slate-900">§ 1. Postanowienia ogólne i definicje</p>
+                        <p>1. Niniejszy Regulamin określa zasady korzystania z aplikacji internetowej InGastro dostępnej w modelu SaaS (Software as a Service) pod adresem <strong>https://ingastro.pl</strong>, świadczonej przez <strong>Mariusz Niewiński Existcode, Józefowo 40 16-420 Raczki, NIP:9661789012</strong> (dalej: „Usługodawca”).</p>
+                        <p>2. Usługi świadczone są wyłącznie na rzecz przedsiębiorców w rozumieniu art. 43¹ Kodeksu cywilnego prowadzących działalność gospodarczą (dalej: „Usługobiorca” lub „Kontrahent”).</p>
+                        <p>3. System obejmuje moduły chmurowe wspierające obsługę lokalu gastronomicznego, w tym w szczególności: POS, KDS, E-Commerce, QR Menu, dostawy, magazyn i receptury BOM, program lojalnościowy, RCP, integracje z portalami zamówień oraz obsługę wielu lokali.</p>
+
+                        <p class="font-bold text-slate-900">§ 2. Wymagania techniczne</p>
+                        <p>1. Do korzystania z Systemu niezbędne jest urządzenie z dostępem do Internetu, aktualna przeglądarka internetowa z obsługą JavaScript, plików cookies oraz mechanizmu localStorage, a także aktywny adres e-mail.</p>
+                        <p>2. Współpraca z urządzeniami zewnętrznymi (np. drukarki fiskalne Posnet, Novitus, Elzab przez lokalny mostek LAN/USB, drukarki bonowe 80 mm) wymaga posiadania kompatybilnego sprzętu po stronie Usługobiorcy.</p>
+
+                        <p class="font-bold text-slate-900">§ 3. Rejestracja Konta i okres próbny (Trial)</p>
+                        <p>1. Zawarcie umowy następuje z chwilą utworzenia Konta w Systemie poprzez formularz rejestracyjny.</p>
+                        <p>2. Nowy Usługobiorca otrzymuje 14-dniowy bezpłatny okres próbny bez konieczności podawania danych karty płatniczej. Po jego zakończeniu dalsze korzystanie z Systemu wymaga wyboru płatnego zestawu modułów i opłacenia abonamentu.</p>
+                        <p>3. Usługobiorca odpowiada za poufność danych logowania oraz za działania pracowników i współpracowników, którym nadał dostęp do Konta.</p>
+
+                        <p class="font-bold text-slate-900">§ 4. Opłaty modułowe i rozliczenia</p>
+                        <p>1. Wysokość miesięcznej opłaty abonamentowej zależy wyłącznie od zestawu modułów wybranych przez Usługobiorcę zgodnie z aktualnym Cennikiem. Usługodawca nie pobiera prowizji od wartości sprzedaży realizowanej przez lokal Usługobiorcy.</p>
+                        <p>2. Opłaty pobierane są z góry za miesięczny okres rozliczeniowy na podstawie faktury VAT wystawianej i przesyłanej drogą elektroniczną.</p>
+                        <p>3. W przypadku braku płatności w terminie Usługodawca może zawiesić dostęp do płatnych modułów po uprzednim wezwaniu drogą e-mailową z wyznaczeniem dodatkowego 7-dniowego terminu.</p>
+
+                        <p class="font-bold text-slate-900">§ 5. Licencja i obowiązki Usługobiorcy</p>
+                        <p>1. Usługodawca udziela Usługobiorcy niewyłącznej, niezbywalnej licencji na korzystanie z Systemu na potrzeby własnej działalności gospodarczej na czas trwania umowy.</p>
+                        <p>2. Usługobiorca ponosi wyłączną odpowiedzialność za treść publikowanej oferty gastronomicznej, ceny, wykaz alergenów (Rozporządzenie UE 1169/2011), własny regulamin sklepu dla klientów końcowych oraz prawidłowe stosowanie stawek VAT i obowiązków fiskalnych.</p>
+
+                        <p class="font-bold text-slate-900">§ 6. Powierzenie przetwarzania danych (RODO)</p>
+                        <p>1. W zakresie danych osobowych klientów lokalu (m.in. numery telefonów, adresy dostaw, historia zamówień) administratorem danych jest Usługobiorca, a Usługodawca działa jako podmiot przetwarzający w rozumieniu art. 28 RODO.</p>
+                        <p>2. Dane każdego lokalu przechowywane są w odizolowanej bazie danych z wykorzystaniem szyfrowanej transmisji SSL oraz kopii zapasowych.</p>
+
+                        <p class="font-bold text-slate-900">§ 7. Rozwiązanie umowy i reklamacje</p>
+                        <p>1. Usługobiorca może zrezygnować z subskrypcji w dowolnym momencie ze skutkiem na koniec opłaconego okresu rozliczeniowego.</p>
+                        <p>2. Reklamacje dotyczące działania Systemu można zgłaszać na adres <strong>kontakt@ingastro.pl</strong>. Usługodawca rozpatruje je w terminie do 14 dni roboczych.</p>
                     </template>
+
                     <template v-else>
-                        <p><strong>1. Administrator danych:</strong> Administratorem danych osobowych przetwarzanych w związku z rejestracją i obsługą konta w serwisie InGastro SaaS jest operator platformy InGastro (kontakt: kontakt@ingastro.pl).</p>
-                        <p><strong>2. Zakres i cel przetwarzania:</strong> Dane podane przy rejestracji lokalu (nazwa firmy, NIP, adres e-mail, numer telefonu) przetwarzane są wyłącznie w celu utworzenia i utrzymania konta w systemie, wystawiania faktur VAT oraz wsparcia technicznego.</p>
-                        <p><strong>3. Izolacja baz danych:</strong> Dane klientów końcowych każdego lokalu przechowywane są w odizolowanej bazie tenanta, a właściciel lokalu pozostaje odrębnym administratorem danych swoich gości.</p>
-                        <p><strong>4. Prawa użytkownika:</strong> Przysługuje Ci prawo dostępu do swoich danych, ich sprostowania, usunięcia oraz ograniczenia przetwarzania.</p>
+                        <p class="font-bold text-slate-900">1. Administrator Danych Osobowych</p>
+                        <p>Administratorem danych osobowych zbieranych za pośrednictwem serwisu i platformy InGastro SaaS jest <strong>Mariusz Niewiński Existcode, Józefowo 40 16-420 Raczki, NIP:9661789012</strong>, kontakt e-mail: <strong>kontakt@ingastro.pl</strong>.</p>
+
+                        <p class="font-bold text-slate-900">2. Cele i podstawy przetwarzania danych</p>
+                        <p>• <strong>Założenie i obsługa Konta SaaS oraz realizacja umowy</strong> (dane firmy, NIP, adres e-mail, numer telefonu, dane użytkowników panelu) – art. 6 ust. 1 lit. b RODO.</p>
+                        <p>• <strong>Wystawianie faktur VAT i obowiązki księgowo-podatkowe</strong> – art. 6 ust. 1 lit. c RODO (przez okres 5 lat od końca roku podatkowego).</p>
+                        <p>• <strong>Obsługa zapytań, wsparcie techniczne (Helpdesk) oraz bezpieczeństwo systemu i dochodzenie roszczeń</strong> (adres IP, logi zdarzeń) – art. 6 ust. 1 lit. f RODO (prawnie uzasadniony interes Administratora).</p>
+
+                        <p class="font-bold text-slate-900">3. Dane klientów lokali gastronomicznych (rola Procesora)</p>
+                        <p>W odniesieniu do danych klientów końcowych składających zamówienia w lokalach korzystających z systemu InGastro, administratorem danych jest właściwy lokal gastronomiczny (Kontrahent), natomiast operator platformy InGastro przetwarza te dane wyłącznie w jego imieniu jako podmiot przetwarzający (art. 28 RODO).</p>
+
+                        <p class="font-bold text-slate-900">4. Odbiorcy danych i Twoje prawa</p>
+                        <p>Dane mogą być powierzane wyłącznie zaufanym podmiotom technologicznym (hosting na terenie EOG, bramki SMS/e-mail, operatorzy płatności, biuro rachunkowe). Przysługuje Ci prawo dostępu do danych, ich sprostowania, usunięcia, ograniczenia przetwarzania, przenoszenia danych, wniesienia sprzeciwu oraz złożenia skargi do Prezesa Urzędu Ochrony Danych Osobowych (PUODO).</p>
+
+                        <p class="font-bold text-slate-900">5. Pliki Cookies i pamięć lokalna (localStorage)</p>
+                        <p>Serwis oraz aplikacja wykorzystują pliki cookies i pamięć lokalną przeglądarki w celu utrzymania sesji logowania, zabezpieczenia formularzy przed atakami CSRF, zapamiętania wybranych opcji w kalkulatorze cennika oraz zapisania Twojej decyzji dotyczącej zgody na pliki cookies. Ustawieniami cookies możesz zarządzać z poziomu banera na stronie oraz w ustawieniach swojej przeglądarki internetowej.</p>
                     </template>
                 </div>
 
@@ -846,6 +886,12 @@ const scrollToSection = (id) => {
                 </div>
             </div>
         </div>
+
+        <!-- BANER INFORMACYJNY COOKIES -->
+        <CookieBanner
+            theme-mode="light"
+            @open-privacy="legalModalType = 'privacy'"
+        />
 
     </div>
 </template>
