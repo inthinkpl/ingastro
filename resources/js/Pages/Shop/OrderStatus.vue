@@ -270,6 +270,9 @@ const getItemLineTotal = (item) => {
                             </span>
                         </p>
                         <p class="text-xs text-emerald-400 font-mono font-bold pt-1 border-t border-slate-850 mt-1">
+                            <span v-if="Number(order.packaging_cost || 0) > 0" class="block text-slate-400 font-normal">
+                                Opakowanie: {{ Number(order.packaging_cost).toFixed(2) }} zł
+                            </span>
                             Suma: {{ (Number(order.total_price) || 0).toFixed(2) }} zł
                         </p>
                     </div>

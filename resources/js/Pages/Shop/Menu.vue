@@ -23,6 +23,7 @@ const props = defineProps({
     ingredients: { type: Array, default: () => [] },
     minOrderAmount: { type: Number, default: 40.00 },
     freeDeliverySettings: { type: Object, default: () => ({ enabled: true, minAmount: 60.00 }) },
+    packagingFeeSettings: { type: Object, default: () => ({ enabled: false, amount: 0 }) },
     upsellSettings: { type: Object, default: () => ({ enabled: true }) },
     halfHalfSettings: { type: Object, default: () => ({ enabled: true }) }
 });
@@ -269,6 +270,7 @@ const defaultPrivacyText = computed(() => {
                         :products="products"
                         :min-order-amount="minOrderAmount"
                         :free-delivery-settings="freeDeliverySettings"
+                        :packaging-fee-settings="packagingFeeSettings"
                         :upsell-settings="upsellSettings"
                         :has-online-payment="hasOnlinePayment"
                         :theme-mode="activeThemeMode"

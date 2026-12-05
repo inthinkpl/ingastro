@@ -128,6 +128,8 @@ class SettingsController extends Controller
             'restaurantAddress'     => SystemSetting::get('restaurant_address', ''),
             'restaurantNip'         => SystemSetting::get('restaurant_nip', ''),
             'minOrderAmount'        => (float) SystemSetting::get('min_order_amount', 40.00),
+            'packagingFeeEnabled'   => filter_var(SystemSetting::get('packaging_fee_enabled', '0'), FILTER_VALIDATE_BOOLEAN),
+            'packagingFeeAmount'    => (float) SystemSetting::get('packaging_fee_amount', 0),
 
             'isEcommerceActive'     => filter_var(SystemSetting::get('is_ecommerce_active', '1'), FILTER_VALIDATE_BOOLEAN),
             'freeDeliveryEnabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '0'), FILTER_VALIDATE_BOOLEAN),
@@ -177,6 +179,8 @@ class SettingsController extends Controller
             'payment_gateway'          => 'nullable|string|in:simulation,payu,stripe',
             'payu_env'                 => 'nullable|string|in:sandbox,production',
             'min_order_amount'         => 'required|numeric|min:0',
+            'packaging_fee_enabled'    => 'required|boolean',
+            'packaging_fee_amount'     => 'required|numeric|min:0|max:9999.99',
             'is_ecommerce_active'      => 'required|boolean',
             'free_delivery_enabled'    => 'required|boolean',
             'free_delivery_min_amount' => 'required|numeric|min:0',
@@ -191,6 +195,7 @@ class SettingsController extends Controller
         $booleanKeys = [
             'is_ecommerce_active',
             'free_delivery_enabled',
+            'packaging_fee_enabled',
             'upsell_enabled',
             'half_half_enabled',
         ];

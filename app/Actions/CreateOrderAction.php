@@ -12,6 +12,7 @@ use App\Models\Ingredient;
 use App\Models\DiscountCode;
 use App\Models\LoyaltyAccount;
 use App\Models\LoyaltySetting;
+use App\Models\SystemSetting;
 use App\Services\PromotionService;
 use Illuminate\Support\Facades\DB;
 use Exception;
@@ -122,6 +123,10 @@ class CreateOrderAction
 
             $initialStatus = $isOnlinePayment ? 'oczekuje na płatność' : 'nowe';
             $bomActive = $this->hasBomModule();
+            $packagingCost = in_array($data['type'], ['wynos', 'dostawa'], true)
+                && filter_var(SystemSetting::get('packaging_fee_enabled', '0'), FILTER_VALIDATE_BOOLEAN)
+                    ? round((float) SystemSetting::get('packaging_fee_amount', 0), 2)
+                    : 0.00;
 
             // 1. Tworzymy zamówienie w bazie wraz z uwagami i numerem NIP
             $order = Order::create([
@@ -141,6 +146,7 @@ class CreateOrderAction
                 'source'           => $data['source'] ?? ($data['type'] === 'lokal' && !auth()->check() ? 'qr_table' : null),
                 'notes'            => $data['notes'] ?? null,
                 'nip'              => !empty($data['nip']) ? preg_replace('/[^0-9A-Za-z]/', '', $data['nip']) : null,
+                'packaging_cost'   => $packagingCost,
                 'total_price'      => 0.00,
             ]);
 
@@ -251,7 +257,7 @@ class CreateOrderAction
             $order->update([
                 'discount_amount'  => $totalDiscount,
                 'loyalty_discount' => $loyaltyDiscount,
-                'total_price'      => $finalPrice,
+                'total_price'      => round($finalPrice + $packagingCost, 2),
             ]);
 
             // 5. PROGRAM LOJALNOŚCIOWY – NALICZANIE I REJESTRACJA PUNKTÓW

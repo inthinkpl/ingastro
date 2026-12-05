@@ -113,6 +113,11 @@ const emit = defineEmits(['close', 'update-status', 'fiscalize']);
                 </div>
             </div>
 
+            <div v-if="Number(order.packaging_cost || 0) > 0" class="flex justify-between items-center text-xs text-slate-600 dark:text-slate-400">
+                <span>Opłata za opakowanie:</span>
+                <span class="font-mono font-bold">{{ Number(order.packaging_cost).toFixed(2) }} zł</span>
+            </div>
+
             <!-- RAZEM DO ZAPŁATY -->
             <div class="bg-slate-50 dark:bg-[#0B0F19] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex justify-between items-center">
                 <div>

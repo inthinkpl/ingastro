@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { Link } from '@inertiajs/vue3';
 import axios from 'axios';
 import { Gift, Percent, Tag, Sparkles } from 'lucide-vue-next';
@@ -9,15 +9,23 @@ const props = defineProps({
     hasEcommerce: { type: Boolean, default: true },
     themeMode: { type: String, default: 'dark' },
     cmsSettings: { type: Object, default: () => ({}) },
-    brandName: { type: String, default: 'Nasz Lokal' }
+    brandName: { type: String, default: 'Nasz Lokal' },
+    promotions: { type: Array, default: () => [] }
 });
 
 defineEmits(['scroll-to-menu']);
 
 const isLight = computed(() => props.themeMode === 'light');
 
-const promotions = ref([]);
-const isLoading = ref(true);
+const promoList = ref(props.promotions || []);
+const isLoading = ref(!props.promotions || props.promotions.length === 0);
+
+watch(() => props.promotions, (newVal) => {
+    if (Array.isArray(newVal) && newVal.length > 0) {
+        promoList.value = newVal;
+        isLoading.value = false;
+    }
+});
 
 const heroImageUrl = computed(() => {
     return props.cmsSettings?.hero_image_path
@@ -27,9 +35,11 @@ const heroImageUrl = computed(() => {
 onMounted(async () => {
     try {
         const response = await axios.get(route('promotions.public'));
-        promotions.value = response.data || [];
+        if (Array.isArray(response.data)) {
+            promoList.value = response.data;
+        }
     } catch (e) {
-        promotions.value = [];
+        // Zachowaj promocje przekazane z propsów w razie błędu sieci
     } finally {
         isLoading.value = false;
     }
@@ -122,9 +132,9 @@ onMounted(async () => {
                         </span>
                     </div>
                     
-                    <div v-if="!isLoading && promotions.length > 0" class="space-y-3">
+                    <div v-if="!isLoading && promoList.length > 0" class="space-y-3">
                         <div 
-                            v-for="promo in promotions" 
+                            v-for="promo in promoList" 
                             :key="promo.id" 
                             :class="isLight
                                 ? 'bg-white/95 border-slate-200 shadow-lg hover:border-amber-500'
@@ -171,7 +181,7 @@ onMounted(async () => {
                     </div>
 
                     <div
-                        v-else-if="!isLoading && promotions.length === 0"
+                        v-else-if="!isLoading && promoList.length === 0"
                         :class="isLight
                             ? 'bg-white/95 border-slate-200 shadow-lg'
                             : 'bg-slate-900/80 border-slate-800 shadow-xl'"

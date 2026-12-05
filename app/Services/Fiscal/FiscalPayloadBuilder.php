@@ -63,6 +63,19 @@ class FiscalPayloadBuilder
             ];
         }
 
+        if ((float) ($order->packaging_cost ?? 0) > 0) {
+            $packagingGross = round((float) $order->packaging_cost, 2);
+            $lines[] = [
+                'name'       => 'Opakowanie',
+                'full_name'  => 'Opłata za opakowanie',
+                'quantity'   => 1,
+                'unit_price' => $packagingGross,
+                'total'      => $packagingGross,
+                'vat_rate'   => 23.00,
+                'ptu'        => 'A',
+            ];
+        }
+
         return [
             'protocol'       => $protocol,
             'order_id'       => $order->id,

@@ -30,6 +30,7 @@ class Order extends Model
         'phone',
         'delivery_address',
         'delivery_cost',
+        'packaging_cost',
         'discount_amount',
         'loyalty_discount',
         'total_price',
@@ -49,6 +50,7 @@ class Order extends Model
         'fiscalized_at'    => 'datetime',
         'total_price'      => 'decimal:2',
         'delivery_cost'    => 'decimal:2',
+        'packaging_cost'   => 'decimal:2',
         'discount_amount'  => 'decimal:2',
         'loyalty_discount' => 'decimal:2',
     ];

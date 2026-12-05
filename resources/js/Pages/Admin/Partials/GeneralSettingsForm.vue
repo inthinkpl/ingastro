@@ -8,6 +8,8 @@ const props = defineProps({
     restaurantAddress: { type: String, default: '' },
     restaurantNip: { type: String, default: '' },
     minOrderAmount: { type: [Number, String], default: 40.00 },
+    packagingFeeEnabled: { type: Boolean, default: false },
+    packagingFeeAmount: { type: [Number, String], default: 0 },
     isEcommerceActive: { type: Boolean, default: true },
     freeDeliveryEnabled: { type: Boolean, default: false },
     freeDeliveryMinAmount: { type: [Number, String], default: 60.00 },
@@ -27,6 +29,8 @@ const form = useForm({
     restaurant_address: props.restaurantAddress || '',
     restaurant_nip: props.restaurantNip || '',
     min_order_amount: Number(props.minOrderAmount ?? 40.00),
+    packaging_fee_enabled: Boolean(props.packagingFeeEnabled),
+    packaging_fee_amount: Number(props.packagingFeeAmount ?? 0),
     is_ecommerce_active: Boolean(props.isEcommerceActive),
     free_delivery_enabled: Boolean(props.freeDeliveryEnabled),
     free_delivery_min_amount: Number(props.freeDeliveryMinAmount ?? 60.00),
@@ -167,6 +171,36 @@ const submit = () => {
                         class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-slate-900 dark:text-white font-mono font-bold focus:border-amber-500 focus:outline-none"
                     />
                     <span v-if="form.errors.min_order_amount" class="text-red-500 block mt-1">{{ form.errors.min_order_amount }}</span>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
+                    <div>
+                        <div class="font-bold text-slate-900 dark:text-white uppercase">Opłata za opakowanie</div>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Dolicza ustaloną kwotę do każdego zamówienia na wynos lub z dostawą.
+                        </p>
+                    </div>
+                    <input
+                        v-model="form.packaging_fee_enabled"
+                        type="checkbox"
+                        class="h-5 w-5 rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 cursor-pointer shrink-0"
+                    />
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800">
+                    <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1.5">
+                        Opłata za opakowanie (zł / zamówienie)
+                    </label>
+                    <input
+                        v-model.number="form.packaging_fee_amount"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max="9999.99"
+                        :disabled="!form.packaging_fee_enabled"
+                        class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-slate-900 dark:text-white font-mono font-bold focus:border-amber-500 focus:outline-none disabled:opacity-50"
+                    />
+                    <span v-if="form.errors.packaging_fee_amount" class="text-red-500 block mt-1">{{ form.errors.packaging_fee_amount }}</span>
                 </div>
 
                 <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">

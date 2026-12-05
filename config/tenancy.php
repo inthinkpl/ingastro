@@ -16,7 +16,7 @@ return [
      *
      * Only relevant if you're using the domain or subdomain identification middleware.
      */
-   'central_domains' => explode(',', env('CENTRAL_DOMAINS', '127.0.0.1,localhost')),
+   'central_domains' => explode(',', env('CENTRAL_DOMAINS', 'localhost,127.0.0.1')),
 
     /**
      * Tenancy bootstrappers are executed when tenancy is initialized.

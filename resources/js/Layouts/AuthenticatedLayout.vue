@@ -5,9 +5,9 @@ import { useTheme } from '@/Composables/useTheme';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
 import { 
     LayoutDashboard, ShoppingCart, ChefHat, ShoppingBag, TrendingUp, Pizza, 
-    Package, Users, Banknote, Map, Settings, LogOut, Clock,
+    Package, Users, Banknote, MapPin, Settings, LogOut, Clock,
     Play, Pause, Square, ChevronDown, ChevronRight, UserCheck, Gift, Tag, 
-    Sparkles, AlertTriangle, Building2, Lock, X
+    Sparkles, AlertTriangle, Building2, Lock, X, Utensils, ArrowRight
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -24,6 +24,16 @@ const user = computed(() => page.props.auth?.user);
 const userRole = computed(() => page.props.auth?.role || user.value?.role);
 const userPermissions = computed(() => page.props.auth?.permissions || []);
 
+// WYKRYWANIE TRYBU DEMO (subdomena demo.*)
+const isDemoMode = ref(false);
+
+const centralRegisterUrl = computed(() => {
+    if (typeof window === 'undefined') return '/register-restaurant';
+    const protocol = window.location.protocol;
+    const centralHost = window.location.host.replace(/^demo\./, '');
+    return `${protocol}//${centralHost}/register-restaurant`;
+});
+
 // Dynamiczne dane restauracji, subskrypcji oraz archiwizacji
 const restaurantName = computed(() => page.props.restaurant?.name || 'Lokal');
 const subscription = computed(() => page.props.restaurant?.subscription || {
@@ -37,7 +47,7 @@ const subscription = computed(() => page.props.restaurant?.subscription || {
 const archiveInfo = computed(() => page.props.archive_info || null);
 
 // LOGIKA OKRESU PRÓBNEGO (TRIAL)
-const isTrialing = computed(() => subscription.value.status === 'trialing');
+const isTrialing = computed(() => !isDemoMode.value && subscription.value.status === 'trialing');
 
 const daysLeft = computed(() => {
     if (!subscription.value.ends_at || subscription.value.ends_at === 'Bezterminowo') return 0;
@@ -113,6 +123,7 @@ const updateTimer = () => {
 };
 
 onMounted(() => {
+    isDemoMode.value = Boolean(page.props.is_demo) || window.location.hostname.startsWith('demo.');
     initTheme();
     updateTimer();
     timerInterval = setInterval(updateTimer, 1000);
@@ -183,9 +194,14 @@ const toggleTeamMenu = () => {
                             </span>
                         </div>
 
-                        <span class="text-[9px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0">
-                            ERP
-                        </span>
+                        <div class="flex items-center space-x-1.5">
+                            <span v-if="isDemoMode" class="text-[9px] bg-indigo-600 text-white px-2 py-0.5 rounded-full font-black uppercase tracking-wider shrink-0">
+                                DEMO
+                            </span>
+                            <span class="text-[9px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0">
+                                ERP
+                            </span>
+                        </div>
                     </div>
 
                     <div class="pt-1">
@@ -200,6 +216,7 @@ const toggleTeamMenu = () => {
                             <span 
                                 class="h-2 w-2 rounded-full shrink-0" 
                                 :class="
+                                    isDemoMode ? 'bg-indigo-500 animate-pulse' :
                                     archiveInfo?.is_archived ? 'bg-red-500 animate-ping' :
                                     subscription.status === 'active' ? 'bg-emerald-500' :
                                     isTrialing ? 'bg-amber-500 animate-pulse' : 'bg-red-500'
@@ -207,7 +224,7 @@ const toggleTeamMenu = () => {
                             ></span>
                             <div class="flex flex-col truncate">
                                 <span class="font-bold text-slate-900 dark:text-white truncate">
-                                    {{ archiveInfo?.is_archived ? 'Konto w archiwum' : `${activeModulesCount} ${activeModulesCount === 1 ? 'aktywny moduł' : 'aktywne moduły'}` }}
+                                    {{ isDemoMode ? 'Wszystkie moduły (Demo)' : archiveInfo?.is_archived ? 'Konto w archiwum' : `${activeModulesCount} ${activeModulesCount === 1 ? 'aktywny moduł' : 'aktywne moduły'}` }}
                                 </span>
                                 <span class="text-slate-500 dark:text-slate-500 text-[9px] uppercase tracking-wider">A la Carte</span>
                             </div>
@@ -376,7 +393,7 @@ const toggleTeamMenu = () => {
                     </Link>
 
                     <Link 
-                        v-if="hasFeature('promotions') && can('promotions.manage')"
+                        v-if="(hasFeature('loyalty') || hasFeature('promotions')) && can('promotions.manage')"
                         :href="route('manager.promotions.index')" 
                         :class="route().current('manager.promotions.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
@@ -437,6 +454,7 @@ const toggleTeamMenu = () => {
                         :class="route().current('manager.delivery_zones.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
                     >
+                        <MapPin class="w-4 h-4 shrink-0" :class="route().current('manager.delivery_zones.*') ? 'text-slate-950' : 'text-amber-500'" />
                         <span>Strefy Dostaw</span>
                     </Link>
 
@@ -473,10 +491,68 @@ const toggleTeamMenu = () => {
 
         <!-- WIDOK GŁÓWNY -->
         <main class="flex-1 overflow-y-auto max-h-screen flex flex-col">
+
+            <!-- BANER INFORMACYJNY TRYBU DEMO (demo.*) -->
+            <div
+                v-if="isDemoMode"
+                class="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 border-b border-indigo-500/40 px-4 sm:px-6 py-2.5 flex flex-col lg:flex-row items-center justify-between gap-3 text-xs shrink-0 shadow-lg text-white z-30"
+            >
+                <div class="flex items-center space-x-2.5 text-center sm:text-left">
+                    <span class="px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black uppercase tracking-wider text-[10px] shrink-0">
+                        Tryb Demo
+                    </span>
+                    <span class="text-slate-200">
+                        Przeglądasz interaktywną wersję demonstracyjną z odblokowanymi wszystkimi modułami. Dane resetują się automatycznie co 3 godziny.
+                    </span>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2 shrink-0">
+                    <Link
+                        :href="route('order.pos')"
+                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
+                    >
+                        <ShoppingCart class="w-3.5 h-3.5 text-amber-400" />
+                        <span>POS</span>
+                    </Link>
+
+                    <Link
+                        :href="route('kds.index')"
+                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
+                    >
+                        <ChefHat class="w-3.5 h-3.5 text-amber-400" />
+                        <span>KDS</span>
+                    </Link>
+
+                    <Link
+                        :href="route('dashboard')"
+                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
+                    >
+                        <LayoutDashboard class="w-3.5 h-3.5 text-amber-400" />
+                        <span>Panel</span>
+                    </Link>
+
+                    <a
+                        href="/"
+                        target="_blank"
+                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
+                    >
+                        <Utensils class="w-3.5 h-3.5 text-amber-400" />
+                        <span>Sklep WWW</span>
+                    </a>
+
+                    <a
+                        :href="centralRegisterUrl"
+                        class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[11px] uppercase tracking-wider transition shadow-md flex items-center gap-1.5"
+                    >
+                        <span>Załóż własny lokal (14 dni za darmo)</span>
+                        <ArrowRight class="w-3.5 h-3.5" />
+                    </a>
+                </div>
+            </div>
             
             <!-- BANER OSTRZEGAWCZY I LICZNIK DLA ZARCHIWIZOWANEGO TENANTA -->
             <div 
-                v-if="archiveInfo?.is_archived" 
+                v-if="!isDemoMode && archiveInfo?.is_archived" 
                 class="bg-gradient-to-r from-red-950 via-red-900 to-slate-900 border-b border-red-600/50 px-6 py-3.5 flex flex-col md:flex-row items-center justify-between gap-4 text-xs shrink-0 shadow-2xl"
             >
                 <div class="flex items-center space-x-3">
@@ -548,6 +624,7 @@ const toggleTeamMenu = () => {
                 <div class="flex items-center space-x-3">
                     <ThemeToggle />
                     <span class="text-lg font-black text-slate-900 dark:text-white tracking-wider">{{ restaurantName }}</span>
+                    <span v-if="isDemoMode" class="text-[9px] bg-indigo-600 text-white px-2 py-0.5 rounded-full font-black uppercase">demo</span>
                     <span class="text-[9px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-bold uppercase">erp</span>
                 </div>
 

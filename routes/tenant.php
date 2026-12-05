@@ -3,10 +3,12 @@
 declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Illuminate\Http\Request;
 use App\Services\PromotionService;
 use App\Models\Promotion;
+use App\Models\User;
 
 // IMPORTY KONTROLERÓW GLOBALNYCH
 use App\Http\Controllers\ShopController;
@@ -58,6 +60,44 @@ Route::middleware([
     |--------------------------------------------------------------------------
     */
     require __DIR__.'/auth.php';
+
+    /*
+    |--------------------------------------------------------------------------
+    | 🚀 AUTOMATYCZNE LOGOWANIE DO INTERAKTYWNEGO KONTA DEMO (demo.*)
+    |--------------------------------------------------------------------------
+    */
+    Route::get('/demo-login', function (Request $request) {
+        abort_unless(str_starts_with($request->getHost(), 'demo.'), 404);
+
+        $demoUser = User::where('email', 'demo@ingastro.pl')->first()
+            ?? User::where('role', 'admin')->first()
+            ?? User::first();
+
+        abort_unless($demoUser, 404, 'Konto demo nie zostało jeszcze zainicjowane.');
+
+        Auth::login($demoUser);
+        $request->session()->regenerate();
+
+        $allowedPaths = [
+            '/pos',
+            '/kds',
+            '/dashboard',
+            '/manager/dashboard',
+            '/manager/products',
+            '/admin/orders',
+            '/manager/inventory',
+            '/manager/loyalty',
+            '/admin/settings',
+        ];
+
+        $target = $request->query('to', '/pos');
+
+        if (!in_array($target, $allowedPaths, true)) {
+            $target = '/pos';
+        }
+
+        return redirect($target);
+    })->name('tenant.demo.login');
 
     /*
     |--------------------------------------------------------------------------

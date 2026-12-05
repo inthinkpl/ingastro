@@ -318,6 +318,19 @@ const scrollToSection = (id) => {
         el.scrollIntoView({ behavior: 'smooth' });
     }
 };
+
+// Otwieranie interaktywnego konta demo w nowej karcie
+const openDemo = (path = '/pos') => {
+    const protocol = window.location.protocol;
+    const cleanHost = window.location.host.replace(/^www\./, '');
+    const demoBase = `${protocol}//demo.${cleanHost}`;
+
+    if (path === '/') {
+        window.open(`${demoBase}/`, '_blank');
+    } else {
+        window.open(`${demoBase}/demo-login?to=${encodeURIComponent(path)}`, '_blank');
+    }
+};
 </script>
 
 <template>
@@ -353,7 +366,16 @@ const scrollToSection = (id) => {
                     </button>
                 </nav>
 
-                <div class="flex items-center">
+                <div class="flex items-center gap-2.5">
+                    <button
+                        type="button"
+                        @click="openDemo('/pos')"
+                        class="hidden sm:inline-flex px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition items-center space-x-2 cursor-pointer"
+                    >
+                        <Sparkles class="w-4 h-4 text-amber-400" />
+                        <span>Zobacz Demo</span>
+                    </button>
+
                     <Link :href="route('central.register')" class="px-5 sm:px-6 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-md shadow-amber-500/20 flex items-center space-x-2">
                         <span>Wypróbuj 14 dni za darmo</span>
                         <ArrowRight class="w-4 h-4" />
@@ -363,7 +385,7 @@ const scrollToSection = (id) => {
         </header>
 
         <!-- HERO SECTION Z GRAFIKĄ GASTRONOMICZNĄ -->
-        <section class="max-w-7xl mx-auto px-6 pt-12 pb-16">
+        <section class="max-w-7xl mx-auto px-6 pt-12 pb-12">
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
                 
                 <!-- LEWA STRONA: TEKST -->
@@ -413,6 +435,62 @@ const scrollToSection = (id) => {
                     </div>
                 </div>
 
+            </div>
+        </section>
+
+        <!-- INTERAKTYWNE KONTO DEMO BEZ REJESTRACJI -->
+        <section class="max-w-7xl mx-auto px-6 pb-14">
+            <div class="bg-white border-2 border-amber-400/80 rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6">
+                <div class="space-y-1.5 text-center lg:text-left">
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-600">
+                        <Sparkles class="w-4 h-4" />
+                        <span>Interaktywne Demo Live — bez zakładania konta</span>
+                    </span>
+                    <h3 class="text-xl sm:text-2xl font-black text-slate-900">
+                        Przeklikaj system na żywo w 1 kliknięcie
+                    </h3>
+                    <p class="text-xs sm:text-sm text-slate-600 max-w-2xl">
+                        Otwórz przykładowy lokal — złóż zamówienie w sklepie online i zobacz, jak natychmiast pojawia się na kasie POS oraz ekranie kuchni KDS. Dane resetują się automatycznie co 3 godziny.
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+                    <button
+                        type="button"
+                        @click="openDemo('/pos')"
+                        class="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 shadow-md cursor-pointer"
+                    >
+                        <ShoppingCart class="w-4 h-4 text-amber-400" />
+                        <span>Kasa POS</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/kds')"
+                        class="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 shadow-md cursor-pointer"
+                    >
+                        <ChefHat class="w-4 h-4 text-amber-400" />
+                        <span>Ekran KDS</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/dashboard')"
+                        class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 cursor-pointer"
+                    >
+                        <TrendingUp class="w-4 h-4 text-amber-600" />
+                        <span>Panel Zarządzania</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/')"
+                        class="px-4 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 shadow-md cursor-pointer"
+                    >
+                        <Utensils class="w-4 h-4" />
+                        <span>Sklep Online</span>
+                    </button>
+                </div>
             </div>
         </section>
 

@@ -68,19 +68,21 @@ class TenantDashboardController extends Controller
         $laborCostToday = 0;
 
         if (class_exists(\App\Models\WorkShift::class) && Schema::hasTable('work_shifts')) {
+            $hasHourlyRate = Schema::hasColumn('users', 'hourly_rate');
+
             $activeShifts = \App\Models\WorkShift::with('user:id,name,role')
                 ->whereNull('clock_out')
                 ->orderBy('clock_in')
                 ->get();
 
-            $todayShifts = \App\Models\WorkShift::with('user:id,hourly_rate')
+            $todayShifts = \App\Models\WorkShift::with($hasHourlyRate ? 'user:id,hourly_rate' : 'user:id')
                 ->whereDate('clock_in', $today)
                 ->get();
 
             foreach ($todayShifts as $shift) {
                 $end = $shift->clock_out ? Carbon::parse($shift->clock_out) : Carbon::now();
                 $minutes = max(0, Carbon::parse($shift->clock_in)->diffInMinutes($end) - ($shift->break_minutes ?? 0));
-                $rate = $shift->user?->hourly_rate ?? 0;
+                $rate = $hasHourlyRate ? ($shift->user?->hourly_rate ?? 0) : 0;
                 $laborCostToday += ($minutes / 60) * $rate;
             }
         }

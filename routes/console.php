@@ -10,6 +10,11 @@ use Illuminate\Support\Facades\Schedule;
 
 Schedule::command('tenants:purge-archived')->daily();
 
+Schedule::command('demo:reset')
+    ->everyThreeHours()
+    ->withoutOverlapping()
+    ->appendOutputTo(storage_path('logs/demo-reset.log'));
+
 // Uruchamianie weryfikacji subskrypcji codziennie o północy
 Schedule::command('app:check-subscriptions')
     ->daily()

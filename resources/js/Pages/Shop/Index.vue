@@ -24,10 +24,12 @@ const props = defineProps({
     hasOnlinePayment: { type: Boolean, default: false },
     cmsSettings: { type: Object, default: () => ({}) },
     products: { type: Array, default: () => [] },
+    promotions: { type: Array, default: () => [] },
     locations: { type: Array, default: () => [] },
     hasMultiLocation: { type: Boolean, default: false },
     minOrderAmount: { type: Number, default: 40.00 },
     freeDeliverySettings: { type: Object, default: () => ({ enabled: true, minAmount: 60.00 }) },
+    packagingFeeSettings: { type: Object, default: () => ({ enabled: false, amount: 0 }) },
     upsellSettings: { type: Object, default: () => ({ enabled: true }) },
     halfHalfSettings: { type: Object, default: () => ({ enabled: true }) }
 });
@@ -166,6 +168,7 @@ const privacyPolicyContent = computed(() => {
                 :theme-mode="activeThemeMode"
                 :cms-settings="cmsSettings"
                 :brand-name="brandName"
+                :promotions="promotions"
                 @scroll-to-menu="scrollToSection('menu')" 
             />
 
@@ -420,6 +423,7 @@ const privacyPolicyContent = computed(() => {
                             :products="products"
                             :min-order-amount="minOrderAmount"
                             :free-delivery-settings="freeDeliverySettings"
+                            :packaging-fee-settings="packagingFeeSettings"
                             :upsell-settings="upsellSettings"
                             :selected-location="selectedLocation"
                             :has-online-payment="hasOnlinePayment"

@@ -12,6 +12,7 @@ use App\Models\ProductOption;
 use App\Models\Ingredient;
 use App\Models\Order;
 use App\Models\Tenant;
+use App\Models\SystemSetting;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
@@ -323,6 +324,89 @@ class OrderOptionsTest extends TestCase
             $cheese->delete();
             $onion->delete();
             $ham->delete();
+        }
+    }
+
+    public function test_nalicza_oplate_za_opakowanie_tylko_do_zamowien_na_wynos_i_dostawe(): void
+    {
+        $suffix = Str::random(5);
+        $phone = '500' . random_int(100000, 999999);
+        $deliveryPhone = '500' . random_int(100000, 999999);
+        $previousEnabled = SystemSetting::get('packaging_fee_enabled');
+        $previousAmount = SystemSetting::get('packaging_fee_amount');
+
+        $product = Product::create([
+            'name'      => "Pizza Opakowanie Test {$suffix}",
+            'category'  => 'Pizza',
+            'is_active' => true,
+        ]);
+        $variant = ProductVariant::create([
+            'product_id' => $product->id,
+            'size_name'  => '32cm',
+            'price'      => 20.00,
+        ]);
+
+        SystemSetting::set('packaging_fee_enabled', true);
+        SystemSetting::set('packaging_fee_amount', '3.50');
+
+        try {
+            $this->withCsrf()->post(route('order.store'), [
+                'type'  => 'wynos',
+                'phone' => $phone,
+                'items' => [
+                    ['product_variant_id' => $variant->id, 'quantity' => 1],
+                ],
+            ])->assertRedirect();
+
+            $takeoutOrder = Order::where('phone', $phone)->latest('id')->firstOrFail();
+            $this->assertSame('3.50', $takeoutOrder->packaging_cost);
+            $this->assertSame('23.50', $takeoutOrder->total_price);
+
+            $this->withCsrf()->post(route('order.store'), [
+                'type'         => 'lokal',
+                'table_number' => 4,
+                'phone'        => $phone,
+                'items'        => [
+                    ['product_variant_id' => $variant->id, 'quantity' => 1],
+                ],
+            ])->assertRedirect();
+
+            $dineInOrder = Order::where('phone', $phone)->latest('id')->firstOrFail();
+            $this->assertSame('0.00', $dineInOrder->packaging_cost);
+            $this->assertSame('20.00', $dineInOrder->total_price);
+
+            $this->withCsrf()->post(route('order.store'), [
+                'type'  => 'dostawa',
+                'phone' => $deliveryPhone,
+                'items' => [
+                    ['product_variant_id' => $variant->id, 'quantity' => 1],
+                ],
+            ])->assertRedirect();
+
+            $deliveryOrder = Order::where('phone', $deliveryPhone)->latest('id')->firstOrFail();
+            $this->assertSame('3.50', $deliveryOrder->packaging_cost);
+            $this->assertSame('23.50', $deliveryOrder->total_price);
+        } finally {
+            Order::whereIn('phone', [$phone, $deliveryPhone])->get()->each(function ($order) {
+                $order->items()->each(function ($item) {
+                    $item->modifiers()->delete();
+                    $item->delete();
+                });
+                $order->delete();
+            });
+            $variant->delete();
+            $product->delete();
+
+            foreach ([
+                'packaging_fee_enabled' => $previousEnabled,
+                'packaging_fee_amount' => $previousAmount,
+            ] as $key => $value) {
+                if ($value === null) {
+                    SystemSetting::where('key', $key)->delete();
+                } else {
+                    SystemSetting::set($key, $value);
+                }
+            }
         }
     }
 }

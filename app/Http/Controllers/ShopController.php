@@ -7,6 +7,7 @@ use App\Models\Ingredient;
 use App\Models\SystemSetting;
 use App\Models\Location;
 use App\Models\Order;
+use App\Models\Promotion;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
 use Inertia\Inertia;
@@ -167,18 +168,27 @@ class ShopController extends Controller
             ? Location::where('is_active', true)->get()
             : collect([]);
 
+        $promotions = Schema::hasTable('promotions')
+            ? Promotion::where('is_active', true)->with('rewardVariant.product')->get()
+            : collect([]);
+
         return Inertia::render('Shop/Index', [
             'hasEcommerceModule'   => $hasEcommerceModule,
             'hasBomModule'         => $hasBomModule,
             'hasOnlinePayment'     => $this->hasOnlinePayment(),
             'cmsSettings'          => $this->getCmsSettings(),
             'products'             => $products,
+            'promotions'           => $promotions,
             'locations'            => $locations,
             'hasMultiLocation'     => $hasMultiLocationFeature && $locations->count() > 1,
             'minOrderAmount'       => (float) SystemSetting::get('min_order_amount', 40.00),
             'freeDeliverySettings' => [
                 'enabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
                 'minAmount' => (float) SystemSetting::get('free_delivery_min_amount', 60.00),
+            ],
+            'packagingFeeSettings' => [
+                'enabled' => filter_var(SystemSetting::get('packaging_fee_enabled', '0'), FILTER_VALIDATE_BOOLEAN),
+                'amount'  => (float) SystemSetting::get('packaging_fee_amount', 0),
             ],
             'upsellSettings'       => [
                 'enabled' => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
@@ -221,12 +231,17 @@ class ShopController extends Controller
             ? Location::where('is_active', true)->get()
             : collect([]);
 
+        $promotions = Schema::hasTable('promotions')
+            ? Promotion::where('is_active', true)->with('rewardVariant.product')->get()
+            : collect([]);
+
         return Inertia::render('Shop/Menu', [
             'hasEcommerceModule'   => $hasEcommerceModule,
             'hasBomModule'         => $hasBomModule,
             'hasOnlinePayment'     => $this->hasOnlinePayment(),
             'cmsSettings'          => $this->getCmsSettings(),
             'products'             => $products,
+            'promotions'           => $promotions,
             'locations'            => $locations,
             'hasMultiLocation'     => $hasMultiLocationFeature && $locations->count() > 1,
             'ingredients'          => $hasBomModule ? Ingredient::all() : collect([]),
@@ -234,6 +249,10 @@ class ShopController extends Controller
             'freeDeliverySettings' => [
                 'enabled'   => filter_var(SystemSetting::get('free_delivery_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
                 'minAmount' => (float) SystemSetting::get('free_delivery_min_amount', 60.00),
+            ],
+            'packagingFeeSettings' => [
+                'enabled' => filter_var(SystemSetting::get('packaging_fee_enabled', '0'), FILTER_VALIDATE_BOOLEAN),
+                'amount'  => (float) SystemSetting::get('packaging_fee_amount', 0),
             ],
             'upsellSettings'       => [
                 'enabled' => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),

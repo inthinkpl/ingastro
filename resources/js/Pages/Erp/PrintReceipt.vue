@@ -75,6 +75,10 @@ const deliveryCost = computed(() => {
     return Number(props.order.delivery_cost ?? 0);
 });
 
+const packagingCost = computed(() => {
+    return Number(props.order.packaging_cost ?? 0);
+});
+
 const discountAmount = computed(() => {
     return Number(props.order.discount_amount ?? 0) + Number(props.order.loyalty_discount ?? 0);
 });
@@ -214,6 +218,10 @@ const discountAmount = computed(() => {
                 <div v-if="deliveryCost > 0" class="flex justify-between">
                     <span>Koszt dostawy:</span>
                     <span>{{ deliveryCost.toFixed(2) }} zł</span>
+                </div>
+                <div v-if="packagingCost > 0" class="flex justify-between">
+                    <span>Opakowanie:</span>
+                    <span>{{ packagingCost.toFixed(2) }} zł</span>
                 </div>
                 <div v-if="discountAmount > 0" class="flex justify-between">
                     <span>Rabat:</span>

@@ -19,6 +19,7 @@ const props = defineProps({
     isValidatingCode: { type: Boolean, default: false },
     pointsToEarn: { type: Number, default: 0 },
     cartTotal: { type: Number, required: true },
+    packagingFee: { type: Number, default: 0 },
     minOrderWarning: { type: String, default: null },
     themeMode: { type: String, default: 'dark' }
 });
@@ -31,6 +32,7 @@ defineEmits([
 
 const isLight = computed(() => props.themeMode === 'light');
 const isTableOrder = computed(() => props.form.type === 'lokal');
+const totalDue = computed(() => props.cartTotal + props.packagingFee);
 </script>
 
 <template>
@@ -228,6 +230,13 @@ const isTableOrder = computed(() => props.form.type === 'lokal');
             </span>
         </div>
 
+        <div v-if="packagingFee > 0" class="flex justify-between items-center text-xs">
+            <span :class="isLight ? 'text-slate-500' : 'text-slate-400'">Opakowanie:</span>
+            <span :class="isLight ? 'text-slate-700' : 'text-slate-300'" class="font-mono font-bold">
+                {{ packagingFee.toFixed(2) }} zł
+            </span>
+        </div>
+
         <!-- DO ZAPŁATY -->
         <div
             :class="isLight ? 'border-slate-200' : 'border-slate-800'"
@@ -237,7 +246,7 @@ const isTableOrder = computed(() => props.form.type === 'lokal');
                 Do zapłaty:
             </span>
             <span :class="isLight ? 'text-emerald-600' : 'text-emerald-400'" class="text-2xl font-black font-mono">
-                {{ cartTotal.toFixed(2) }} zł
+                {{ totalDue.toFixed(2) }} zł
             </span>
         </div>
 

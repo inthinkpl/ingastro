@@ -13,6 +13,7 @@ const props = defineProps({
     products: { type: Array, default: () => [] },
     minOrderAmount: { type: Number, default: 40.00 },
     freeDeliverySettings: { type: Object, default: () => ({ enabled: true, minAmount: 60.00 }) },
+    packagingFeeSettings: { type: Object, default: () => ({ enabled: false, amount: 0 }) },
     upsellSettings: { type: Object, default: () => ({ enabled: true }) },
     selectedLocation: { type: Object, default: null },
     hasOnlinePayment: { type: Boolean, default: false },
@@ -259,6 +260,11 @@ const cartTotal = computed(() => {
     return Math.max(0, totalAfterDiscounts);
 });
 
+const packagingFee = computed(() => {
+    if (!props.packagingFeeSettings?.enabled || !['wynos', 'dostawa'].includes(form.type)) return 0;
+    return Math.max(0, Number(props.packagingFeeSettings.amount) || 0);
+});
+
 const pointsToEarn = computed(() => Math.floor(cartTotal.value * earnRate.value));
 
 const minOrderWarning = computed(() => {
@@ -463,6 +469,7 @@ const checkout = () => {
             :is-validating-code="isValidatingCode"
             :points-to-earn="pointsToEarn"
             :cart-total="cartTotal"
+            :packaging-fee="packagingFee"
             :min-order-warning="minOrderWarning"
             :theme-mode="themeMode"
             @send-otp="handleSendOtp"
