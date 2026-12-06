@@ -1,10 +1,11 @@
 <script setup>
 import { onMounted, onUnmounted, computed, ref, watch } from 'vue';
-import { router } from '@inertiajs/vue3';
+import { Head, router } from '@inertiajs/vue3';
+import QRCode from 'qrcode';
 import { 
     Navigation, Volume2, VolumeX, PackageCheck, 
     CheckCircle2, MapPin, Phone, Car, Utensils,
-    Flame, Sparkles, Printer, ShoppingBag
+    Flame, Sparkles, Printer, ShoppingBag, QrCode, Share2, Smartphone
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -12,18 +13,94 @@ const props = defineProps({
         type: Array,
         default: () => []
     },
+    can_navigate: {
+        type: Boolean,
+        default: false
+    },
+    pizzeria_address: {
+        type: String,
+        default: ''
+    },
     pizzeria_coords: {
         type: Object,
-        default: () => ({ lat: 53.1325, lng: 23.1533 })
+        default: () => ({ lat: 53.1301, lng: 23.1558 })
     }
 });
 
 let pollInterval = null;
 let map = null;
 let markersGroup = null;
+let installPromptEvent = null;
+let lastRouteBoundsKey = '';
 
 const isAudioEnabled = ref(false);
 const previousOrdersCount = ref(props.orders?.length || 0);
+const installPanelOpen = ref(false);
+const canInstallApp = ref(false);
+const installMessage = ref('');
+const driverAppUrl = ref('');
+
+const qrImageUrl = ref('');
+
+const getOrderStopNumber = (order, fallbackIdx) => (
+    order?.route_stop || order?.route_sequence || (fallbackIdx + 1)
+);
+
+const getOrderPhone = (order) => (
+    order?.phone || order?.customer_phone || ''
+);
+
+const getOrderDisplayNumber = (order) => (
+    order?.order_number ? `${order.order_number} (#${order.id})` : `#${order.id}`
+);
+
+const handleBeforeInstallPrompt = (event) => {
+    event.preventDefault();
+    installPromptEvent = event;
+    canInstallApp.value = true;
+};
+
+const installApp = async () => {
+    if (!installPromptEvent) return;
+
+    try {
+        installPromptEvent.prompt();
+        const choice = await installPromptEvent.userChoice;
+        installMessage.value = choice.outcome === 'accepted'
+            ? 'Aplikacja kuriera została dodana do urządzenia.'
+            : 'Instalacja została anulowana. Możesz ją uruchomić później z menu przeglądarki.';
+    } catch (error) {
+        installMessage.value = error.message || 'Nie udało się uruchomić instalacji aplikacji.';
+    } finally {
+        installPromptEvent = null;
+        canInstallApp.value = false;
+    }
+};
+
+const shareDriverApp = async () => {
+    try {
+        if (navigator.share) {
+            await navigator.share({
+                title: 'Panel Kuriera Ingastro',
+                text: 'Otwórz panel kuriera i zaloguj się na swoje konto.',
+                url: driverAppUrl.value,
+            });
+            installMessage.value = 'Link do panelu został udostępniony.';
+            return;
+        }
+
+        if (!navigator.clipboard?.writeText) {
+            throw new Error('Ta przeglądarka nie obsługuje udostępniania ani kopiowania linku.');
+        }
+
+        await navigator.clipboard.writeText(driverAppUrl.value);
+        installMessage.value = 'Link do panelu został skopiowany.';
+    } catch (error) {
+        if (error.name !== 'AbortError') {
+            installMessage.value = error.message || 'Nie udało się udostępnić linku.';
+        }
+    }
+};
 
 const enableAudio = () => {
     isAudioEnabled.value = !isAudioEnabled.value;
@@ -65,15 +142,22 @@ const playChime = () => {
 };
 
 const googleMapsUrl = computed(() => {
-    const safeOrders = props.orders || [];
-    const validOrders = safeOrders.filter(o => (o.lat && o.lng) || o.delivery_address);
+    return getGoogleMapsUrl(props.orders || []);
+});
+
+const getGoogleMapsUrl = (orders) => {
+    const validOrders = orders.filter(o => o.delivery_address || hasCoordinates(o));
     if (validOrders.length === 0) return '#';
 
-    const startLat = props.pizzeria_coords?.lat || 53.1325;
-    const startLng = props.pizzeria_coords?.lng || 23.1533;
-    const origin = `${startLat},${startLng}`;
-    
-    const getPoint = (o) => (o.lat && o.lng) ? `${o.lat},${o.lng}` : encodeURIComponent(o.delivery_address);
+    const startLat = props.pizzeria_coords?.lat ?? 53.1301;
+    const startLng = props.pizzeria_coords?.lng ?? 23.1558;
+    const origin = (props.pizzeria_address && props.pizzeria_address.trim() !== '')
+        ? props.pizzeria_address.trim()
+        : `${startLat},${startLng}`;
+
+    const getPoint = (o) => (o.delivery_address && o.delivery_address.trim() !== '')
+        ? o.delivery_address.trim()
+        : `${o.lat},${o.lng}`;
 
     const lastOrder = validOrders[validOrders.length - 1];
     const destination = getPoint(lastOrder);
@@ -83,10 +167,28 @@ const googleMapsUrl = computed(() => {
         .map(o => getPoint(o))
         .join('|');
 
-    let url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}`;
-    if (waypoints) url += `&waypoints=${waypoints}`;
-    return url;
-});
+    const params = new URLSearchParams({
+        api: '1',
+        origin,
+        destination,
+        travelmode: 'driving',
+    });
+    if (waypoints) params.set('waypoints', waypoints);
+    return `https://www.google.com/maps/dir/?${params.toString()}`;
+};
+
+const googleMapsUrlForGroup = (routeGroup) => getGoogleMapsUrl(
+    (props.orders || []).filter(order => order.route_group === routeGroup)
+);
+
+const hasCoordinates = (order) => (
+    order?.lat !== null
+    && order?.lat !== undefined
+    && order?.lng !== null
+    && order?.lng !== undefined
+    && Number.isFinite(Number(order.lat))
+    && Number.isFinite(Number(order.lng))
+);
 
 const getStatusBadge = (status) => {
     switch (status) {
@@ -118,9 +220,15 @@ const getStatusBadge = (status) => {
 };
 
 onMounted(() => {
+    driverAppUrl.value = route('driver.dashboard');
+    QRCode.toDataURL(driverAppUrl.value, { width: 320, margin: 2 })
+        .then((dataUrl) => { qrImageUrl.value = dataUrl; })
+        .catch((error) => { installMessage.value = error.message || 'Nie udało się wygenerować kodu QR.'; });
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+
     pollInterval = setInterval(() => {
         router.reload({ 
-            only: ['orders'], 
+            only: ['orders', 'pizzeria_address', 'pizzeria_coords'], 
             preserveScroll: true, 
             preserveState: true 
         });
@@ -143,33 +251,112 @@ onMounted(() => {
 
 onUnmounted(() => {
     if (pollInterval) clearInterval(pollInterval);
+    window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
 });
+
+const escapeHtml = (value) => String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 
 const renderMarkers = () => {
     if (!map || !markersGroup || !window.L) return;
 
     markersGroup.clearLayers();
 
-    L.marker([props.pizzeria_coords.lat, props.pizzeria_coords.lng])
+    const startLat = Number(props.pizzeria_coords?.lat ?? 53.1301);
+    const startLng = Number(props.pizzeria_coords?.lng ?? 23.1558);
+
+    const restaurantIcon = L.divIcon({
+        className: 'custom-restaurant-icon',
+        html: `<div style="background-color:#0f172a;color:#fbbf24;font-weight:900;font-size:10px;border-radius:9999px;width:34px;height:34px;display:flex;align-items:center;justify-content:center;border:2px solid #f59e0b;box-shadow:0 4px 8px rgba(0,0,0,0.4);">START</div>`,
+        iconSize: [34, 34],
+        iconAnchor: [17, 17],
+        popupAnchor: [0, -17],
+    });
+
+    L.marker([startLat, startLng], { icon: restaurantIcon })
         .addTo(markersGroup)
-        .bindPopup('<b>Pizzeria (Start)</b>');
+        .bindPopup(`
+            <div style="font-family:sans-serif;min-width:180px;">
+                <strong style="color:#b45309;">🏠 Lokal (Start trasy)</strong><br>
+                <span style="font-size:12px;color:#1e293b;">${escapeHtml(props.pizzeria_address || 'Adres lokalu')}</span>
+            </div>
+        `);
 
     const safeOrders = props.orders || [];
+    const routes = new Map();
+    safeOrders.forEach((order) => {
+        if (!hasCoordinates(order)) return;
+        const group = order.route_group || 'route';
+        if (!routes.has(group)) routes.set(group, []);
+        routes.get(group).push([Number(order.lat), Number(order.lng)]);
+    });
+
+    const bounds = [[startLat, startLng]];
+    const routeColors = ['#0f766e', '#7c3aed', '#2563eb', '#db2777', '#65a30d'];
+    let routeIndex = 0;
+    routes.forEach((stops) => {
+        if (stops.length === 0) return;
+        const routePoints = [[startLat, startLng], ...stops];
+        L.polyline(routePoints, {
+            color: routeColors[routeIndex % routeColors.length],
+            weight: 4,
+            opacity: 0.75,
+            dashArray: '8, 8',
+        }).addTo(markersGroup);
+        bounds.push(...stops);
+        routeIndex++;
+    });
+
+    if (bounds.length > 1) {
+        const boundsKey = JSON.stringify(bounds);
+        if (boundsKey !== lastRouteBoundsKey) {
+            map.fitBounds(bounds, { padding: [32, 32], maxZoom: 14 });
+            lastRouteBoundsKey = boundsKey;
+        }
+    } else {
+        map.setView([startLat, startLng], 13);
+    }
+
     safeOrders.forEach((order, index) => {
-        if (order && order.lat && order.lng) {
-            const seq = order.route_sequence || (index + 1);
-            const color = order.status === 'w_dostawie' ? '#10b981' : '#f59e0b';
-            
+        if (hasCoordinates(order)) {
+            const seq = getOrderStopNumber(order, index);
+            const isPickedUp = order.status === 'w_dostawie';
+            const color = isPickedUp ? '#10b981' : '#f59e0b';
+            const statusText = isPickedUp ? 'Odebrane z kuchni' : 'Oczekuje na odbiór';
+            const statusStyle = isPickedUp
+                ? 'background:#dcfce7;color:#166534;'
+                : 'background:#fef3c7;color:#92400e;';
+
+            const phone = getOrderPhone(order);
+            const phoneLine = phone
+                ? `<div style="margin-top:6px;"><a href="tel:${escapeHtml(phone.replace(/\s+/g, ''))}" style="color:#2563eb;font-weight:700;text-decoration:none;font-size:13px;">📞 ${escapeHtml(phone)}</a></div>`
+                : `<div style="margin-top:4px;color:#64748b;font-size:11px;">Brak numeru telefonu</div>`;
+
             const customIcon = L.divIcon({
                 className: 'custom-div-icon',
-                html: `<div style="background-color: ${color}; color: white; font-weight: 900; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 2px solid white; box-shadow: 0 4px 6px rgba(0,0,0,0.3);">${seq}</div>`,
-                iconSize: [28, 28],
-                iconAnchor: [14, 14]
+                html: `<div style="background-color: ${color}; color: white; font-weight: 900; font-size: 13px; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 2.5px solid white; box-shadow: 0 4px 8px rgba(0,0,0,0.35); cursor: pointer;">${seq}</div>`,
+                iconSize: [32, 32],
+                iconAnchor: [16, 16],
+                popupAnchor: [0, -16],
             });
 
-            L.marker([order.lat, order.lng], { icon: customIcon })
+            L.marker([Number(order.lat), Number(order.lng)], { icon: customIcon })
                 .addTo(markersGroup)
-                .bindPopup(`<b>Dostawa #${seq}</b><br>${order.delivery_address}<br>Zamówienie #${order.id}`);
+                .bindPopup(`
+                    <div style="font-family:sans-serif;min-width:205px;line-height:1.4;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
+                            <strong style="font-size:13px;color:#0f172a;">#${seq} • ${escapeHtml(getOrderDisplayNumber(order))}</strong>
+                            <span style="${statusStyle}padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;">${statusText}</span>
+                        </div>
+                        <div style="font-size:12px;color:#334155;">
+                            📍 <strong>Adres:</strong> ${escapeHtml(order.delivery_address)}
+                        </div>
+                        ${phoneLine}
+                    </div>
+                `);
         }
     });
 };
@@ -188,7 +375,7 @@ const initMap = () => {
     renderMarkers();
 };
 
-watch(() => props.orders, (newOrders) => {
+watch(() => [props.orders, props.pizzeria_coords, props.pizzeria_address], ([newOrders]) => {
     renderMarkers();
 
     const newCount = newOrders?.length || 0;
@@ -210,11 +397,15 @@ const completeOrder = (orderId) => {
 </script>
 
 <template>
+    <Head title="Panel Kuriera">
+        <link rel="manifest" href="/manifest.json" />
+    </Head>
+
     <div class="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white p-4 font-sans space-y-4 transition-colors duration-200">
         
         <!-- NAGŁÓWEK KIEROWCY -->
         <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 shadow-md dark:shadow-xl transition-colors">
-            <div class="flex justify-between items-center">
+            <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3">
                 <div class="flex items-center space-x-2.5">
                     <div class="p-2 bg-amber-500/10 border border-amber-500/20 text-amber-600 dark:text-amber-500 rounded-xl shrink-0">
                         <Car class="w-5 h-5" />
@@ -223,48 +414,145 @@ const completeOrder = (orderId) => {
                         <h1 class="text-base font-black text-amber-600 dark:text-amber-400 uppercase tracking-wider">
                             Panel Kuriera
                         </h1>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Aktywne pozycje na trasie: <strong class="text-slate-900 dark:text-white font-mono">{{ orders?.length || 0 }}</strong></p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                            Aktywne pozycje na trasie: <strong class="text-slate-900 dark:text-white font-mono">{{ orders?.length || 0 }}</strong>
+                            <span v-if="pizzeria_address" class="block sm:inline sm:ml-2 text-slate-400">• Start: {{ pizzeria_address }}</span>
+                        </p>
                     </div>
                 </div>
                 
-                <button 
-                    @click="enableAudio" 
-                    :class="isAudioEnabled 
-                        ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' 
-                        : 'bg-amber-600 text-white border-amber-600 font-black animate-pulse'"
-                    class="px-3 py-2 rounded-xl text-xs border flex items-center space-x-1.5 transition shadow cursor-pointer"
-                >
-                    <Volume2 v-if="isAudioEnabled" class="w-4 h-4" />
-                    <VolumeX v-else class="w-4 h-4" />
-                    <span>{{ isAudioEnabled ? 'Dźwięk WŁ' : 'Włącz dźwięk' }}</span>
-                </button>
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        type="button"
+                        @click="installPanelOpen = !installPanelOpen"
+                        class="px-3 py-2 rounded-xl text-xs border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 flex items-center space-x-1.5 transition cursor-pointer"
+                    >
+                        <QrCode class="w-4 h-4" />
+                        <span>QR / Aplikacja</span>
+                    </button>
+                    <button
+                        v-if="canInstallApp"
+                        type="button"
+                        @click="installApp"
+                        class="px-3 py-2 rounded-xl text-xs border border-emerald-600 bg-emerald-600 hover:bg-emerald-500 text-white flex items-center space-x-1.5 transition cursor-pointer"
+                    >
+                        <Smartphone class="w-4 h-4" />
+                        <span>Zainstaluj</span>
+                    </button>
+                    <button
+                        type="button"
+                        @click="enableAudio"
+                        :class="isAudioEnabled
+                            ? 'bg-emerald-50 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                            : 'bg-amber-600 text-white border-amber-600 font-black animate-pulse'"
+                        class="px-3 py-2 rounded-xl text-xs border flex items-center space-x-1.5 transition shadow cursor-pointer"
+                    >
+                        <Volume2 v-if="isAudioEnabled" class="w-4 h-4" />
+                        <VolumeX v-else class="w-4 h-4" />
+                        <span>{{ isAudioEnabled ? 'Dźwięk WŁ' : 'Włącz dźwięk' }}</span>
+                    </button>
+                </div>
             </div>
 
-            <a 
+            <div
+                v-if="installPanelOpen"
+                class="bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-4 items-center"
+            >
+                <div class="bg-white p-2 rounded-xl w-fit mx-auto sm:mx-0">
+                    <img :src="qrImageUrl" alt="Kod QR do panelu kuriera Ingastro" class="w-36 h-36 object-contain" />
+                </div>
+                <div class="space-y-2 text-xs">
+                    <h2 class="font-black uppercase tracking-wide text-slate-900 dark:text-white">Aplikacja dla kuriera</h2>
+                    <p class="text-slate-600 dark:text-slate-400 leading-relaxed">
+                        Zeskanuj kod telefonem albo udostępnij link. Panel wymaga zalogowania na indywidualne konto kuriera.
+                        Po otwarciu linku wybierz w menu przeglądarki „Zainstaluj aplikację” lub „Dodaj do ekranu głównego”.
+                    </p>
+                    <div class="flex flex-wrap gap-2">
+                        <button
+                            type="button"
+                            @click="shareDriverApp"
+                            class="px-3 py-2 rounded-lg bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <Share2 class="w-3.5 h-3.5" />
+                            <span>Udostępnij link</span>
+                        </button>
+                        <button
+                            v-if="canInstallApp"
+                            type="button"
+                            @click="installApp"
+                            class="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                        >
+                            <Smartphone class="w-3.5 h-3.5" />
+                            <span>Zainstaluj tutaj</span>
+                        </button>
+                    </div>
+                    <p v-if="installMessage" role="status" class="text-emerald-600 dark:text-emerald-400 font-semibold">
+                        {{ installMessage }}
+                    </p>
+                </div>
+            </div>
+
+            <a
+                v-if="can_navigate"
                 :href="googleMapsUrl" 
                 target="_blank"
+                rel="noopener noreferrer"
                 :class="(orders?.length || 0) === 0 ? 'pointer-events-none opacity-50' : ''"
                 class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white px-4 py-3 rounded-xl text-xs font-black uppercase tracking-wider flex items-center justify-center space-x-2 shadow-lg transition"
             >
                 <Navigation class="w-4 h-4" />
-                <span>Uruchom Nawigację (Google Maps)</span>
+                <span>Nawiguj całą trasę w Google Maps</span>
             </a>
         </div>
 
-        <!-- MAPA -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden h-56 w-full relative z-10 shadow-md transition-colors">
-            <div id="driver-map" class="h-full w-full"></div>
+        <!-- MAPA I LEGENDA -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden shadow-md transition-colors">
+            <div class="h-64 sm:h-72 w-full relative z-10">
+                <div id="driver-map" class="h-full w-full"></div>
+            </div>
+            <div class="px-4 py-2.5 bg-slate-50 dark:bg-slate-950/70 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                <div class="flex flex-wrap items-center gap-4">
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3.5 h-3.5 rounded-full bg-emerald-500 border border-white shadow-sm inline-block"></span>
+                        Odebrane z kuchni (w trasie)
+                    </span>
+                    <span class="inline-flex items-center gap-1.5">
+                        <span class="w-3.5 h-3.5 rounded-full bg-amber-500 border border-white shadow-sm inline-block"></span>
+                        Oczekuje na odebranie z kuchni
+                    </span>
+                </div>
+                <span class="text-[10px] text-slate-400">Kliknij numer na mapie, aby zobaczyć adres i telefon</span>
+            </div>
         </div>
 
         <!-- LISTA PUNKTÓW -->
         <div class="space-y-3">
-            <h2 class="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider pl-1">Lista Zamówień:</h2>
+            <h2 class="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-wider pl-1">Lista Zamówień (Optymalna Kolejność):</h2>
 
-            <div v-for="(order, idx) in (orders || [])" :key="order.id" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-md transition-colors">
+            <template v-for="(order, idx) in (orders || [])" :key="order.id">
+                <div
+                    v-if="idx === 0 || order.route_group !== orders[idx - 1].route_group"
+                    class="flex items-center justify-between gap-3 px-1 pt-2"
+                >
+                    <h3 class="text-xs font-black text-slate-700 dark:text-slate-200 uppercase tracking-wider">
+                        {{ order.route_group_label || 'Trasa dostaw' }}
+                    </h3>
+                    <a
+                        v-if="!can_navigate"
+                        :href="googleMapsUrlForGroup(order.route_group)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 underline"
+                    >
+                        Nawiguj tę trasę
+                    </a>
+                </div>
+
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-md transition-colors">
                 <div class="flex items-start justify-between gap-2">
                     <div class="flex items-start space-x-3 w-full">
                         <div :class="order.status === 'w_dostawie' ? 'bg-emerald-600' : 'bg-amber-500'" class="h-8 w-8 rounded-full text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5 shadow">
-                            {{ order.route_sequence || (idx + 1) }}
+                            {{ getOrderStopNumber(order, idx) }}
                         </div>
 
                         <div class="space-y-1.5 flex-1 min-w-0">
@@ -281,15 +569,15 @@ const completeOrder = (orderId) => {
                             </div>
 
                             <p class="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                Zamówienie #{{ order.id }} — <span class="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span>
+                                Zamówienie {{ getOrderDisplayNumber(order) }} — <span class="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span>
                                 <span :class="order.payment_status === 'opłacone' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400 font-bold'">
                                     ({{ order.payment_method }}{{ order.payment_status === 'opłacone' ? ' - OPŁACONE' : ' - DO POBRANIA' }})
                                 </span>
                             </p>
 
-                            <p v-if="order.phone" class="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-bold flex items-center space-x-1">
+                            <p v-if="getOrderPhone(order)" class="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-bold flex items-center space-x-1">
                                 <Phone class="w-3 h-3 text-amber-500" />
-                                <a :href="'tel:' + order.phone" class="underline hover:text-amber-700 dark:hover:text-amber-300">{{ order.phone }}</a>
+                                <a :href="'tel:' + getOrderPhone(order).replace(/\s+/g, '')" class="underline hover:text-amber-700 dark:hover:text-amber-300">{{ getOrderPhone(order) }}</a>
                             </p>
 
                             <!-- UWAGI DO DOSTAWY (DOMOFON / KLATKA) ORAZ FAKTURA VAT -->
@@ -380,7 +668,8 @@ const completeOrder = (orderId) => {
                         <Printer class="w-4 h-4" />
                     </a>
                 </div>
-            </div>
+                </div>
+            </template>
 
             <div v-if="(orders?.length || 0) === 0" class="text-center py-12 text-slate-500 dark:text-slate-400 italic text-xs bg-white dark:bg-slate-900/50 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col items-center justify-center space-y-2 shadow-sm transition-colors">
                 <Utensils class="w-8 h-8 text-slate-400 dark:text-slate-600" />

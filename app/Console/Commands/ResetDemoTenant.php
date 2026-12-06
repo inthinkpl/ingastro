@@ -64,7 +64,9 @@ class ResetDemoTenant extends Command
             $tenant->domains()->create(['domain' => $demoDomain]);
         }
 
-        $tenant->run(function () {
+        $createdStaffSummary = [];
+
+        $tenant->run(function () use (&$createdStaffSummary) {
             Schema::disableForeignKeyConstraints();
 
             $tablesToTruncate = [
@@ -91,36 +93,104 @@ class ResetDemoTenant extends Command
 
             Schema::enableForeignKeyConstraints();
 
-            // 1. Użytkownicy Demo (Kierownik + Kucharz dla podglądu zespołu w RCP)
+            // 1. Zespół Demo — wszystkie role dostępne w systemie (hasło: demo1234)
             $userCols = Schema::getColumnListing('users');
 
-            $adminData = array_filter([
-                'name' => 'Kierownik Demo',
-                'password' => Hash::make('demo1234'),
-                'role' => 'admin',
-                'hourly_rate' => 38.00,
-                'email_verified_at' => now(),
-            ], fn ($key) => in_array($key, $userCols, true), ARRAY_FILTER_USE_KEY);
+            $roleDefinitions = [
+                'admin' => [
+                    'name' => 'Kierownik Demo (Admin)',
+                    'email' => 'demo@ingastro.pl',
+                    'hourly_rate' => 40.00,
+                    'shift_hours_ago' => 3.5,
+                    'break_minutes' => 15,
+                    'on_shift' => true,
+                ],
+                'manager' => [
+                    'name' => 'Anna (Menedżer Zmiany)',
+                    'email' => 'manager@ingastro.pl',
+                    'hourly_rate' => 36.00,
+                    'shift_hours_ago' => 2.5,
+                    'break_minutes' => 0,
+                    'on_shift' => true,
+                ],
+                'chef' => [
+                    'name' => 'Marek (Pizzaiolo / Kucharz)',
+                    'email' => 'kucharz@ingastro.pl',
+                    'hourly_rate' => 33.00,
+                    'shift_hours_ago' => 3.0,
+                    'break_minutes' => 15,
+                    'on_shift' => true,
+                ],
+                'waiter' => [
+                    'name' => 'Karolina (Kelner / POS)',
+                    'email' => 'kelner@ingastro.pl',
+                    'hourly_rate' => 28.50,
+                    'shift_hours_ago' => 2.2,
+                    'break_minutes' => 0,
+                    'on_shift' => true,
+                ],
+                'driver' => [
+                    'name' => 'Piotr (Kierowca / Dostawca)',
+                    'email' => 'kierowca@ingastro.pl',
+                    'hourly_rate' => 30.00,
+                    'shift_hours_ago' => 1.8,
+                    'break_minutes' => 0,
+                    'on_shift' => true,
+                ],
+            ];
 
-            $demoAdmin = User::updateOrCreate(
-                ['email' => 'demo@ingastro.pl'],
-                $adminData
-            );
+            $targetRoles = array_keys($roleDefinitions);
+            $roleCol = DB::selectOne("SHOW COLUMNS FROM `users` WHERE Field = 'role'");
 
-            $chefData = array_filter([
-                'name' => 'Marek (Pizzaiolo)',
-                'password' => Hash::make('demo1234'),
-                'role' => 'chef',
-                'hourly_rate' => 32.00,
-                'email_verified_at' => now(),
-            ], fn ($key) => in_array($key, $userCols, true), ARRAY_FILTER_USE_KEY);
+            if ($roleCol && isset($roleCol->Type) && str_starts_with(strtolower($roleCol->Type), 'enum(')) {
+                preg_match_all("/'([^']+)'/", $roleCol->Type, $enumMatches);
+                if (!empty($enumMatches[1])) {
+                    $targetRoles = $enumMatches[1];
+                }
+            }
 
-            $demoChef = User::updateOrCreate(
-                ['email' => 'kucharz@ingastro.pl'],
-                $chefData
-            );
+            $usersByRole = [];
+            $shiftCandidates = [];
 
-            // 1B. Aktywne zmiany w RCP (z dopasowaniem do ENUM kolumny status)
+            foreach ($targetRoles as $roleKey) {
+                $preset = $roleDefinitions[$roleKey] ?? [
+                    'name' => 'Pracownik (' . ucfirst($roleKey) . ')',
+                    'email' => Str::slug($roleKey) . '@ingastro.pl',
+                    'hourly_rate' => 30.00,
+                    'shift_hours_ago' => 1.5,
+                    'break_minutes' => 0,
+                    'on_shift' => true,
+                ];
+
+                $payload = array_filter([
+                    'name' => $preset['name'],
+                    'password' => Hash::make('demo1234'),
+                    'role' => $roleKey,
+                    'hourly_rate' => $preset['hourly_rate'],
+                    'email_verified_at' => now(),
+                    'is_active' => true,
+                ], fn ($key) => in_array($key, $userCols, true), ARRAY_FILTER_USE_KEY);
+
+                $user = User::updateOrCreate(['email' => $preset['email']], $payload);
+
+                $usersByRole[$roleKey] = $user;
+                $createdStaffSummary[] = [
+                    'role' => $roleKey,
+                    'name' => $preset['name'],
+                    'email' => $preset['email'],
+                ];
+
+                if ($preset['on_shift']) {
+                    $shiftCandidates[] = [
+                        'user' => $user,
+                        'hours_ago' => $preset['shift_hours_ago'],
+                        'break_minutes' => $preset['break_minutes'],
+                        'hourly_rate' => $preset['hourly_rate'],
+                    ];
+                }
+            }
+
+            // 1B. Aktywne zmiany w RCP
             if (class_exists(\App\Models\WorkShift::class) && Schema::hasTable('work_shifts')) {
                 $shiftCols = Schema::getColumnListing('work_shifts');
 
@@ -136,49 +206,39 @@ class ResetDemoTenant extends Command
                     $activeShiftStatus = $statusCol->Default;
                 }
 
-                $threeHoursAgo = now()->subHours(3);
-                $adminClockIn = $threeHoursAgo->isToday()
-                    ? $threeHoursAgo
-                    : now()->startOfDay()->addMinutes(15);
+                foreach ($shiftCandidates as $index => $item) {
+                    $minutesBack = (int) round($item['hours_ago'] * 60);
+                    $rawClockIn = now()->subMinutes($minutesBack);
+                    $clockIn = $rawClockIn->isToday()
+                        ? $rawClockIn
+                        : now()->startOfDay()->addMinutes(10 + ($index * 5));
 
-                $twoHoursAgo = now()->subHours(2)->subMinutes(10);
-                $chefClockIn = $twoHoursAgo->isToday()
-                    ? $twoHoursAgo
-                    : now()->startOfDay()->addMinutes(30);
+                    $shiftPayload = [
+                        'user_id' => $item['user']->id,
+                        'clock_in' => $clockIn,
+                        'clock_out' => null,
+                        'break_minutes' => $item['break_minutes'],
+                        'hourly_rate' => $item['hourly_rate'],
+                    ];
 
-                $createShift = function (array $payload) use ($shiftCols, $activeShiftStatus) {
                     if ($activeShiftStatus !== null) {
-                        $payload['status'] = $activeShiftStatus;
+                        $shiftPayload['status'] = $activeShiftStatus;
                     }
-                    $filtered = array_filter(
-                        $payload,
+
+                    \App\Models\WorkShift::forceCreate(array_filter(
+                        $shiftPayload,
                         fn ($key) => in_array($key, $shiftCols, true),
                         ARRAY_FILTER_USE_KEY
-                    );
-                    \App\Models\WorkShift::forceCreate($filtered);
-                };
-
-                $createShift([
-                    'user_id' => $demoAdmin->id,
-                    'clock_in' => $adminClockIn,
-                    'clock_out' => null,
-                    'break_minutes' => 15,
-                    'hourly_rate' => 38.00,
-                ]);
-
-                $createShift([
-                    'user_id' => $demoChef->id,
-                    'clock_in' => $chefClockIn,
-                    'clock_out' => null,
-                    'break_minutes' => 0,
-                    'hourly_rate' => 32.00,
-                ]);
+                    ));
+                }
             }
 
-            // 2. Ustawienia lokalu, adres i Mini-CMS
+            // 2. Ustawienia globalne lokalu (ul. Legionowa 14, Białystok)
             $settings = [
-                'restaurant_name' => 'Bella Napoli Demo',
-                'restaurant_address' => 'ul. Marszałkowska 14, 00-590 Warszawa',
+                'restaurant_name' => 'Bella Napoli Białystok Demo',
+                'restaurant_address' => 'ul. Legionowa 14, 15-099 Białystok',
+                'restaurant_lat' => '53.1301',
+                'restaurant_lng' => '23.1558',
                 'restaurant_phone' => '+48 500 600 700',
                 'restaurant_email' => 'demo@ingastro.pl',
                 'is_ecommerce_active' => '1',
@@ -188,8 +248,8 @@ class ResetDemoTenant extends Command
                 'free_delivery_min_amount' => '70.00',
                 'upsell_enabled' => '1',
                 'half_half_enabled' => '1',
-                'cms_hero_badge' => 'Prawdziwy piec opalany drewnem • Dostawa w 35 min',
-                'cms_hero_title' => 'Bella Napoli – Najlepsza Pizza i Burgery w Mieście',
+                'cms_hero_badge' => 'Prawdziwy piec opalany drewnem • Dostawa Białystok i Wasilków',
+                'cms_hero_title' => 'Bella Napoli – Najlepsza Pizza i Burgery w Białymstoku',
                 'cms_hero_subtitle' => 'Zamów bezpośrednio online bez prowizji portali i odbierz darmowe dania w naszych promocjach!',
             ];
 
@@ -200,7 +260,7 @@ class ResetDemoTenant extends Command
             // 3. Strefy dostaw
             if (Schema::hasTable('delivery_zones')) {
                 DeliveryZone::create([
-                    'name' => 'Strefa 1 – Centrum (do 4 km)',
+                    'name' => 'Strefa 1 – Białystok Centrum (do 5 km)',
                     'min_order_amount' => 35.00,
                     'delivery_fee' => 5.00,
                     'free_delivery_from' => 70.00,
@@ -208,7 +268,7 @@ class ResetDemoTenant extends Command
                 ]);
 
                 DeliveryZone::create([
-                    'name' => 'Strefa 2 – Przedmieścia (4–8 km)',
+                    'name' => 'Strefa 2 – Wasilków i okolice (5–12 km)',
                     'min_order_amount' => 50.00,
                     'delivery_fee' => 10.00,
                     'free_delivery_from' => 100.00,
@@ -216,16 +276,11 @@ class ResetDemoTenant extends Command
                 ]);
             }
 
-            // 4. Surowce magazynowe (BOM + wycena magazynu)
+            // 4. Surowce magazynowe (BOM)
             $ingCols = Schema::getColumnListing('ingredients');
-            $createIngredient = function (array $payload) use ($ingCols) {
-                $filtered = array_filter(
-                    $payload,
-                    fn ($key) => in_array($key, $ingCols, true),
-                    ARRAY_FILTER_USE_KEY
-                );
-                return Ingredient::forceCreate($filtered);
-            };
+            $createIngredient = fn (array $payload) => Ingredient::forceCreate(
+                array_filter($payload, fn ($key) => in_array($key, $ingCols, true), ARRAY_FILTER_USE_KEY)
+            );
 
             $flour = $createIngredient([
                 'name' => 'Mąka Caputo 00',
@@ -315,7 +370,7 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // Wymagany wybór stopnia wysmażenia mięsa dla burgera
+            // Stopień wysmażenia mięsa w burgerze
             $groupRelationMethod = method_exists($burger, 'optionGroups')
                 ? 'optionGroups'
                 : (method_exists($burger, 'activeOptionGroups') ? 'activeOptionGroups' : null);
@@ -353,14 +408,12 @@ class ResetDemoTenant extends Command
                         $rawGroupPayload[$groupRelation->getForeignKeyName()] = $burger->id;
                     }
 
-                    $groupPayload = array_filter(
+                    $donenessGroup = $groupModel->newInstance();
+                    $donenessGroup->forceFill(array_filter(
                         $rawGroupPayload,
                         fn ($key) => in_array($key, $groupCols, true),
                         ARRAY_FILTER_USE_KEY
-                    );
-
-                    $donenessGroup = $groupModel->newInstance();
-                    $donenessGroup->forceFill($groupPayload)->save();
+                    ))->save();
 
                     if ($groupRelation instanceof BelongsToMany) {
                         $groupRelation->sync([$donenessGroup->id]);
@@ -377,7 +430,6 @@ class ResetDemoTenant extends Command
 
                         if (Schema::hasTable($optTable)) {
                             $optCols = Schema::getColumnListing($optTable);
-
                             $donenessLevels = [
                                 'Medium Rare (lekko krwisty)',
                                 'Medium (średnio wysmażony)',
@@ -386,7 +438,6 @@ class ResetDemoTenant extends Command
                             ];
 
                             $attachedOptionIds = [];
-
                             foreach ($donenessLevels as $index => $label) {
                                 $rawOptPayload = [
                                     'name' => $label,
@@ -402,14 +453,12 @@ class ResetDemoTenant extends Command
                                     $rawOptPayload[$optRelation->getForeignKeyName()] = $donenessGroup->id;
                                 }
 
-                                $optPayload = array_filter(
+                                $optInstance = $optModel->newInstance();
+                                $optInstance->forceFill(array_filter(
                                     $rawOptPayload,
                                     fn ($key) => in_array($key, $optCols, true),
                                     ARRAY_FILTER_USE_KEY
-                                );
-
-                                $optInstance = $optModel->newInstance();
-                                $optInstance->forceFill($optPayload)->save();
+                                ))->save();
                                 $attachedOptionIds[] = $optInstance->id;
                             }
 
@@ -435,7 +484,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // Powiązanie receptur BOM dla pizzy
             if (Schema::hasTable('ingredient_variant') && method_exists($margheritaLarge, 'ingredients')) {
                 $margheritaLarge->ingredients()->sync([
                     $flour->id => ['amount_needed' => 0.30],
@@ -449,17 +497,14 @@ class ResetDemoTenant extends Command
                 ]);
             }
 
-            // 6. Dwie aktywne promocje widoczne w sekcji HERO
+            // 6. Promocje w sekcji HERO
             if (Schema::hasTable('promotions')) {
                 $promoColumns = Schema::getColumnListing('promotions');
-
-                $buildPromoData = function (array $payload) use ($promoColumns) {
-                    return array_filter(
-                        $payload,
-                        fn ($key) => in_array($key, $promoColumns, true),
-                        ARRAY_FILTER_USE_KEY
-                    );
-                };
+                $buildPromoData = fn (array $payload) => array_filter(
+                    $payload,
+                    fn ($key) => in_array($key, $promoColumns, true),
+                    ARRAY_FILTER_USE_KEY
+                );
 
                 Promotion::create($buildPromoData([
                     'name' => 'Uczta Pizzy 2 + 1 Gratis',
@@ -486,18 +531,13 @@ class ResetDemoTenant extends Command
                 ]));
             }
 
-            // 7. Przykładowe zamówienia na KDS i POS
+            // 7. Zamówienia testujące optymalizację trasy (Białystok ul. Legionowa 14 -> ul. Warszawska -> Wasilków ul. Krucza)
             $orderCols = Schema::getColumnListing('orders');
             $itemCols = Schema::getColumnListing('order_items');
 
-            $createOrder = function (array $data) use ($orderCols) {
-                $filtered = array_filter(
-                    $data,
-                    fn ($key) => in_array($key, $orderCols, true),
-                    ARRAY_FILTER_USE_KEY
-                );
-                return Order::forceCreate($filtered);
-            };
+            $createOrder = fn (array $data) => Order::forceCreate(
+                array_filter($data, fn ($key) => in_array($key, $orderCols, true), ARRAY_FILTER_USE_KEY)
+            );
 
             $createOrderItem = function (int $orderId, int $variantId, int $qty, float $unitPrice) use ($itemCols) {
                 $subtotal = round($qty * $unitPrice, 2);
@@ -511,40 +551,51 @@ class ResetDemoTenant extends Command
                     'total' => $subtotal,
                     'total_price' => $subtotal,
                 ];
-                $filtered = array_filter(
-                    $data,
-                    fn ($key) => in_array($key, $itemCols, true),
-                    ARRAY_FILTER_USE_KEY
+                return OrderItem::forceCreate(
+                    array_filter($data, fn ($key) => in_array($key, $itemCols, true), ARRAY_FILTER_USE_KEY)
                 );
-                return OrderItem::forceCreate($filtered);
             };
 
+            $driverUser = $usersByRole['driver']
+                ?? $usersByRole['courier']
+                ?? $usersByRole['delivery']
+                ?? null;
+
+            // Zamówienie #1 (ID=1): Wasilków, ul. Krucza (dalej od lokalu, oczekuje na odbiór z kuchni -> pomarańczowy marker #2)
             $order1 = $createOrder([
                 'order_number' => 'DEMO-101',
                 'tracking_token' => Str::random(32),
                 'customer_name' => 'Jan Kowalski',
-                'customer_phone' => '501202303',
+                'phone' => '501 202 303',
+                'customer_phone' => '501 202 303',
                 'type' => 'dostawa',
-                'delivery_address' => 'ul. Marszałkowska 14/8',
-                'status' => 'w_przygotowaniu',
+                'delivery_address' => 'ul. Krucza 10, 16-010 Wasilków',
+                'delivery_lat' => 53.2045,
+                'delivery_lng' => 23.2032,
+                'lat' => 53.2045,
+                'lng' => 23.2032,
+                'status' => 'gotowe',
+                'driver_id' => $driverUser?->id,
+                'courier_id' => $driverUser?->id,
                 'payment_method' => 'online',
                 'payment_status' => 'opłacone',
                 'subtotal' => 85.00,
                 'total_price' => 85.00,
                 'total' => 85.00,
-                'notes' => 'Proszę zadzwonić domofonem nr 8',
+                'notes' => 'Dom jednorodzinny, furtka otwarta',
             ]);
 
             $createOrderItem($order1->id, $diavolaLarge->id, 1, 46.00);
             $createOrderItem($order1->id, $margheritaLarge->id, 1, 39.00);
 
+            // Zamówienie #2 (ID=2): W lokalu (nie dotyczy kuriera)
             $order2 = $createOrder([
                 'order_number' => 'DEMO-102',
                 'tracking_token' => Str::random(32),
                 'customer_name' => 'Stolik #4',
                 'type' => 'lokal',
                 'table_number' => '4',
-                'status' => 'nowe',
+                'status' => 'w_przygotowaniu',
                 'payment_method' => 'gotówka',
                 'payment_status' => 'nieopłacone',
                 'subtotal' => 72.00,
@@ -553,9 +604,40 @@ class ResetDemoTenant extends Command
             ]);
 
             $createOrderItem($order2->id, $burgerVariant->id, 2, 36.00);
+
+            // Zamówienie #3 (ID=3): Białystok, ul. Warszawska (najbliżej ul. Legionowej 14 -> zielony marker #1 jako pierwszy punkt!)
+            $order3 = $createOrder([
+                'order_number' => 'DEMO-103',
+                'tracking_token' => Str::random(32),
+                'customer_name' => 'Magdalena Nowak',
+                'phone' => '501 202 303',
+                'customer_phone' => '602 303 404',
+                'type' => 'dostawa',
+                'delivery_address' => 'ul. Warszawska 42, 15-077 Białystok',
+                'delivery_lat' => 53.1319,
+                'delivery_lng' => 23.1685,
+                'lat' => 53.1319,
+                'lng' => 23.1685,
+                'status' => 'w_dostawie',
+                'driver_id' => $driverUser?->id,
+                'courier_id' => $driverUser?->id,
+                'payment_method' => 'karta',
+                'payment_status' => 'nieopłacone',
+                'subtotal' => 55.00,
+                'total_price' => 55.00,
+                'total' => 55.00,
+                'notes' => 'Klatka B, domofon 12',
+            ]);
+
+            $createOrderItem($order3->id, $diavolaLarge->id, 1, 46.00);
+            $createOrderItem($order3->id, $colaVariant->id, 1, 9.00);
         });
 
-        $this->info("Konto demo ({$demoDomain}, tenant ID: {$tenant->id}) zostało pomyślnie zresetowane z pełnymi danymi KPI, RCP oraz promocjami.");
+        $this->info("Konto demo ({$demoDomain}, tenant ID: {$tenant->id}) zresetowane.");
+
+        foreach ($createdStaffSummary as $staff) {
+            $this->line(" - [{$staff['role']}] {$staff['name']} -> {$staff['email']}");
+        }
 
         return self::SUCCESS;
     }

@@ -3,9 +3,10 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Link, usePage, router } from '@inertiajs/vue3';
 import { useTheme } from '@/Composables/useTheme';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
+import ApplicationLogo from '@/Components/ApplicationLogo.vue';
 import { 
     LayoutDashboard, ShoppingCart, ChefHat, ShoppingBag, TrendingUp, Pizza, 
-    Package, Users, Banknote, MapPin, Settings, LogOut, Clock,
+    Package, Users, Banknote, MapPin, Settings, LogOut, Clock, Truck,
     Play, Pause, Square, ChevronDown, ChevronRight, UserCheck, Gift, Tag, 
     Sparkles, AlertTriangle, Building2, Lock, X, Utensils, ArrowRight
 } from 'lucide-vue-next';
@@ -185,21 +186,19 @@ const toggleTeamMenu = () => {
             <div>
                 <!-- NAGŁÓWEK SIDEBARU (PRZEŁĄCZNIK MOTYWU NA SAMEJ GÓRZE PO LEWEJ) -->
                 <div class="mb-6 px-2 py-3 border-b border-slate-100 dark:border-slate-800 space-y-3">
-                    
+
                     <div class="flex items-center justify-between">
+                        <ApplicationLogo />
+                        <span v-if="isDemoMode" class="text-[9px] bg-indigo-600 text-white px-2 py-0.5 rounded-full font-black uppercase tracking-wider shrink-0">
+                            DEMO
+                        </span>
+                    </div>
+
+                    <div class="flex items-center">
                         <div class="flex items-center space-x-2">
                             <ThemeToggle />
                             <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                                 {{ isDark ? 'Ciemny' : 'Jasny' }}
-                            </span>
-                        </div>
-
-                        <div class="flex items-center space-x-1.5">
-                            <span v-if="isDemoMode" class="text-[9px] bg-indigo-600 text-white px-2 py-0.5 rounded-full font-black uppercase tracking-wider shrink-0">
-                                DEMO
-                            </span>
-                            <span class="text-[9px] bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0">
-                                ERP
                             </span>
                         </div>
                     </div>
@@ -340,6 +339,17 @@ const toggleTeamMenu = () => {
                     >
                         <ChefHat class="w-4 h-4 shrink-0" :class="route().current('kds.*') ? 'text-slate-950' : 'text-amber-500'" />
                         <span>Ekran Kuchenny KDS</span>
+                    </Link>
+
+                    <Link
+                        v-if="(hasFeature('delivery') || isTrialing) && ['admin', 'manager', 'driver'].includes(userRole)"
+                        :href="route('driver.dashboard')"
+                        target="_blank"
+                        :class="route().current('driver.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
+                        class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
+                    >
+                        <Truck class="w-4 h-4 shrink-0" :class="route().current('driver.*') ? 'text-slate-950' : 'text-amber-500'" />
+                        <span>Panel Kurierów</span>
                     </Link>
 
                     <Link 

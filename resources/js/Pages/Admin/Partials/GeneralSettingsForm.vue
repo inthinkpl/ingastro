@@ -1,6 +1,6 @@
 <script setup>
 import { useForm } from '@inertiajs/vue3';
-import { MapPin, ShoppingBag, Truck, Sparkles, Save } from 'lucide-vue-next';
+import { MapPin, ShoppingBag, Truck, Sparkles, Save, PackageCheck } from 'lucide-vue-next';
 
 const props = defineProps({
     restaurantName: { type: String, default: 'Lokal' },
@@ -145,11 +145,14 @@ const submit = () => {
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                    <div>
-                        <div class="font-bold text-slate-900 dark:text-white uppercase">Przyjmowanie zamówień online</div>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            Wyłączenie blokuje składanie nowych zamówień ze strony WWW (tryb Tabaka).
-                        </p>
+                    <div class="flex items-start gap-2.5">
+                        <ShoppingBag class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        <div>
+                            <div class="font-bold text-slate-900 dark:text-white uppercase">Przyjmowanie zamówień online</div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                Wyłączenie blokuje składanie nowych zamówień ze strony WWW (tryb Tabaka).
+                            </p>
+                        </div>
                     </div>
                     <input
                         v-model="form.is_ecommerce_active"
@@ -174,11 +177,14 @@ const submit = () => {
                 </div>
 
                 <div class="p-4 rounded-2xl bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
-                    <div>
-                        <div class="font-bold text-slate-900 dark:text-white uppercase">Opłata za opakowanie</div>
-                        <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                            Dolicza ustaloną kwotę do każdego zamówienia na wynos lub z dostawą.
-                        </p>
+                    <div class="flex items-start gap-2.5">
+                        <PackageCheck class="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        <div>
+                            <div class="font-bold text-slate-900 dark:text-white uppercase">Opłata za opakowanie</div>
+                            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                Dolicza ustaloną kwotę do każdego zamówienia na wynos lub z dostawą.
+                            </p>
+                        </div>
                     </div>
                     <input
                         v-model="form.packaging_fee_enabled"
