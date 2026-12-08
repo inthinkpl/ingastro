@@ -124,10 +124,12 @@ Route::middleware([
 
     /*
     |--------------------------------------------------------------------------
-    | 🔗 PUBLICZNE WEBHOOKI EXTERNAL API (PYSZNE.PL / SYSTEMY ZEWNĘTRZNE)
+    | 🔗 PUBLICZNE WEBHOOKI EXTERNAL API (PYSZNE.PL / BRAMKI PŁATNOŚCI)
     |--------------------------------------------------------------------------
     */
     Route::post('/webhook/pyszne', [PyszneIntegrationController::class, 'webhook'])->name('pyszne.webhook');
+    Route::post('/payment/webhook', [PaymentController::class, 'webhook'])->name('payment.webhook');
+    Route::post('/payment/payu/webhook', [\App\Services\Payment\drivers\PayUDriver::class, 'webhook'])->name('payment.payu.webhook');
     Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe'])->name('push.subscribe');
 
     /*
@@ -165,11 +167,6 @@ Route::middleware([
 
         Route::prefix('payment')->group(function () {
             Route::get('/process/{order}', [PaymentController::class, 'process'])->name('payment.process');
-
-            // Zunifikowany produkcyjny Webhook
-            Route::post('/webhook', [PaymentController::class, 'webhook'])->name('payment.webhook');
-            Route::post('/payu/webhook', [\App\Services\Payment\drivers\PayUDriver::class, 'verify'])->name('payment.payu.webhook');
-
             Route::get('/order/status/{token}', [ShopController::class, 'orderStatus'])->name('order.status');
             Route::post('/discount/validate', [DiscountController::class, 'validateCode'])->name('discount.validate');
         });

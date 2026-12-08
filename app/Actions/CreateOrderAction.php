@@ -2,25 +2,24 @@
 
 namespace App\Actions;
 
-use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
+use App\Events\OrderPlaced;
+use App\Jobs\PrintKitchenTicketJob;
+use App\Jobs\ProcessOrderJob;
+use App\Models\DiscountCode;
+use App\Models\Ingredient;
 use App\Models\Order;
 use App\Models\OrderItem;
-use App\Models\ProductVariant;
 use App\Models\ProductOption;
-use App\Models\Ingredient;
-use App\Models\DiscountCode;
-use App\Models\LoyaltyAccount;
-use App\Models\LoyaltySetting;
+use App\Models\ProductVariant;
 use App\Models\SystemSetting;
-use App\Services\PromotionService;
-use Illuminate\Support\Facades\DB;
-use Exception;
-use App\Events\OrderPlaced;
-use App\Jobs\ProcessOrderJob;
-use App\Jobs\PrintKitchenTicketJob;
 use App\Services\Delivery\GeocodingService;
 use App\Services\Delivery\RouteOptimizationService;
+use App\Services\LoyaltyService;
+use App\Services\PromotionService;
+use Exception;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class CreateOrderAction
 {
@@ -33,6 +32,17 @@ class CreateOrderAction
         $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;
 
         return in_array('inventory_bom', $features, true);
+    }
+
+    /**
+     * Sprawdza, czy tenant ma aktywny moduł programu lojalnościowego.
+     */
+    private function hasLoyaltyModule(): bool
+    {
+        $rawFeatures = tenant()?->enabled_features ?? [];
+        $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;
+
+        return in_array('loyalty', $features, true);
     }
 
     /**
@@ -117,9 +127,9 @@ class CreateOrderAction
     public function execute(array $data): Order
     {
         return DB::transaction(function () use ($data) {
-            
+
             $onlineMethods = ['online', 'blik', 'payu'];
-            $isOnlinePayment = in_array($data['payment_method'] ?? 'gotówka', $onlineMethods);
+            $isOnlinePayment = in_array($data['payment_method'] ?? 'gotówka', $onlineMethods, true);
 
             $initialStatus = $isOnlinePayment ? 'oczekuje na płatność' : 'nowe';
             $bomActive = $this->hasBomModule();
@@ -158,7 +168,6 @@ class CreateOrderAction
                 $variant = ProductVariant::with(['ingredients', 'product.activeOptionGroups.activeOptions'])
                     ->findOrFail($itemData['product_variant_id']);
 
-                // Walidacja i rozliczenie opcji wyboru (np. Mięso, Sos)
                 $rawSelectedOptions = $itemData['selected_options'] ?? $itemData['option_ids'] ?? [];
                 $selectedOptionIds = collect($rawSelectedOptions)->map(function ($entry) {
                     return is_array($entry) ? ($entry['option_id'] ?? $entry['id'] ?? null) : $entry;
@@ -250,38 +259,35 @@ class CreateOrderAction
                 }
             }
 
-            $loyaltyDiscount = (float) ($data['loyalty_discount'] ?? 0.00);
             $totalDiscount = $automaticDiscount + $discountAmount;
-            $finalPrice = max(0.00, $totalPrice - $totalDiscount - $loyaltyDiscount);
+            $remainingAfterPromos = max(0.00, $totalPrice - $totalDiscount);
+
+            // 5. PROGRAM LOJALNOŚCIOWY – WERYFIKACJA KODU OTP Z CACHE I ODJĘCIE PUNKTÓW
+            $loyaltyDiscount = 0.00;
+            if ($this->hasLoyaltyModule() && !empty($data['phone'])) {
+                $loyaltyService = app(LoyaltyService::class);
+                $loyaltyService->getOrCreateCustomer(
+                    $data['phone'],
+                    $data['customer_name'] ?? null,
+                    $data['customer_email'] ?? null
+                );
+
+                if ((float) ($data['loyalty_discount'] ?? 0) > 0 && $remainingAfterPromos > 0) {
+                    $loyaltyDiscount = $loyaltyService->redeemVerifiedDiscount(
+                        $data['phone'],
+                        $order,
+                        $remainingAfterPromos
+                    );
+                }
+            }
+
+            $finalPrice = max(0.00, $remainingAfterPromos - $loyaltyDiscount);
 
             $order->update([
                 'discount_amount'  => $totalDiscount,
                 'loyalty_discount' => $loyaltyDiscount,
                 'total_price'      => round($finalPrice + $packagingCost, 2),
             ]);
-
-            // 5. PROGRAM LOJALNOŚCIOWY – NALICZANIE I REJESTRACJA PUNKTÓW
-            if (!empty($data['phone']) && class_exists(LoyaltyAccount::class) && class_exists(LoyaltySetting::class)) {
-                $cleanPhone = preg_replace('/[^0-9]/', '', $data['phone']);
-                if (strlen($cleanPhone) >= 9) {
-                    $setting = LoyaltySetting::first();
-                    $earnRate = $setting ? (float) $setting->earn_rate : 1.0;
-                    $pointsEarned = (int) floor($finalPrice * $earnRate);
-
-                    $loyaltyAccount = LoyaltyAccount::firstOrCreate(
-                        ['phone' => $cleanPhone],
-                        ['points' => 0]
-                    );
-
-                    if ($loyaltyDiscount > 0 && $setting && $setting->redemption_rate > 0) {
-                        $pointsRedeemed = (int) ceil($loyaltyDiscount * $setting->redemption_rate);
-                        $loyaltyAccount->points = max(0, $loyaltyAccount->points - $pointsRedeemed);
-                    }
-
-                    $loyaltyAccount->points += $pointsEarned;
-                    $loyaltyAccount->save();
-                }
-            }
 
             // 6. OBSŁUGA DOSTAWY, GEOLOKALIZACJI I KIEROWCY
             if ($order->type === 'dostawa' && !empty($order->delivery_address)) {
@@ -323,7 +329,7 @@ class CreateOrderAction
         foreach ($modifiers as $mod) {
             if ($mod['action'] === 'REMOVE') {
                 $excludedIngredientIds[] = $mod['ingredient_id'];
-                
+
                 $orderItem->modifiers()->create([
                     'ingredient_id' => $mod['ingredient_id'],
                     'action'        => 'REMOVE',
@@ -332,7 +338,7 @@ class CreateOrderAction
         }
 
         foreach ($variant->ingredients as $ingredient) {
-            if (in_array($ingredient->id, $excludedIngredientIds)) {
+            if (in_array($ingredient->id, $excludedIngredientIds, true)) {
                 continue;
             }
 
@@ -348,19 +354,19 @@ class CreateOrderAction
             $currentStock = $lockedIngredient->stock_local;
 
             if ($currentStock < $amountNeeded) {
-                $isEcommerce = ($orderData['source'] ?? '') === 'ecommerce' 
+                $isEcommerce = ($orderData['source'] ?? '') === 'ecommerce'
                     || ($orderData['type'] ?? '') === 'dostawa'
                     || request()->input('type') === 'dostawa'
-                    || request()->routeIs('api.*'); 
+                    || request()->routeIs('api.*');
 
-                $isForcedByWaiter = request()->input('ignore_stock') === true 
+                $isForcedByWaiter = request()->input('ignore_stock') === true
                     || ($orderData['ignore_stock'] ?? false) === true;
 
                 if ($isEcommerce || $isForcedByWaiter) {
                     $lockedIngredient->update(['stock_local' => 0]);
                 } else {
                     throw ValidationException::withMessages([
-                        'missing_ingredient' => $lockedIngredient->name
+                        'missing_ingredient' => $lockedIngredient->name,
                     ]);
                 }
             } else {

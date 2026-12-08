@@ -17,7 +17,7 @@ class GeocodingService
             $searchQuery = trim($address);
 
             $response = Http::withHeaders([
-                'User-Agent' => 'SavonaEcosystemERP/1.0 (contact@pizzeriasavona.pl)'
+                'User-Agent' => 'Ingastro.pl (kontakt@ingastro.pl)'
             ])->get('https://nominatim.openstreetmap.org/search', [
                 'q'      => $searchQuery,
                 'format' => 'json',

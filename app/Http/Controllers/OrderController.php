@@ -2,17 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Order;
-use App\Models\Product;
-use App\Models\Ingredient;
-use App\Models\ProductVariant;
-use App\Models\SystemSetting;
 use App\Actions\CreateOrderAction;
 use App\Events\OrderPlaced;
 use App\Events\OrderStatusUpdated;
+use App\Models\Ingredient;
+use App\Models\Order;
+use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\SystemSetting;
 use App\Services\Fiscal\FiscalPayloadBuilder;
-use App\Services\Payment\PaymentFactory;
 use App\Services\LoyaltyService;
+use App\Services\Payment\PaymentFactory;
 use App\Services\PyszneMenuService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -197,6 +197,8 @@ class OrderController extends Controller
             'table_number'                          => 'nullable|integer',
             'location_id'                           => 'nullable|integer',
             'phone'                                 => 'nullable|string|max:30',
+            'customer_name'                         => 'nullable|string|max:120',
+            'customer_email'                        => 'nullable|email|max:150',
             'delivery_address'                      => 'nullable|string|max:500',
             'delivery_zone_id'                      => 'nullable|integer',
             'notes'                                 => 'nullable|string|max:500',
@@ -238,13 +240,13 @@ class OrderController extends Controller
 
         $onlineMethods = ['online', 'blik', 'payu'];
 
-        if (!in_array($request->input('payment_method'), $onlineMethods)) {
+        if (!in_array($request->input('payment_method'), $onlineMethods, true)) {
             if (class_exists('\App\Events\OrderPlaced')) {
                 broadcast(new OrderPlaced($order))->toOthers();
             }
         }
 
-        if (in_array($request->input('payment_method'), $onlineMethods)) {
+        if (in_array($request->input('payment_method'), $onlineMethods, true)) {
             $gateway = PaymentFactory::make($request->input('payment_method'));
             $redirectUrl = $gateway->purchase($order);
 
@@ -276,7 +278,7 @@ class OrderController extends Controller
         $oldStatus = $order->status;
         $requestedStatus = $validated['status'];
 
-        if (in_array($requestedStatus, ['wydane', 'w_dostawie', 'odbierz_z_kuchni'])) {
+        if (in_array($requestedStatus, ['wydane', 'w_dostawie', 'odbierz_z_kuchni'], true)) {
             if ($order->type === 'dostawa') {
                 $newStatus = 'w_dostawie';
             } else {
@@ -300,11 +302,11 @@ class OrderController extends Controller
         $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;
         $bomAlreadyDeducted = in_array('inventory_bom', $features, true);
 
-        if (!$bomAlreadyDeducted && in_array($newStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'])) {
+        if (!$bomAlreadyDeducted && in_array($newStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'], true) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'wydane', 'zrealizowane'], true)) {
             $this->deductStockForOrder($order);
         }
 
-        if (in_array($newStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane']) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane'])) {
+        if (in_array($newStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane'], true) && !in_array($oldStatus, ['gotowe', 'w_dostawie', 'dostarczone', 'wydane', 'zrealizowane'], true)) {
             try {
                 $loyaltyService->addPointsForOrder($order);
             } catch (\Exception $e) {
@@ -316,7 +318,7 @@ class OrderController extends Controller
             broadcast(new OrderPlaced($order))->toOthers();
         }
 
-        return redirect()->back()->with('success', "Status zaktualizowany.");
+        return redirect()->back()->with('success', 'Status zaktualizowany.');
     }
 
     /**
@@ -353,7 +355,9 @@ class OrderController extends Controller
 
         foreach ($order->items as $item) {
             $variant = $item->variant;
-            if (!$variant) continue;
+            if (!$variant) {
+                continue;
+            }
 
             foreach ($variant->ingredients as $ingredient) {
                 $recipeQty = $ingredient->pivot->amount_needed;
@@ -363,7 +367,9 @@ class OrderController extends Controller
                     ->where('action', 'REMOVE')
                     ->isNotEmpty();
 
-                if ($isRemoved) continue;
+                if ($isRemoved) {
+                    continue;
+                }
 
                 $totalDeduction = $recipeQty * $item->quantity;
                 $ingredient->decrement('stock_local', $totalDeduction);
