@@ -175,16 +175,18 @@ class CentralSubscriptionController extends Controller
                                 ? $decodedModules
                                 : (array) ($tenant->enabled_features ?? ['pos']);
 
-                            $moduleNames = SystemModule::on('mysql')
+                            $activeModulesCollection = SystemModule::on('mysql')
                                 ->whereIn('key', $activeKeys)
-                                ->pluck('name')
-                                ->implode(', ');
+                                ->get();
+
+                            $moduleNames = $activeModulesCollection->pluck('name')->implode(', ');
+                            $mrrAmount   = $activeModulesCollection->sum('price_monthly');
 
                             SaaSMailer::send('subscription_updated', $contact['email'], [
                                 'admin_name'      => $contact['admin_name'],
                                 'restaurant_name' => $contact['restaurant_name'],
-                                'modules_list'    => $moduleNames ?: implode(', ', $activeKeys),
-                                'status'          => 'active',
+                                'active_modules'  => $moduleNames ?: implode(', ', $activeKeys),
+                                'mrr_amount'      => number_format((float) $mrrAmount, 2, ',', ' ') . ' PLN',
                             ]);
                         }
                     }

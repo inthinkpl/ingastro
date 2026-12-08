@@ -380,21 +380,23 @@ class CentralAdminController extends Controller
             }
         });
 
-        // 3. Powiadomienie e-mail przy zmianie pakietu modułów (A la Carte)
+// 3. Powiadomienie e-mail przy zmianie pakietu modułów (A la Carte)
         $sortedOld = collect($oldFeatures)->sort()->values()->all();
         $sortedNew = collect($features)->sort()->values()->all();
 
         if ($sortedOld !== $sortedNew) {
-            $moduleNames = SystemModule::on('mysql')
+            $activeModulesCollection = SystemModule::on('mysql')
                 ->whereIn('key', $features)
-                ->pluck('name')
-                ->implode(', ');
+                ->get();
+
+            $moduleNames = $activeModulesCollection->pluck('name')->implode(', ');
+            $mrrAmount   = $activeModulesCollection->sum('price_monthly');
 
             SaaSMailer::send('subscription_updated', $validated['email'], [
                 'admin_name'      => $validated['admin_name'],
                 'restaurant_name' => $validated['restaurant_name'],
-                'modules_list'    => $moduleNames ?: implode(', ', $features),
-                'status'          => $validated['subscription_status'],
+                'active_modules'  => $moduleNames ?: implode(', ', $features),
+                'mrr_amount'      => number_format((float) $mrrAmount, 2, ',', ' ') . ' PLN',
             ]);
         }
 
