@@ -326,11 +326,15 @@ class CentralAdminController extends Controller
 
         $tenantModel = $tenant instanceof Tenant ? $tenant : Tenant::on('mysql')->findOrFail($tenant);
 
-        // Jeśli status zmieniono na trialing i nie podano listy modułów, przypisujemy pełen pakiet
+        $oldFeatures = $tenantModel->enabled_features ?? [];
+        if (is_string($oldFeatures)) {
+            $oldFeatures = json_decode($oldFeatures, true) ?? [];
+        }
+
         if ($validated['subscription_status'] === 'trialing' && empty($validated['enabled_features'])) {
             $features = Tenant::getAllAvailableFeatureKeys();
         } else {
-            $features = $validated['enabled_features'] ?? $tenantModel->enabled_features;
+            $features = $validated['enabled_features'] ?? $oldFeatures;
             if (is_array($features) && !in_array('pos', $features)) {
                 $features[] = 'pos';
             }
@@ -338,7 +342,7 @@ class CentralAdminController extends Controller
 
         // 1. Zapis poprawek w bazie centralnej
         $tenantModel->update([
-            'enabled_features'     => $features,
+            'enabled_features'     => array_values((array) $features),
             'subscription_ends_at' => $validated['subscription_ends_at'] ?: null,
             'subscription_status'  => $validated['subscription_status'],
             'company_name'         => $validated['company_name'],
@@ -375,6 +379,24 @@ class CentralAdminController extends Controller
                 );
             }
         });
+
+        // 3. Powiadomienie e-mail przy zmianie pakietu modułów (A la Carte)
+        $sortedOld = collect($oldFeatures)->sort()->values()->all();
+        $sortedNew = collect($features)->sort()->values()->all();
+
+        if ($sortedOld !== $sortedNew) {
+            $moduleNames = SystemModule::on('mysql')
+                ->whereIn('key', $features)
+                ->pluck('name')
+                ->implode(', ');
+
+            SaaSMailer::send('subscription_updated', $validated['email'], [
+                'admin_name'      => $validated['admin_name'],
+                'restaurant_name' => $validated['restaurant_name'],
+                'modules_list'    => $moduleNames ?: implode(', ', $features),
+                'status'          => $validated['subscription_status'],
+            ]);
+        }
 
         return redirect()->back()->with('success', 'Dane lokalu, subskrypcja oraz moduły zostały zaktualizowane.');
     }
@@ -433,25 +455,29 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Wysyłka testowa wskazanego szablonu
+     * Wysyłka testowa wskazanego szablonu (natychmiastowa, z raportowaniem błędów SMTP)
      */
     public function sendTestEmail(Request $request, $id)
     {
         $template = EmailTemplate::on('mysql')->findOrFail($id);
-        
+
         $validated = $request->validate([
-            'test_email' => ['required', 'email']
+            'test_email' => ['required', 'email'],
         ]);
 
         $dummyVars = [];
         if (is_array($template->available_variables)) {
             foreach ($template->available_variables as $key => $label) {
-                $dummyVars[$key] = "[TEST] " . $label;
+                $dummyVars[$key] = '[TEST] ' . $label;
             }
         }
 
-        SaaSMailer::send($template->event_key, $validated['test_email'], $dummyVars);
+        $sent = SaaSMailer::send($template->event_key, $validated['test_email'], $dummyVars, [], true);
 
-        return redirect()->back()->with('success', 'Testowy e-mail wysłany na: ' . $validated['test_email']);
+        if (!$sent) {
+            return redirect()->back()->with('error', 'Nie udało się wysłać wiadomości testowej. Sprawdź konfigurację SMTP w .env oraz storage/logs/laravel.log.');
+        }
+
+        return redirect()->back()->with('success', 'Testowy e-mail został wysłany na: ' . $validated['test_email']);
     }
 }
