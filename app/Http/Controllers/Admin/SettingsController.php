@@ -3,17 +3,19 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\SystemSetting;
-use App\Models\NotificationSetting;
-use Illuminate\Http\Request;
-use Inertia\Inertia;
-use App\Models\DiscountCode;
-use App\Models\RolePermission;
 use App\Http\Controllers\Admin\RolePermissionController;
-use Illuminate\Support\Carbon;
+use App\Models\DiscountCode;
+use App\Models\NotificationSetting;
+use App\Models\PyszneIntegration;
+use App\Models\RolePermission;
 use App\Models\SubscriptionInvoice;
 use App\Models\SystemModule;
-use App\Models\PyszneIntegration;
+use App\Models\SystemSetting;
+use App\Services\LoyaltyService;
+use App\Services\SmsService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Inertia\Inertia;
 
 class SettingsController extends Controller
 {
@@ -39,7 +41,7 @@ class SettingsController extends Controller
         return [
             'restaurant_name'  => $restaurantName,
             'logo_path'        => $this->formatTenantImage(SystemSetting::get('cms_logo_path')),
-            'hero_badge'       => SystemSetting::get('cms_hero_badge', 'Świeże składniki i autorskie receptury'),
+            'hero_badge'       => $this->formatTenantImage(SystemSetting::get('cms_hero_badge')) ? SystemSetting::get('cms_hero_badge') : SystemSetting::get('cms_hero_badge', 'Świeże składniki i autorskie receptury'),
             'hero_title'       => SystemSetting::get('cms_hero_title', $restaurantName . ' – Zamów online z dostawą lub odbiorem'),
             'hero_subtitle'    => SystemSetting::get('cms_hero_subtitle', 'Wybierz swoje ulubione dania z naszej karty i złóż zamówienie w kilkanaście sekund.'),
             'hero_image_path'  => $this->formatTenantImage(SystemSetting::get('cms_hero_image_path')),
@@ -163,6 +165,14 @@ class SettingsController extends Controller
                 'fiscal_printer_protocol' => SystemSetting::get('fiscal_printer_protocol') ?: 'posnet',
                 'fiscal_virtual_api_key'  => SystemSetting::get('fiscal_virtual_api_key', ''),
             ],
+
+            // 📱 Ustawienia bramki SMS (Program Lojalnościowy OTP)
+            'smsSettings'           => [
+                'sms_driver'      => SystemSetting::get('sms_driver', 'log'),
+                'sms_api_token'   => SystemSetting::get('sms_api_token', ''),
+                'sms_api_secret'  => SystemSetting::get('sms_api_secret', ''),
+                'sms_sender_name' => SystemSetting::get('sms_sender_name', ''),
+            ],
         ]);
     }
 
@@ -228,6 +238,45 @@ class SettingsController extends Controller
         }
 
         return redirect()->back()->with('success', 'Konfiguracja fiskalizacji i paragonów została zapisana.');
+    }
+
+    /**
+     * Zapisuje konfigurację bramki SMS dla programu lojalnościowego.
+     */
+    public function updateSms(Request $request)
+    {
+        $validated = $request->validate([
+            'sms_driver'      => 'required|in:disabled,log,smsapi,smslabs',
+            'sms_api_token'   => 'nullable|required_if:sms_driver,smsapi,smslabs|string|max:255',
+            'sms_api_secret'  => 'nullable|required_if:sms_driver,smslabs|string|max:255',
+            'sms_sender_name' => 'nullable|string|max:11',
+        ]);
+
+        foreach ($validated as $key => $value) {
+            SystemSetting::set($key, $value ?? '');
+        }
+
+        return redirect()->back()->with('success', 'Konfiguracja bramki SMS została zapisana.');
+    }
+
+    /**
+     * Wysyła testową wiadomość SMS na wskazany numer telefonu.
+     */
+    public function testSms(Request $request, SmsService $smsService, LoyaltyService $loyaltyService)
+    {
+        $validated = $request->validate([
+            'test_phone' => 'required|string|min:9|max:20',
+        ]);
+
+        try {
+            $normalized = $loyaltyService->normalizePhone($validated['test_phone']);
+            $restaurant = SystemSetting::get('restaurant_name', 'InGastro');
+            $smsService->send($normalized, "Test bramki SMS z systemu {$restaurant}. Konfiguracja działa poprawnie!");
+
+            return redirect()->back()->with('success', "Testowy SMS został wysłany na numer {$normalized}.");
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Nie udało się wysłać SMS: ' . $e->getMessage());
+        }
     }
 
     /**

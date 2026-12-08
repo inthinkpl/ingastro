@@ -242,6 +242,10 @@ Route::middleware([
             Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->middleware('permission:settings.general')->name('settings.notifications.update');
             Route::put('/settings/fiscal', [SettingsController::class, 'updateFiscal'])->middleware('permission:settings.general')->name('settings.fiscal.update');
 
+            // 📱 Konfiguracja Bramki SMS (Program Lojalnościowy OTP)
+            Route::put('/settings/sms', [SettingsController::class, 'updateSms'])->middleware('permission:settings.general')->name('settings.sms.update');
+            Route::post('/settings/sms/test', [SettingsController::class, 'testSms'])->middleware('permission:settings.general')->name('settings.sms.test');
+
             // 🎨 Ustawienia Motywu oraz Mini-CMS Strony E-Commerce
             Route::patch('/settings/theme', [StoreAppearanceController::class, 'updateTheme'])->middleware('permission:settings.general')->name('settings.updateTheme');
             Route::post('/settings/cms', [StoreAppearanceController::class, 'updateCms'])->middleware('permission:settings.general')->name('store-appearance.cms');

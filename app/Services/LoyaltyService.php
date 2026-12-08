@@ -10,7 +10,6 @@ use App\Models\SystemSetting;
 use Exception;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 
 class LoyaltyService
@@ -116,7 +115,7 @@ class LoyaltyService
     }
 
     /**
-     * Generuje 4-cyfrowy kod OTP i zapisuje go w cache na 5 minut.
+     * Generuje 4-cyfrowy kod OTP, zapisuje go w cache na 5 minut i wysyła przez bramkę SMS lokalu.
      */
     public function sendVerificationCode(string $phone): bool
     {
@@ -145,12 +144,10 @@ class LoyaltyService
             ? SystemSetting::get('restaurant_name', 'InGastro')
             : 'InGastro';
 
-        // TODO: Podpięcie produkcyjnej bramki SMS (np. SMSAPI / SMSLabs):
-        // \App\Services\SmsService::send($normalizedPhone, "Twój kod do odbioru rabatu w {$restaurantName} to: {$code}");
-
-        if (!app()->isProduction()) {
-            Log::info("KOD SMS LOJALNOŚĆ [{$normalizedPhone}]: {$code}");
-        }
+        app(SmsService::class)->send(
+            $normalizedPhone,
+            "Twój kod do odbioru rabatu w {$restaurantName} to: {$code}. Ważny 5 min."
+        );
 
         return true;
     }

@@ -6,7 +6,7 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { 
     MapPin, Ticket, Bell, CreditCard, ShieldCheck, Sparkles, 
     ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator,
-    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info, Receipt
+    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info, Receipt, MessageSquare
 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
@@ -15,6 +15,7 @@ import ThemeSettingsForm from './Partials/ThemeSettingsForm.vue';
 import StoreCmsForm from '@/Components/Admin/StoreCmsForm.vue';
 import DiscountCodesManager from './Partials/DiscountCodesManager.vue';
 import PushNotificationsSettings from './Partials/PushNotificationsSettings.vue';
+import SmsGatewaySettings from './Partials/SmsGatewaySettings.vue';
 import PaymentGatewaySettings from './Partials/PaymentGatewaySettings.vue';
 import RolePermissionsMatrix from './Partials/RolePermissionsMatrix.vue';
 
@@ -57,6 +58,15 @@ const props = defineProps({
             fiscal_printer_protocol: 'posnet',
             fiscal_virtual_api_key: '',
         })
+    },
+    smsSettings: {
+        type: Object,
+        default: () => ({
+            sms_driver: 'log',
+            sms_api_token: '',
+            sms_api_secret: '',
+            sms_sender_name: '',
+        })
     }
 });
 
@@ -77,7 +87,10 @@ const submitFiscalSettings = () => {
 };
 
 const hasFeature = (featureKey) => {
-    const activeFeatures = page.props.tenant_modules || page.props.auth?.tenant_features || [];
+    const activeFeatures = page.props.tenant_modules
+        || page.props.auth?.tenant_features
+        || props.subscription?.features
+        || [];
     return Array.isArray(activeFeatures) && activeFeatures.includes(featureKey);
 };
 
@@ -173,9 +186,13 @@ const handleCheckoutModules = async () => {
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów lokalu, strony www, e-commerce, promocji, powiadomień, płatności i uprawnień.</p>
             </header>
 
-            <!-- KOMUNIKAT FLASH -->
+            <!-- KOMUNIKATY FLASH -->
             <div v-if="$page.props.flash?.success" class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 p-3.5 rounded-2xl text-xs font-bold">
                 {{ $page.props.flash.success }}
+            </div>
+
+            <div v-if="$page.props.flash?.error" class="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 p-3.5 rounded-2xl text-xs font-bold">
+                {{ $page.props.flash.error }}
             </div>
 
             <!-- PASEK ZAKŁADEK -->
@@ -242,6 +259,17 @@ const handleCheckoutModules = async () => {
                 >
                     <Bell class="w-4 h-4 text-amber-500" />
                     <span>Powiadomienia Push</span>
+                </button>
+
+                <!-- ZAKŁADKA BRAMKI SMS (WIDOCZNA GDY AKTYWNY MODUŁ LOYALTY) -->
+                <button 
+                    v-if="hasPermission('settings.general') && hasFeature('loyalty')"
+                    @click="activeTab = 'sms'"
+                    :class="activeTab === 'sms' ? 'bg-red-600 text-white font-bold border-red-500 shadow-lg shadow-red-600/30' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50'"
+                    class="px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold border transition-all flex items-center space-x-2 cursor-pointer"
+                >
+                    <MessageSquare class="w-4 h-4 text-amber-500" />
+                    <span>Bramka SMS</span>
                 </button>
 
                 <button 
@@ -541,6 +569,11 @@ const handleCheckoutModules = async () => {
                 <PushNotificationsSettings 
                     v-if="activeTab === 'notifications' && hasPermission('settings.notifications')"
                     :notification-settings="notificationSettings"
+                />
+
+                <SmsGatewaySettings 
+                    v-if="activeTab === 'sms' && hasPermission('settings.general') && hasFeature('loyalty')"
+                    :sms-settings="smsSettings"
                 />
 
                 <PaymentGatewaySettings 
