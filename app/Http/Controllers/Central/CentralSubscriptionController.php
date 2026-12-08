@@ -3,12 +3,14 @@
 namespace App\Http\Controllers\Central;
 
 use App\Http\Controllers\Controller;
-use App\Models\Tenant;
 use App\Models\SystemModule;
 use App\Models\SystemSetting;
+use App\Models\Tenant;
+use App\Services\InvoiceService;
+use App\Services\SaaSMailer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
-use App\Services\SaaSMailer; 
 
 class CentralSubscriptionController extends Controller
 {
@@ -58,8 +60,8 @@ class CentralSubscriptionController extends Controller
         try {
             // Tworzenie lub pobranie ID klienta w Stripe
             if (!$tenant->stripe_customer_id) {
-                $restaurantName = class_exists(SystemSetting::class) 
-                    ? SystemSetting::get('restaurant_name', $tenant->id) 
+                $restaurantName = class_exists(SystemSetting::class)
+                    ? SystemSetting::get('restaurant_name', $tenant->id)
                     : $tenant->id;
 
                 $customer = \Stripe\Customer::create([
@@ -149,6 +151,10 @@ class CentralSubscriptionController extends Controller
                 if ($tenantId) {
                     $tenant = Tenant::on('mysql')->find($tenantId);
                     if ($tenant) {
+                        $decodedModules = is_string($rawModules)
+                            ? (json_decode($rawModules, true) ?? [])
+                            : (array) ($rawModules ?? []);
+
                         $tenantData = [
                             'subscription_status'    => 'active',
                             'archived_at'            => null,
@@ -156,11 +162,31 @@ class CentralSubscriptionController extends Controller
                             'stripe_subscription_id' => $session->subscription,
                         ];
 
-                        if ($rawModules) {
-                            $tenantData['enabled_features'] = $rawModules;
+                        if (!empty($decodedModules)) {
+                            $tenantData['enabled_features'] = array_values($decodedModules);
                         }
 
                         $tenant->update($tenantData);
+
+                        // Powiadomienie o zmianie/aktywacji pakietu modułów (A la Carte)
+                        $contact = $this->getTenantContactData($tenant);
+                        if (!empty($contact['email'])) {
+                            $activeKeys = !empty($decodedModules)
+                                ? $decodedModules
+                                : (array) ($tenant->enabled_features ?? ['pos']);
+
+                            $moduleNames = SystemModule::on('mysql')
+                                ->whereIn('key', $activeKeys)
+                                ->pluck('name')
+                                ->implode(', ');
+
+                            SaaSMailer::send('subscription_updated', $contact['email'], [
+                                'admin_name'      => $contact['admin_name'],
+                                'restaurant_name' => $contact['restaurant_name'],
+                                'modules_list'    => $moduleNames ?: implode(', ', $activeKeys),
+                                'status'          => 'active',
+                            ]);
+                        }
                     }
                 }
                 break;
@@ -187,7 +213,7 @@ class CentralSubscriptionController extends Controller
             case 'invoice.payment_succeeded':
                 $invoice = $event->data->object;
                 $customerId = $invoice->customer;
-                
+
                 $tenant = Tenant::on('mysql')->where('stripe_customer_id', $customerId)->first();
 
                 if ($tenant) {
@@ -196,6 +222,28 @@ class CentralSubscriptionController extends Controller
                         'archived_at'           => null,
                         'subscription_ends_at' => now()->addMonth(),
                     ]);
+
+                    // Wygenerowanie faktury VAT PDF i wysyłka do właściciela lokalu
+                    $contact = $this->getTenantContactData($tenant);
+                    if (!empty($contact['email']) && class_exists(InvoiceService::class)) {
+                        try {
+                            $result = InvoiceService::createInvoiceForTenant(
+                                $tenant,
+                                'Abonament InGastro (Stripe)'
+                            );
+
+                            SaaSMailer::send('invoice_generated', $contact['email'], [
+                                'admin_name'      => $contact['admin_name'],
+                                'restaurant_name' => $contact['restaurant_name'],
+                                'company_name'    => $tenant->company_name ?: $contact['restaurant_name'],
+                                'nip'             => $tenant->nip ?? '',
+                                'invoice_number'  => $result['invoice']->number,
+                                'invoice_amount'  => number_format($result['invoice']->amount_gross, 2, ',', ' ') . ' PLN',
+                            ], [$result['pdf_path']]);
+                        } catch (\Throwable $e) {
+                            Log::error("Błąd generowania/wysyłki faktury dla tenanta {$tenant->id}: " . $e->getMessage());
+                        }
+                    }
                 }
                 break;
 
@@ -203,7 +251,7 @@ class CentralSubscriptionController extends Controller
             case 'customer.subscription.deleted':
                 $invoiceOrSub = $event->data->object;
                 $customerId   = $invoiceOrSub->customer;
-                
+
                 $tenant = Tenant::on('mysql')->where('stripe_customer_id', $customerId)->first();
                 if ($tenant) {
                     $tenant->update(['subscription_status' => 'expired']);
@@ -212,5 +260,38 @@ class CentralSubscriptionController extends Controller
         }
 
         return response()->json(['status' => 'success']);
+    }
+
+    /**
+     * Pobiera adres e-mail, imię administratora oraz nazwę lokalu z bazy tenanta
+     */
+    private function getTenantContactData(Tenant $tenant): array
+    {
+        $data = [
+            'email'           => '',
+            'admin_name'      => 'Administrator',
+            'restaurant_name' => $tenant->id,
+        ];
+
+        try {
+            $tenant->run(function () use (&$data) {
+                $admin = \App\Models\User::where('role', 'admin')->first();
+                $name  = DB::table('system_settings')
+                    ->where('key', 'restaurant_name')
+                    ->value('value');
+
+                if ($admin) {
+                    $data['email']      = $admin->email;
+                    $data['admin_name'] = $admin->name;
+                }
+                if ($name) {
+                    $data['restaurant_name'] = $name;
+                }
+            });
+        } catch (\Throwable $e) {
+            Log::warning("Nie udało się odczytać danych kontaktowych tenanta {$tenant->id}: " . $e->getMessage());
+        }
+
+        return $data;
     }
 }

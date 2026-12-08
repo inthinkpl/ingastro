@@ -3,12 +3,13 @@
 namespace App\Http\Controllers\Central;
 
 use App\Http\Controllers\Controller;
-use App\Models\Tenant;
 use App\Models\Plan;
+use App\Models\Tenant;
+use App\Services\SaaSMailer;
 use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Inertia\Inertia;
 
 class TenantRegisterController extends Controller
@@ -100,7 +101,14 @@ class TenantRegisterController extends Controller
             );
         });
 
+        // 4. Wysyłka powiadomienia powitalnego po samodzielnej rejestracji
         $protocol = request()->secure() ? 'https://' : 'http://';
+        SaaSMailer::send('welcome_tenant', $validated['email'], [
+            'admin_name'      => $validated['admin_name'],
+            'restaurant_name' => $validated['restaurant_name'],
+            'login_url'       => $protocol . $fullDomain . '/login',
+        ]);
+
         return Inertia::location($protocol . $fullDomain . '/login');
     }
 }
