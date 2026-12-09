@@ -282,16 +282,7 @@ class ResetDemoTenant extends Command
                 array_filter($payload, fn ($key) => in_array($key, $ingCols, true), ARRAY_FILTER_USE_KEY)
             );
 
-            $flour = $createIngredient([
-                'name' => 'Mąka Caputo 00',
-                'unit' => 'kg',
-                'stock_main' => 50,
-                'stock_local' => 20,
-                'min_stock_local' => 10,
-                'price' => 6.50,
-                'purchase_price' => 6.50,
-                'extra_price' => 0,
-            ]);
+
 
             $cheese = $createIngredient([
                 'name' => 'Ser Mozzarella Fior di Latte',
