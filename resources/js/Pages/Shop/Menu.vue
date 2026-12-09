@@ -29,8 +29,17 @@ const props = defineProps({
 
 const page = usePage();
 const brandName = computed(() => props.cmsSettings?.restaurant_name || page.props.restaurant?.name || 'Nasz Lokal');
-const activeThemeMode = computed(() => page.props.storeSettings?.theme_mode || 'dark');
+
+const userThemeOverride = ref(
+    typeof window !== 'undefined' ? localStorage.getItem('shop_theme_mode') : null
+);
+const activeThemeMode = computed(
+    () => userThemeOverride.value || page.props.storeSettings?.theme_mode || 'dark'
+);
 const isLight = computed(() => activeThemeMode.value === 'light');
+const toggleThemeMode = (nextMode) => {
+    userThemeOverride.value = nextMode;
+};
 
 const { cart, addToCart, removeFromCart, clearCart, cartItemsCount } = useCart();
 
@@ -119,6 +128,7 @@ const defaultPrivacyText = computed(() => {
             :cms-settings="cmsSettings"
             :brand-name="brandName"
             @open-cart="scrollToSection('cart-section')" 
+            @toggle-theme="toggleThemeMode"
         />
 
         <main class="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -313,6 +323,7 @@ const defaultPrivacyText = computed(() => {
             v-if="halfHalfSettings?.enabled && hasEcommerceModule"
             :is-open="isHalfHalfModalOpen" 
             :products="products" 
+            :theme-mode="activeThemeMode"
             @close="isHalfHalfModalOpen = false" 
             @add-to-cart="addToCart" 
         />

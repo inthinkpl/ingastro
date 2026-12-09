@@ -35,8 +35,17 @@ const props = defineProps({
 
 const page = usePage();
 const brandName = computed(() => props.cmsSettings?.restaurant_name || page.props.restaurant?.name || 'Nasz Lokal');
-const activeThemeMode = computed(() => page.props.storeSettings?.theme_mode || 'dark');
+
+const userThemeOverride = ref(
+    typeof window !== 'undefined' ? localStorage.getItem('shop_theme_mode') : null
+);
+const activeThemeMode = computed(
+    () => userThemeOverride.value || page.props.storeSettings?.theme_mode || 'dark'
+);
 const isLight = computed(() => activeThemeMode.value === 'light');
+const toggleThemeMode = (nextMode) => {
+    userThemeOverride.value = nextMode;
+};
 
 // Wybór aktywnego lokalu (dla sieci multi-location)
 const selectedLocation = ref(props.locations?.[0] || null);
@@ -160,6 +169,7 @@ const privacyPolicyContent = computed(() => {
                 :cms-settings="cmsSettings"
                 :brand-name="brandName"
                 @open-cart="scrollToSection('cart-section')" 
+                @toggle-theme="toggleThemeMode"
             />
 
             <!-- SEKCJA HERO -->
@@ -530,6 +540,7 @@ const privacyPolicyContent = computed(() => {
             v-if="halfHalfSettings?.enabled && hasEcommerceModule"
             :is-open="isHalfHalfModalOpen" 
             :products="products" 
+            :theme-mode="activeThemeMode"
             @close="isHalfHalfModalOpen = false" 
             @add-to-cart="addToCart" 
         />
