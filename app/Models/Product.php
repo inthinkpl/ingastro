@@ -16,7 +16,6 @@ class Product extends Model
         'category',
         'description',
         'allergens',
-        'image',
         'image_path',
         'is_active',
         'show_bom_ingredients',
@@ -79,6 +78,14 @@ class Product extends Model
         return function_exists('tenant_asset') && tenant()
             ? tenant_asset($clean)
             : asset('storage/' . $clean);
+    }
+
+    /**
+     * Mapuje zapis do wirtualnego pola 'image' na kolumnę 'image_path'.
+     */
+    public function setImageAttribute($value): void
+    {
+        $this->attributes['image_path'] = $value;
     }
 
     /**

@@ -320,7 +320,7 @@ class ResetDemoTenant extends Command
                 'name' => 'Pizza Margherita',
                 'category' => 'Pizza',
                 'description' => 'Sos z pomidorów San Marzano DOP, świeża mozzarella Fior di Latte, bazylia, oliwa extra virgin.',
-                'image' => 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80',
+                'image_path' => 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
                 'show_bom_ingredients' => true,
             ]);
@@ -341,7 +341,7 @@ class ResetDemoTenant extends Command
                 'name' => 'Pizza Diavola',
                 'category' => 'Pizza',
                 'description' => 'Sos pomidorowy, mozzarella, włoskie salami piccante, papryczki jalapeno, czerwona cebula.',
-                'image' => 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
+                'image_path' => 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
                 'show_bom_ingredients' => true,
             ]);
@@ -362,7 +362,7 @@ class ResetDemoTenant extends Command
                 'name' => 'Classic Smash Burger',
                 'category' => 'Burgery',
                 'description' => '200g sezonowanej wołowiny, podwójny cheddar, pikle, karmelizowana cebula, autorski sos firmowy.',
-                'image' => 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
+                'image_path' => 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
             ]);
             $burgerVariant = ProductVariant::create([
@@ -476,7 +476,7 @@ class ResetDemoTenant extends Command
                 'name' => 'Coca-Cola 0,5L',
                 'category' => 'Napoje',
                 'description' => 'Schłodzony napój gazowany w butelce 500 ml.',
-                'image' => 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80',
+                'image_path' => 'https://images.unsplash.com/photo-1622483767028-3f66f32aef97?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
             ]);
             $colaVariant = ProductVariant::create([
