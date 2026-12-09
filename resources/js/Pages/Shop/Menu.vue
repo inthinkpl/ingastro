@@ -8,7 +8,6 @@ import Header from '@/Components/Shop/Header.vue';
 import CategoryFilter from '@/Components/Shop/CategoryFilter.vue';
 import HalfHalfBanner from '@/Components/Shop/HalfHalfBanner.vue';
 import HalfHalfModal from '@/Components/Shop/HalfHalfModal.vue';
-import ModifierModal from '@/Components/Shop/ModifierModal.vue';
 import ProductOptionsModal from '@/Components/Shop/ProductOptionsModal.vue';
 import CartSidebar from '@/Components/Shop/CartSidebar.vue';
 
@@ -36,7 +35,6 @@ const isLight = computed(() => activeThemeMode.value === 'light');
 const { cart, addToCart, removeFromCart, clearCart, cartItemsCount } = useCart();
 
 const isHalfHalfModalOpen = ref(false);
-const isModifierModalOpen = ref(false);
 const isOptionsModalOpen = ref(false);
 const isPrivacyModalOpen = ref(false);
 const activeProduct = ref(null);
@@ -58,35 +56,38 @@ const getProductOptionGroups = (product) => {
     return product?.active_option_groups || product?.option_groups || [];
 };
 
+const hasProductBomIngredients = (product, variant) => {
+    return Boolean(props.hasBomModule && product?.show_bom_ingredients && variant?.ingredients?.length > 0);
+};
+
+const isProductCustomizable = (product) => {
+    if (getProductOptionGroups(product).length > 0) return true;
+    if (!props.hasBomModule || !product?.show_bom_ingredients) return false;
+    return (product?.variants || []).some(v => v?.ingredients?.length > 0);
+};
+
 const handleVariantSelect = (product, variant) => {
     if (!props.hasEcommerceModule) return;
 
     const optionGroups = getProductOptionGroups(product);
-    if (optionGroups.length > 0) {
+    const hasBom = hasProductBomIngredients(product, variant);
+
+    if (optionGroups.length > 0 || hasBom) {
         activeProduct.value = product;
         activeVariant.value = variant;
         isOptionsModalOpen.value = true;
         return;
     }
 
-    const isPizza = (product.category || '').toLowerCase() === 'pizza';
-    const hasIngredients = props.hasBomModule && variant.ingredients && variant.ingredients.length > 0;
-
-    if (isPizza && hasIngredients) {
-        activeProduct.value = product;
-        activeVariant.value = variant;
-        isModifierModalOpen.value = true;
-    } else {
-        addToCart({
-            variantId: variant.id,
-            name: product.name,
-            size: variant.size_name,
-            price: parseFloat(variant.price),
-            quantity: 1,
-            selected_options: [],
-            modifiers: []
-        });
-    }
+    addToCart({
+        variantId: variant.id,
+        name: product.name,
+        size: variant.size_name,
+        price: parseFloat(variant.price),
+        quantity: 1,
+        selected_options: [],
+        modifiers: []
+    });
 };
 
 const scrollToSection = (id) => {
@@ -245,10 +246,10 @@ const defaultPrivacyText = computed(() => {
                                 >
                                     <span>{{ variant.size_name }}</span>
                                     <span
-                                        v-if="getProductOptionGroups(product).length > 0"
+                                        v-if="isProductCustomizable(product)"
                                         class="text-[9px] uppercase font-black px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-500 group-hover:bg-white/20 group-hover:text-white"
                                     >
-                                        Wybór opcji
+                                        Dostosuj
                                     </span>
                                 </span>
                                 <span
@@ -313,16 +314,6 @@ const defaultPrivacyText = computed(() => {
             :is-open="isHalfHalfModalOpen" 
             :products="products" 
             @close="isHalfHalfModalOpen = false" 
-            @add-to-cart="addToCart" 
-        />
-
-        <ModifierModal 
-            v-if="hasEcommerceModule && hasBomModule"
-            :is-open="isModifierModalOpen" 
-            :product="activeProduct" 
-            :variant="activeVariant" 
-            :theme-mode="activeThemeMode"
-            @close="isModifierModalOpen = false" 
             @add-to-cart="addToCart" 
         />
 

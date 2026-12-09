@@ -8,7 +8,6 @@ import { ShoppingCart, Utensils, Banknote, CreditCard, Printer, Receipt } from '
 // Komponenty cząstkowe
 import ProductGrid from './Partials/ProductGrid.vue';
 import OrderReceiptPanel from './Partials/OrderReceiptPanel.vue';
-import ModifierModal from './Partials/ModifierModal.vue';
 import StockAlertModal from './Partials/StockAlertModal.vue';
 import ProductOptionsModal from '@/Components/Shop/ProductOptionsModal.vue';
 import EcommercePauseButton from '@/Components/Erp/EcommercePauseButton.vue';
@@ -34,7 +33,6 @@ const settlingOrderId = ref(null);
 const fiscalizingOrderId = ref(null);
 
 // Stan okien modalnych
-const isModifierModalOpen = ref(false);
 const isOptionsModalOpen = ref(false);
 const activeProduct = ref(null);
 const activeVariant = ref(null);
@@ -69,28 +67,51 @@ onUnmounted(() => {
     if (window.Echo) window.Echo.leaveChannel('kds');
 });
 
-// Otwieranie konfiguratora opcji (wraz ze składnikami BOM dla pizzy) lub modyfikatorów
+// Otwieranie konfiguratora (opcje produktu i/lub składniki z BOM) albo natychmiastowe dodanie na rachunek
 const handleSelectVariant = ({ product, variant }) => {
     activeProduct.value = product;
     activeVariant.value = variant;
 
     const optionGroups = product?.active_option_groups || product?.option_groups || [];
-    if (optionGroups.length > 0) {
+    const hasBomIngredients = Boolean(product?.show_bom_ingredients) && (variant?.ingredients?.length > 0);
+
+    if (optionGroups.length > 0 || hasBomIngredients) {
         isOptionsModalOpen.value = true;
         return;
     }
 
-    isModifierModalOpen.value = true;
+    // Produkt prosty (np. napoje, sosy, dania bez BOM) — dodajemy od razu do rachunku
+    const existingIndex = cart.value.findIndex(
+        (item) =>
+            item.variantId === variant.id &&
+            (!item.selected_options || item.selected_options.length === 0) &&
+            (!item.modifiers || item.modifiers.length === 0)
+    );
+
+    if (existingIndex !== -1) {
+        cart.value[existingIndex].quantity += 1;
+        return;
+    }
+
+    cart.value.push({
+        variantId: variant.id,
+        name: product.name,
+        size: variant.size_name || variant.name || 'Standard',
+        baseSize: variant.size_name || variant.name || 'Standard',
+        price: Number(variant.price || 0),
+        quantity: 1,
+        selected_options: [],
+        modifiers: [],
+    });
 };
 
-// Dodanie spersonalizowanego produktu do koszyka
+// Dodanie spersonalizowanego produktu z modala do koszyka
 const handleAddToCartFromModal = (customizedItem) => {
     cart.value.push({
         ...customizedItem,
         selected_options: customizedItem.selected_options || [],
         modifiers: customizedItem.modifiers || []
     });
-    isModifierModalOpen.value = false;
     isOptionsModalOpen.value = false;
 };
 
@@ -425,16 +446,6 @@ const getOrderTotal = (order) => {
                 :has-bom-module="true"
                 @close="isOptionsModalOpen = false"
                 @confirm="handleAddToCartFromModal"
-            />
-
-            <!-- OKNO MODALNE: MODYFIKATORY DANIOWE -->
-            <ModifierModal 
-                :is-open="isModifierModalOpen"
-                :product="activeProduct"
-                :variant="activeVariant"
-                :ingredients="ingredients"
-                @close="isModifierModalOpen = false"
-                @add-to-cart="handleAddToCartFromModal"
             />
 
             <!-- OKNO MODALNE: ALERT BRAKU SUROWCA -->

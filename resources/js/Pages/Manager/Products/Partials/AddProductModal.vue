@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { useForm } from '@inertiajs/vue3';
-import { Plus, X, Upload, Trash2, Wand2, ListChecks } from 'lucide-vue-next';
+import { Plus, X, Upload, Trash2, Wand2, ListChecks, Layers } from 'lucide-vue-next';
 
 const props = defineProps({
     isOpen: Boolean,
@@ -67,6 +67,7 @@ const addForm = useForm({
     allergens: '',
     image: null,
     is_active: true,
+    show_bom_ingredients: false,
     option_group_ids: [],
     variants: [
         { size_name: 'Mała (32cm)', weight: '420g', price: 28.00 },
@@ -130,6 +131,7 @@ const handleClose = () => {
     isCustomCategory.value = false;
     addForm.reset();
     addForm.option_group_ids = [];
+    addForm.show_bom_ingredients = false;
     addForm.clearErrors();
     emit('close');
 };
@@ -142,6 +144,7 @@ const submitAdd = () => {
             isCustomCategory.value = false;
             addForm.reset();
             addForm.option_group_ids = [];
+            addForm.show_bom_ingredients = false;
             emit('close');
         },
         onError: (errors) => {
@@ -330,6 +333,24 @@ const submitAdd = () => {
                         </label>
                     </div>
                 </div>
+
+                <!-- PERSONALIZACJA SKŁADNIKÓW BOM PRZY ZAMAWIANIU -->
+                <label class="flex items-start gap-3 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0B0F19] cursor-pointer hover:border-amber-500/50 transition">
+                    <input
+                        v-model="addForm.show_bom_ingredients"
+                        type="checkbox"
+                        class="mt-0.5 rounded border-slate-300 dark:border-slate-700 text-amber-500 focus:ring-0 h-4 w-4 cursor-pointer"
+                    />
+                    <div class="space-y-0.5">
+                        <span class="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                            <Layers class="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                            <span>Pokaż składniki z receptury BOM przy zamawianiu</span>
+                        </span>
+                        <span class="text-[11px] text-slate-500 dark:text-slate-400 leading-snug block">
+                            Zaznacz dla dań komponowanych (np. pizza, burger, kebab). Klient w sklepie oraz kelner na kasie POS będą mogli usunąć składnik („Bez”) lub dodać porcję „+ Extra”. Pozostaw odznaczone dla napojów i gotowych produktów.
+                        </span>
+                    </div>
+                </label>
 
                 <!-- OPIS DANIA -->
                 <div>

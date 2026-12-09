@@ -22,10 +22,10 @@ const optionGroups = computed(() => {
     return props.product.active_option_groups || props.product.option_groups || [];
 });
 
+// Składniki BOM pokazują się wtedy, gdy moduł BOM jest aktywny oraz produkt ma zaznaczony ptaszek show_bom_ingredients
 const bomIngredients = computed(() => {
     if (!props.hasBomModule || !props.product || !props.variant) return [];
-    const isPizza = (props.product.category || '').toLowerCase() === 'pizza';
-    if (!isPizza) return [];
+    if (!props.product.show_bom_ingredients) return [];
     return props.variant.ingredients || [];
 });
 
@@ -328,7 +328,7 @@ const handleConfirm = () => {
                     </div>
                 </div>
 
-                <!-- 2. SKŁADNIKI PIZZY Z RECEPTURY BOM (BEZ / EXTRA) -->
+                <!-- 2. SKŁADNIKI DANIA Z RECEPTURY BOM (BEZ / EXTRA) -->
                 <div
                     v-if="bomIngredients.length > 0"
                     :class="isLight ? 'border-slate-200 bg-slate-50/60' : 'border-slate-800 bg-slate-950/40'"
@@ -340,7 +340,7 @@ const handleConfirm = () => {
                                 :class="isLight ? 'text-slate-900' : 'text-white'"
                                 class="text-sm font-black uppercase tracking-wide"
                             >
-                                Składniki pizzy (Bez / Extra)
+                                Składniki dania (Bez / Extra)
                             </h4>
                             <p class="text-[11px] text-slate-500 dark:text-slate-400">
                                 Usuń wybrany składnik lub dodaj podwójną porcję extra.

@@ -72,6 +72,7 @@ class ProductController extends Controller
             'allergens'            => 'nullable|string|max:255',
             'image'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
             'is_active'            => 'nullable|boolean',
+            'show_bom_ingredients' => 'nullable|boolean',
             'variants'             => 'required|array|min:1',
             'variants.*.size_name' => 'required|string|max:255',
             'variants.*.weight'    => 'nullable|string|max:100',
@@ -85,13 +86,14 @@ class ProductController extends Controller
         }
 
         $product = Product::create([
-            'name'        => $validated['name'],
-            'category'    => $validated['category'],
-            'vat_rate'    => $validated['vat_rate'] ?? 8.00,
-            'description' => $validated['description'] ?? null,
-            'allergens'   => $validated['allergens'] ?? null,
-            'image_path'  => $validated['image_path'] ?? null,
-            'is_active'   => $validated['is_active'] ?? true,
+            'name'                 => $validated['name'],
+            'category'             => $validated['category'],
+            'vat_rate'             => $validated['vat_rate'] ?? 8.00,
+            'description'          => $validated['description'] ?? null,
+            'allergens'            => $validated['allergens'] ?? null,
+            'image_path'           => $validated['image_path'] ?? null,
+            'is_active'            => $request->has('is_active') ? $request->boolean('is_active') : true,
+            'show_bom_ingredients' => $request->boolean('show_bom_ingredients'),
         ]);
 
         foreach ($validated['variants'] as $v) {
@@ -139,6 +141,7 @@ class ProductController extends Controller
             'allergens'            => 'nullable|string|max:255',
             'image'                => 'nullable|image|mimes:jpeg,png,jpg,webp|max:10240',
             'is_active'            => 'required|boolean',
+            'show_bom_ingredients' => 'nullable|boolean',
             'variants'             => 'nullable|array',
             'variants.*.id'        => 'nullable|exists:product_variants,id',
             'variants.*.size_name' => 'required_with:variants|string|max:255',
@@ -156,13 +159,14 @@ class ProductController extends Controller
         }
 
         $product->update([
-            'name'        => $validated['name'],
-            'category'    => $validated['category'],
-            'vat_rate'    => $validated['vat_rate'] ?? $product->vat_rate ?? 8.00,
-            'description' => $validated['description'] ?? null,
-            'allergens'   => $validated['allergens'] ?? null,
-            'image_path'  => $validated['image_path'] ?? $product->image_path,
-            'is_active'   => $validated['is_active'],
+            'name'                 => $validated['name'],
+            'category'             => $validated['category'],
+            'vat_rate'             => $validated['vat_rate'] ?? $product->vat_rate ?? 8.00,
+            'description'          => $validated['description'] ?? null,
+            'allergens'            => $validated['allergens'] ?? null,
+            'image_path'           => $validated['image_path'] ?? $product->image_path,
+            'is_active'            => $request->boolean('is_active'),
+            'show_bom_ingredients' => $request->boolean('show_bom_ingredients'),
         ]);
 
         if (isset($validated['variants'])) {
@@ -195,11 +199,11 @@ class ProductController extends Controller
         }
 
         if ($request->has('option_group_ids')) {
-        $syncGroups = [];
-        foreach (array_values($validated['option_group_ids'] ?? []) as $idx => $groupId) {
-            $syncGroups[$groupId] = ['sort_order' => $idx];
-        }
-        $product->optionGroups()->sync($syncGroups);
+            $syncGroups = [];
+            foreach (array_values($validated['option_group_ids'] ?? []) as $idx => $groupId) {
+                $syncGroups[$groupId] = ['sort_order' => $idx];
+            }
+            $product->optionGroups()->sync($syncGroups);
         }
 
         return redirect()->back()->with('success', 'Dane produktu, warianty oraz opcje wyboru zostały zaktualizowane.');

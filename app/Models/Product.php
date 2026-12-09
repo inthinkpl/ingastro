@@ -18,6 +18,7 @@ class Product extends Model
         'allergens',
         'image_path',
         'is_active',
+        'show_bom_ingredients',
         'location_id',
         'vat_rate',
         'fiscal_ptu',
@@ -29,8 +30,9 @@ class Product extends Model
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
-        'vat_rate'  => 'decimal:2',
+        'is_active'            => 'boolean',
+        'show_bom_ingredients' => 'boolean',
+        'vat_rate'             => 'decimal:2',
     ];
 
     protected static function booted(): void
