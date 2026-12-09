@@ -35,7 +35,10 @@ class OrderController extends Controller
 
         $ingredients = Ingredient::orderBy('name', 'asc')->get();
 
-        $unpaidTableOrders = Order::with(['items.variant.product'])
+        $unpaidTableOrders = Order::with([
+                'items.variant.product',
+                'items.modifiers.ingredient',
+            ])
             ->where('type', 'lokal')
             ->where(function ($q) {
                 $q->whereNull('payment_status')

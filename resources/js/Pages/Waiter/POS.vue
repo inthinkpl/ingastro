@@ -335,17 +335,37 @@ const getOrderTotal = (order) => {
                                     </span>
                                 </div>
 
-                                <div class="text-[11px] text-slate-600 dark:text-slate-400 space-y-1 leading-snug">
-                                    <div v-for="item in order.items" :key="item.id">
+                                <div class="text-[11px] text-slate-600 dark:text-slate-400 space-y-1.5 leading-snug">
+                                    <div v-for="item in order.items" :key="item.id" class="space-y-0.5">
                                         <span class="font-semibold text-slate-800 dark:text-slate-200">
                                             {{ item.quantity }}× {{ item.variant?.product?.name || 'Pozycja' }}
+                                            <span v-if="item.variant?.size_name" class="text-[10px] text-slate-500 font-normal">
+                                                ({{ item.variant.size_name }})
+                                            </span>
                                         </span>
+
                                         <span
                                             v-if="item.selected_options && item.selected_options.length > 0"
                                             class="block pl-3 text-[10px] font-semibold text-amber-600 dark:text-amber-400"
                                         >
                                             • {{ item.selected_options.map(o => o.name).join(', ') }}
                                         </span>
+
+                                        <div
+                                            v-if="item.modifiers && item.modifiers.length > 0"
+                                            class="pl-3 flex flex-wrap gap-1 pt-0.5"
+                                        >
+                                            <span
+                                                v-for="mod in item.modifiers"
+                                                :key="mod.id"
+                                                :class="mod.action === 'REMOVE'
+                                                    ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30'
+                                                    : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'"
+                                                class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded border"
+                                            >
+                                                {{ mod.action === 'REMOVE' ? 'Bez: ' : '+ Extra: ' }}{{ mod.ingredient?.name || mod.name || 'Składnik' }}
+                                            </span>
+                                        </div>
                                     </div>
 
                                     <p
