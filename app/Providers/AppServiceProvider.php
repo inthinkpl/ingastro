@@ -2,12 +2,14 @@
 
 namespace App\Providers;
 
+use App\Events\OrderStatusUpdated;
+use App\Listeners\ProvisionTenantSsl;
+use App\Listeners\SendOrderStatusPushListener;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
-use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\URL; // 👈 1. Dodaj ten import
-use App\Events\OrderStatusUpdated;
-use App\Listeners\SendOrderStatusPushListener;
+use Stancl\Tenancy\Events\DomainCreated;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -24,7 +26,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // 👇 2. Wymuś HTTPS na środowisku produkcyjnym, aby uniknąć błędów Mixed Content
+        // Wymuś HTTPS na środowisku produkcyjnym, aby uniknąć błędów Mixed Content
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
         }
@@ -34,6 +36,11 @@ class AppServiceProvider extends ServiceProvider
         Event::listen(
             OrderStatusUpdated::class,
             SendOrderStatusPushListener::class
+        );
+
+        Event::listen(
+            DomainCreated::class,
+            ProvisionTenantSsl::class
         );
     }
 }
