@@ -276,13 +276,11 @@ class ResetDemoTenant extends Command
                 ]);
             }
 
-            // 4. Surowce magazynowe (BOM)
+            // 4. Surowce magazynowe (BOM) — składniki widoczne do personalizacji
             $ingCols = Schema::getColumnListing('ingredients');
             $createIngredient = fn (array $payload) => Ingredient::forceCreate(
                 array_filter($payload, fn ($key) => in_array($key, $ingCols, true), ARRAY_FILTER_USE_KEY)
             );
-
-
 
             $cheese = $createIngredient([
                 'name' => 'Ser Mozzarella Fior di Latte',
@@ -479,23 +477,19 @@ class ResetDemoTenant extends Command
 
             if (Schema::hasTable('ingredient_variant') && method_exists($margheritaLarge, 'ingredients')) {
                 $margheritaSmall->ingredients()->sync([
-                    $flour->id => ['amount_needed' => 0.20],
                     $cheese->id => ['amount_needed' => 0.12],
                 ]);
 
                 $margheritaLarge->ingredients()->sync([
-                    $flour->id => ['amount_needed' => 0.30],
                     $cheese->id => ['amount_needed' => 0.18],
                 ]);
 
                 $diavolaSmall->ingredients()->sync([
-                    $flour->id => ['amount_needed' => 0.20],
                     $cheese->id => ['amount_needed' => 0.12],
                     $salami->id => ['amount_needed' => 0.06],
                 ]);
 
                 $diavolaLarge->ingredients()->sync([
-                    $flour->id => ['amount_needed' => 0.30],
                     $cheese->id => ['amount_needed' => 0.18],
                     $salami->id => ['amount_needed' => 0.10],
                 ]);
