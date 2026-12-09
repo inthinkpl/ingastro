@@ -1,6 +1,6 @@
 <script setup>
 import { ref } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { Clock, Users, Calendar, Plus, Download, DollarSign } from 'lucide-vue-next';
 
@@ -17,7 +17,14 @@ const props = defineProps({
     filters: Object
 });
 
-const activeTab = ref('live'); // 'live' | 'history'
+const hasHistoryQuery = Boolean(
+    props.filters?.user_id ||
+    props.filters?.date_from ||
+    props.filters?.date_to ||
+    (props.historyShifts?.current_page && props.historyShifts.current_page > 1)
+);
+
+const activeTab = ref(hasHistoryQuery ? 'history' : 'live'); // 'live' | 'history'
 const isManualModalOpen = ref(false);
 const selectedShiftToEdit = ref(null);
 
@@ -56,6 +63,7 @@ const handleExportCsv = () => {
 
                 <div class="flex items-center space-x-2">
                     <button 
+                        type="button"
                         @click="handleExportCsv"
                         class="bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 px-3.5 py-2 rounded-xl text-xs font-bold uppercase transition flex items-center space-x-2 cursor-pointer shadow-sm"
                     >
@@ -64,6 +72,7 @@ const handleExportCsv = () => {
                     </button>
 
                     <button 
+                        type="button"
                         @click="handleOpenCreateShift"
                         class="bg-gradient-to-r from-red-600 to-amber-500 hover:from-red-700 hover:to-amber-600 text-white font-bold text-xs uppercase tracking-wider px-4 py-2 rounded-xl transition shadow-lg flex items-center space-x-2 cursor-pointer"
                     >
@@ -72,6 +81,21 @@ const handleExportCsv = () => {
                     </button>
                 </div>
             </header>
+
+            <!-- KOMUNIKATY FLASH -->
+            <div
+                v-if="$page.props.flash?.success"
+                class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 px-4 py-3 rounded-2xl text-xs font-bold"
+            >
+                {{ $page.props.flash.success }}
+            </div>
+
+            <div
+                v-if="$page.props.flash?.error"
+                class="bg-red-50 dark:bg-red-950/60 border border-red-200 dark:border-red-900 text-red-700 dark:text-red-400 px-4 py-3 rounded-2xl text-xs font-bold"
+            >
+                {{ $page.props.flash.error }}
+            </div>
 
             <!-- PODSUMOWANIE DZISIEJSZEGO DNIA (KPI) -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -109,6 +133,7 @@ const handleExportCsv = () => {
             <!-- PODMENU / PRZEŁĄCZNIK ZAKŁADEK -->
             <div class="flex border-b border-slate-200 dark:border-slate-800 space-x-4">
                 <button 
+                    type="button"
                     @click="activeTab = 'live'"
                     :class="activeTab === 'live' ? 'border-amber-600 dark:border-amber-500 text-amber-600 dark:text-amber-500' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
                     class="pb-3 text-xs font-bold uppercase tracking-wider border-b-2 transition flex items-center space-x-2 cursor-pointer"
@@ -118,6 +143,7 @@ const handleExportCsv = () => {
                 </button>
 
                 <button 
+                    type="button"
                     @click="activeTab = 'history'"
                     :class="activeTab === 'history' ? 'border-amber-600 dark:border-amber-500 text-amber-600 dark:text-amber-500' : 'border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
                     class="pb-3 text-xs font-bold uppercase tracking-wider border-b-2 transition flex items-center space-x-2 cursor-pointer"

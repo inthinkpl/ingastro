@@ -19,12 +19,21 @@ const form = useForm({
     notes: ''
 });
 
+const toLocalInput = (isoString) => {
+    if (!isoString) return '';
+    const d = new Date(isoString);
+    if (Number.isNaN(d.getTime())) return '';
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+
 watch(() => props.isOpen, (newVal) => {
     if (newVal) {
+        form.clearErrors();
         if (props.shift) {
             form.user_id = props.shift.user_id;
-            form.clock_in = props.shift.clock_in ? props.shift.clock_in.replace(' ', 'T').substring(0, 16) : '';
-            form.clock_out = props.shift.clock_out ? props.shift.clock_out.replace(' ', 'T').substring(0, 16) : '';
+            form.clock_in = toLocalInput(props.shift.clock_in);
+            form.clock_out = toLocalInput(props.shift.clock_out);
             form.break_minutes = props.shift.break_minutes || 0;
             form.notes = props.shift.notes || '';
         } else {
@@ -57,7 +66,7 @@ const submitForm = () => {
                     <Clock class="w-4 h-4" />
                     <span>{{ shift ? 'Korekta Zmiany RCP' : 'Ręczny Wpis Czasu Pracy' }}</span>
                 </h3>
-                <button @click="$emit('close')" class="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-white p-1 cursor-pointer transition-colors">
+                <button type="button" @click="$emit('close')" class="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-white p-1 cursor-pointer transition-colors">
                     <X class="w-5 h-5" />
                 </button>
             </div>
@@ -68,28 +77,33 @@ const submitForm = () => {
                     <select v-model="form.user_id" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white focus:border-amber-500 focus:outline-none transition-colors cursor-pointer" required>
                         <option v-for="u in users" :key="u.id" :value="u.id" class="bg-white dark:bg-slate-900 text-slate-900 dark:text-white">{{ u.name }}</option>
                     </select>
+                    <p v-if="form.errors.user_id" class="text-red-500 mt-1 font-semibold">{{ form.errors.user_id }}</p>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Start (Clock In)</label>
                         <input v-model="form.clock_in" type="datetime-local" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-slate-900 dark:text-white font-mono focus:border-amber-500 focus:outline-none transition-colors" required />
+                        <p v-if="form.errors.clock_in" class="text-red-500 mt-1 font-semibold">{{ form.errors.clock_in }}</p>
                     </div>
 
                     <div>
                         <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Koniec (Clock Out)</label>
                         <input v-model="form.clock_out" type="datetime-local" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2 text-slate-900 dark:text-white font-mono focus:border-amber-500 focus:outline-none transition-colors" />
+                        <p v-if="form.errors.clock_out" class="text-red-500 mt-1 font-semibold">{{ form.errors.clock_out }}</p>
                     </div>
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Suma przerw (minuty)</label>
                     <input v-model.number="form.break_minutes" type="number" min="0" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white font-mono focus:border-amber-500 focus:outline-none transition-colors" />
+                    <p v-if="form.errors.break_minutes" class="text-red-500 mt-1 font-semibold">{{ form.errors.break_minutes }}</p>
                 </div>
 
                 <div>
                     <label class="block font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">Powód korekty / Uwagi</label>
                     <textarea v-model="form.notes" rows="2" placeholder="np. Zapomniał kliknąć Wyjście na kasie POS" class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:border-amber-500 focus:outline-none transition-colors"></textarea>
+                    <p v-if="form.errors.notes" class="text-red-500 mt-1 font-semibold">{{ form.errors.notes }}</p>
                 </div>
 
                 <div class="flex space-x-3 pt-3 border-t border-slate-200 dark:border-slate-800">

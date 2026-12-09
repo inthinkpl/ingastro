@@ -99,6 +99,7 @@ const handleRemoveFromCart = (index) => {
 };
 
 const form = useForm({
+    source: 'pos',
     type: 'lokal',
     payment_method: 'gotówka',
     table_number: null,
@@ -109,6 +110,7 @@ const form = useForm({
 const submitOrder = () => {
     if (cart.value.length === 0) return;
 
+    form.source = 'pos';
     form.type = orderType.value;
     form.table_number = orderType.value === 'lokal' ? parseInt(tableNumber.value) : null;
     
@@ -144,6 +146,7 @@ const confirmOrderWithMissingStock = () => {
     
     router.post(route('order.store'), {
         ...form.data(),
+        source: 'pos',
         ignore_stock: true
     }, {
         preserveScroll: true,
@@ -269,6 +272,14 @@ const getOrderTotal = (order) => {
                     <!-- PRZYCISK TABAKA / WSTRZYMANIE ZAMÓWIEŃ ONLINE -->
                     <EcommercePauseButton />
                 </header>
+
+                <!-- KOMUNIKAT SUKCESU PO WYSŁANIU ZAMÓWIENIA NA KUCHNIĘ -->
+                <div
+                    v-if="$page.props.flash?.success"
+                    class="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-900 text-emerald-700 dark:text-emerald-400 px-4 py-3 rounded-2xl text-xs font-bold"
+                >
+                    {{ $page.props.flash.success }}
+                </div>
 
                 <!-- NIEOPŁACONE ZAMÓWIENIA STOLIKOWE (QR / SALA) -->
                 <section

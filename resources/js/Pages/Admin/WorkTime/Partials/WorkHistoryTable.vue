@@ -1,7 +1,7 @@
 <script setup>
 import { ref } from 'vue';
-import { router } from '@inertiajs/vue3';
-import { Pencil, Search, Calendar, Filter } from 'lucide-vue-next';
+import { router, Link } from '@inertiajs/vue3';
+import { Pencil } from 'lucide-vue-next';
 
 const props = defineProps({
     shifts: Object,
@@ -24,11 +24,20 @@ const applyFilters = () => {
     });
 };
 
+const resetFilters = () => {
+    filterForm.value = {
+        user_id: 'all',
+        date_from: '',
+        date_to: ''
+    };
+    applyFilters();
+};
+
 const calculateTotalShiftHours = (clockIn, clockOut, breakMinutes = 0) => {
     if (!clockOut) return 'W trakcie';
     const start = new Date(clockIn).getTime();
     const end = new Date(clockOut).getTime();
-    const minutes = Math.max(0, Math.floor((end - start) / 60000) - breakMinutes);
+    const minutes = Math.max(0, Math.floor((end - start) / 60000) - Number(breakMinutes || 0));
     return (minutes / 60).toFixed(2) + ' h';
 };
 </script>
@@ -60,6 +69,15 @@ const calculateTotalShiftHours = (clockIn, clockOut, breakMinutes = 0) => {
                     type="date" 
                     class="bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white rounded-xl p-2.5 focus:border-amber-500 focus:outline-none transition-colors" 
                 />
+
+                <button
+                    v-if="filterForm.user_id !== 'all' || filterForm.date_from || filterForm.date_to"
+                    type="button"
+                    @click="resetFilters"
+                    class="text-xs font-bold text-slate-500 hover:text-amber-600 px-2 py-1 transition cursor-pointer"
+                >
+                    Wyczyść filtry
+                </button>
             </div>
         </div>
 
@@ -79,8 +97,27 @@ const calculateTotalShiftHours = (clockIn, clockOut, breakMinutes = 0) => {
                     </thead>
                     <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60 font-medium">
                         <tr v-for="s in shifts?.data" :key="s.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
-                            <td class="p-4 font-bold text-slate-900 dark:text-white">{{ s.user?.name }}</td>
-                            <td class="p-4 font-mono text-slate-600 dark:text-slate-300">{{ new Date(s.clock_in).toLocaleString('pl-PL') }}</td>
+                            <td class="p-4">
+                                <div class="font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <span>{{ s.user?.name }}</span>
+                                    <span
+                                        v-if="s.status === 'corrected'"
+                                        class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30"
+                                    >
+                                        Korekta
+                                    </span>
+                                </div>
+                                <p v-if="s.notes" class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                                    {{ s.notes }}
+                                </p>
+                            </td>
+                            <td class="p-4 font-mono text-slate-600 dark:text-slate-300">{{new Date(s.clock_in).toLocaleString('pl-PL', {
+                                year: 'numeric',
+                                month: '2-digit',
+                                day: '2-digit',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                            }) }}</td>
                             <td class="p-4 font-mono text-slate-600 dark:text-slate-300">{{ s.clock_out ? new Date(s.clock_out).toLocaleString('pl-PL') : '---' }}</td>
                             <td class="p-4 font-mono text-slate-500 dark:text-slate-400">{{ s.break_minutes }} min</td>
                             <td class="p-4 font-mono font-bold text-amber-600 dark:text-amber-400">
@@ -88,6 +125,7 @@ const calculateTotalShiftHours = (clockIn, clockOut, breakMinutes = 0) => {
                             </td>
                             <td class="p-4 text-right">
                                 <button 
+                                    type="button"
                                     @click="$emit('edit-shift', s)" 
                                     class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-xl text-[10px] font-bold uppercase transition inline-flex items-center space-x-1 cursor-pointer border border-slate-200 dark:border-slate-700"
                                 >
@@ -101,6 +139,33 @@ const calculateTotalShiftHours = (clockIn, clockOut, breakMinutes = 0) => {
                         </tr>
                     </tbody>
                 </table>
+            </div>
+
+            <!-- PAGINACJA -->
+            <div
+                v-if="shifts?.links && shifts.links.length > 3"
+                class="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-end gap-1.5"
+            >
+                <template v-for="(link, index) in shifts.links" :key="index">
+                    <Link
+                        v-if="link.url"
+                        :href="link.url"
+                        preserve-scroll
+                        preserve-state
+                        v-html="link.label"
+                        :class="[
+                            'px-3 py-1.5 rounded-lg text-xs font-bold border transition',
+                            link.active
+                                ? 'bg-amber-500 text-slate-950 border-amber-500'
+                                : 'bg-slate-50 dark:bg-[#0B0F19] text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:border-amber-500'
+                        ]"
+                    />
+                    <span
+                        v-else
+                        v-html="link.label"
+                        class="px-3 py-1.5 rounded-lg text-xs text-slate-400 dark:text-slate-600 border border-transparent"
+                    />
+                </template>
             </div>
         </div>
     </div>

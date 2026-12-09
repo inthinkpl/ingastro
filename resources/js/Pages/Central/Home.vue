@@ -99,7 +99,7 @@ const modulePreviews = [
             'Wsparcie dla drukarek fiskalnych (mostek LAN/USB) oraz e-Paragonów'
         ],
         badge: 'Terminale & Kasy',
-        image: 'https://images.unsplash.com/photo-1556740758-90de374c12ad?auto=format&fit=crop&w=1200&q=80'
+        image: '/images/kasa-pos.webp'
     },
     {
         key: 'shop',
@@ -424,8 +424,9 @@ const openDemo = (path = '/pos') => {
                 <div class="lg:col-span-5 relative">
                     <div class="relative mx-auto rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-slate-100">
                         <img 
-                            src="/images/hero-ingastro.webp" 
+                            :src="'/images/hero-ingastro.webp'" 
                             alt="System POS i KDS dla Gastronomii" 
+                            fetchpriority="high"
                             class="w-full h-80 sm:h-96 object-cover"
                         />
                         <div class="absolute bottom-0 inset-x-0 bg-gradient-to-t from-slate-950/80 via-slate-950/40 to-transparent p-6 text-white">
@@ -578,8 +579,9 @@ const openDemo = (path = '/pos') => {
 
                 <div class="lg:col-span-5">
                     <img 
-                        src="https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80" 
-                        alt="Restauracja obsługa gastronomiczna" 
+                        :src="'/images/restaurant.webp'" 
+                        alt="Restauracja obsługa gastronomiczna"
+                        fetchpriority="high"
                         class="rounded-2xl shadow-2xl border-4 border-white/40 object-cover h-64 sm:h-80 w-full"
                     />
                 </div>

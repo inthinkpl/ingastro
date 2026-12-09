@@ -221,6 +221,13 @@ class OrderController extends Controller
             'items.*.modifiers.*.action'            => 'required|in:ADD,REMOVE',
         ]);
 
+        $isPosOrder = $request->input('source') === 'pos'
+            || (auth()->check() && str_contains((string) $request->headers->get('referer'), '/pos'));
+
+        if ($isPosOrder && empty($validated['source'])) {
+            $validated['source'] = 'pos';
+        }
+
         if ($validated['type'] === 'lokal' && !auth()->check()) {
             $rawFeatures = tenant()?->enabled_features ?? [];
             $features = is_string($rawFeatures) ? (json_decode($rawFeatures, true) ?? []) : (array) $rawFeatures;
@@ -246,6 +253,19 @@ class OrderController extends Controller
             }
         }
 
+        if (empty($order->tracking_token)) {
+            $order->update([
+                'tracking_token' => Str::random(32)
+            ]);
+        }
+
+        // Zamówienia nabite na kasie POS przez kelnera pozostają na ekranie kasy
+        if ($isPosOrder) {
+            return redirect()
+                ->route('pos.index')
+                ->with('success', "Zamówienie #{$order->id} zostało wysłane na kuchnię (KDS).");
+        }
+
         if (in_array($request->input('payment_method'), $onlineMethods, true)) {
             $gateway = PaymentFactory::make($request->input('payment_method'));
             $redirectUrl = $gateway->purchase($order);
@@ -255,12 +275,6 @@ class OrderController extends Controller
             }
 
             return redirect($redirectUrl);
-        }
-
-        if (empty($order->tracking_token)) {
-            $order->update([
-                'tracking_token' => Str::random(32)
-            ]);
         }
 
         return redirect()->route('order.status', ['token' => $order->tracking_token]);
