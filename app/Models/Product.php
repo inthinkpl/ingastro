@@ -16,12 +16,17 @@ class Product extends Model
         'category',
         'description',
         'allergens',
+        'image',
         'image_path',
         'is_active',
         'show_bom_ingredients',
         'location_id',
         'vat_rate',
         'fiscal_ptu',
+    ];
+
+    protected $appends = [
+        'image',
     ];
 
     protected $attributes = [
@@ -49,6 +54,31 @@ class Product extends Model
                 };
             }
         });
+    }
+
+    /**
+     * Zwraca pełny publiczny adres URL zdjęcia produktu (obsługuje tenant_asset oraz zewnętrzne URL-e).
+     */
+    public function getImageAttribute($value): ?string
+    {
+        $path = $this->attributes['image_path'] ?? $value;
+
+        if (!$path) {
+            return null;
+        }
+
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
+        }
+
+        $clean = ltrim($path, '/');
+        if (str_starts_with($clean, 'storage/')) {
+            $clean = substr($clean, 8);
+        }
+
+        return function_exists('tenant_asset') && tenant()
+            ? tenant_asset($clean)
+            : asset('storage/' . $clean);
     }
 
     /**

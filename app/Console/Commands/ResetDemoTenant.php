@@ -322,6 +322,7 @@ class ResetDemoTenant extends Command
                 'description' => 'Sos z pomidorów San Marzano DOP, świeża mozzarella Fior di Latte, bazylia, oliwa extra virgin.',
                 'image' => 'https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
+                'show_bom_ingredients' => true,
             ]);
             $margheritaSmall = ProductVariant::create([
                 'product_id' => $margherita->id,
@@ -342,8 +343,9 @@ class ResetDemoTenant extends Command
                 'description' => 'Sos pomidorowy, mozzarella, włoskie salami piccante, papryczki jalapeno, czerwona cebula.',
                 'image' => 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
+                'show_bom_ingredients' => true,
             ]);
-            ProductVariant::create([
+            $diavolaSmall = ProductVariant::create([
                 'product_id' => $diavola->id,
                 'size_name' => 'Mała (30 cm)',
                 'price' => 35.00,
@@ -485,9 +487,20 @@ class ResetDemoTenant extends Command
             ]);
 
             if (Schema::hasTable('ingredient_variant') && method_exists($margheritaLarge, 'ingredients')) {
+                $margheritaSmall->ingredients()->sync([
+                    $flour->id => ['amount_needed' => 0.20],
+                    $cheese->id => ['amount_needed' => 0.12],
+                ]);
+
                 $margheritaLarge->ingredients()->sync([
                     $flour->id => ['amount_needed' => 0.30],
                     $cheese->id => ['amount_needed' => 0.18],
+                ]);
+
+                $diavolaSmall->ingredients()->sync([
+                    $flour->id => ['amount_needed' => 0.20],
+                    $cheese->id => ['amount_needed' => 0.12],
+                    $salami->id => ['amount_needed' => 0.06],
                 ]);
 
                 $diavolaLarge->ingredients()->sync([
