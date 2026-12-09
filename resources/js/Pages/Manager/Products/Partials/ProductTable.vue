@@ -6,6 +6,23 @@ defineProps({
 });
 
 defineEmits(['open-recipe', 'open-edit', 'delete']);
+
+const getProductImage = (product) => {
+    if (product?.image) {
+        return product.image;
+    }
+
+    const path = product?.image_path;
+    if (!path) {
+        return null;
+    }
+
+    if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('/')) {
+        return path;
+    }
+
+    return `/tenantasset/${path}`;
+};
 </script>
 
 <template>
@@ -28,9 +45,9 @@ defineEmits(['open-recipe', 'open-edit', 'delete']);
                         <td class="p-4">
                             <div class="h-12 w-12 rounded-2xl overflow-hidden bg-slate-100 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 flex items-center justify-center shrink-0">
                                 <img 
-                                    v-if="product.image_path" 
-                                    :src="'/tenantasset/' + product.image_path" 
-                                    alt="Zdjęcie potrawy" 
+                                    v-if="getProductImage(product)" 
+                                    :src="getProductImage(product)" 
+                                    :alt="product.name" 
                                     class="h-full w-full object-cover"
                                 />
                                 <Pizza v-else class="w-6 h-6 text-slate-400 dark:text-slate-600" />

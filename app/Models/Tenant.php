@@ -265,13 +265,30 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     /**
      * Zwraca URL do pliku ze storage tenanta
      */
+/**
+     * Zwraca URL do pliku ze storage tenanta (ignoruje gotowe linki http/https i duplikaty prefiksów).
+     */
     public static function asset(string $path): string
     {
-        $tenant = tenant();
-        if (!$tenant) {
-            return asset($path);
+        if (str_starts_with($path, 'http://') || str_starts_with($path, 'https://')) {
+            return $path;
         }
 
-        return url("/tenantasset/{$path}");
+        $clean = ltrim($path, '/');
+
+        if (str_starts_with($clean, 'tenantasset/')) {
+            return url('/' . $clean);
+        }
+
+        if (str_starts_with($clean, 'storage/')) {
+            $clean = substr($clean, 8);
+        }
+
+        $tenant = tenant();
+        if (!$tenant) {
+            return asset('storage/' . $clean);
+        }
+
+        return url("/tenantasset/{$clean}");
     }
 }

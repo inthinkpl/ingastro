@@ -56,7 +56,7 @@ class Product extends Model
     }
 
     /**
-     * Zwraca pełny publiczny adres URL zdjęcia produktu (obsługuje tenant_asset oraz zewnętrzne URL-e).
+     * Zwraca pełny publiczny adres URL zdjęcia produktu (obsługuje zewnętrzne URL-e oraz Tenant::asset).
      */
     public function getImageAttribute($value): ?string
     {
@@ -75,9 +75,7 @@ class Product extends Model
             $clean = substr($clean, 8);
         }
 
-        return function_exists('tenant_asset') && tenant()
-            ? tenant_asset($clean)
-            : asset('storage/' . $clean);
+        return Tenant::asset($clean);
     }
 
     /**
