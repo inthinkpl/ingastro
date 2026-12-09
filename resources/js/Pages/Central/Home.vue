@@ -424,7 +424,7 @@ const openDemo = (path = '/pos') => {
                 <div class="lg:col-span-5 relative">
                     <div class="relative mx-auto rounded-3xl overflow-hidden shadow-2xl border-4 border-white bg-slate-100">
                         <img 
-                            src="https://images.unsplash.com/photo-1556740758-90de374c12ad?auto=format&fit=crop&w=1200&q=80" 
+                            src="/images/hero-ingastro.webp" 
                             alt="System POS i KDS dla Gastronomii" 
                             class="w-full h-80 sm:h-96 object-cover"
                         />
