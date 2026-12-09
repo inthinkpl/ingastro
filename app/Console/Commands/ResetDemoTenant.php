@@ -235,7 +235,7 @@ class ResetDemoTenant extends Command
 
             // 2. Ustawienia globalne lokalu (ul. Legionowa 14, Białystok)
             $settings = [
-                'restaurant_name' => 'Bella Napoli Białystok Demo',
+                'restaurant_name' => 'Bella Napoli Demo',
                 'restaurant_address' => 'ul. Legionowa 14, 15-099 Białystok',
                 'restaurant_lat' => '53.1301',
                 'restaurant_lng' => '23.1558',

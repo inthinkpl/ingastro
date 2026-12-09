@@ -18,6 +18,7 @@ use App\Services\LoyaltyService;
 use App\Services\PromotionService;
 use Exception;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -309,11 +310,18 @@ class CreateOrderAction
                 }
             }
 
-            // 7. URUCHOMIENIE PROCESÓW (KDS / Drukarki / Redisa)
+            // 7. URUCHOMIENIE PROCESÓW PO ZATWIERDZENIU TRANSAKCJI (KDS / Drukarki / Redisa)
             if (!$isOnlinePayment) {
-                event(new OrderPlaced($order));
-                ProcessOrderJob::dispatch($order);
-                PrintKitchenTicketJob::dispatch($order);
+                DB::afterCommit(function () use ($order) {
+                    try {
+                        event(new OrderPlaced($order));
+                    } catch (\Throwable $e) {
+                        Log::warning("Błąd broadcastu OrderPlaced dla zamówienia #{$order->id}: " . $e->getMessage());
+                    }
+
+                    ProcessOrderJob::dispatch($order);
+                    PrintKitchenTicketJob::dispatch($order);
+                });
             }
 
             return $order;

@@ -9,24 +9,22 @@ use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
-// Implementacja ShouldBroadcast zmusza Laravela do wysłania tego przez WebSockets
 class OrderPlaced implements ShouldBroadcastNow
 {
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
-    public $order;
+    public Order $order;
 
     /**
-     * Tworzy nową instancję zdarzenia i ładuje pełne drzewo danych (Eager Loading).
+     * Tworzy nową instancję zdarzenia.
      */
     public function __construct(Order $order)
     {
-        // Dociągamy relacje: pozycje, warianty, produkty oraz modyfikatory z nazwami składników
-        $this->order = $order->load(['items.variant.product', 'items.modifiers.ingredient']);
+        $this->order = $order;
     }
 
     /**
-     * Definiuje kanał rozgłoszeniowy. Na razie użyjemy kanału publicznego 'kds'.
+     * Definiuje kanał rozgłoszeniowy.
      */
     public function broadcastOn(): array
     {
@@ -42,4 +40,24 @@ class OrderPlaced implements ShouldBroadcastNow
     {
         return 'order.placed';
     }
-} 
+
+    /**
+     * Lekki ładunek danych (poniżej limitu 10 KB Pushera).
+     */
+    public function broadcastWith(): array
+    {
+        return [
+            'id'    => $this->order->id,
+            'order' => [
+                'id'             => $this->order->id,
+                'table_number'   => $this->order->table_number,
+                'type'           => $this->order->type,
+                'status'         => $this->order->status,
+                'payment_method' => $this->order->payment_method,
+                'payment_status' => $this->order->payment_status,
+                'total_price'    => $this->order->total_price,
+                'created_at'     => $this->order->created_at?->toISOString(),
+            ],
+        ];
+    }
+}
