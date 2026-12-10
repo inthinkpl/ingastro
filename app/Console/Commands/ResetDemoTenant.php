@@ -274,9 +274,17 @@ class ResetDemoTenant extends Command
                     'free_delivery_from' => 100.00,
                     'is_active' => true,
                 ]);
+
+                DeliveryZone::create([
+                    'name' => 'Strefa 3 – Kleosin i Ignatki (do 8 km)',
+                    'min_order_amount' => 45.00,
+                    'delivery_fee' => 8.00,
+                    'free_delivery_from' => 85.00,
+                    'is_active' => true,
+                ]);
             }
 
-            // 4. Surowce magazynowe (BOM) — składniki widoczne do personalizacji
+            // 4. Surowce magazynowe (BOM) — bez mąki, składniki widoczne do personalizacji i rozchodu
             $ingCols = Schema::getColumnListing('ingredients');
             $createIngredient = fn (array $payload) => Ingredient::forceCreate(
                 array_filter($payload, fn ($key) => in_array($key, $ingCols, true), ARRAY_FILTER_USE_KEY)
@@ -285,9 +293,9 @@ class ResetDemoTenant extends Command
             $cheese = $createIngredient([
                 'name' => 'Ser Mozzarella Fior di Latte',
                 'unit' => 'kg',
-                'stock_main' => 25,
-                'stock_local' => 10,
-                'min_stock_local' => 8,
+                'stock_main' => 25.0,
+                'stock_local' => 12.0,
+                'min_stock_local' => 6.0,
                 'price' => 28.00,
                 'purchase_price' => 28.00,
                 'extra_price' => 5.00,
@@ -296,15 +304,150 @@ class ResetDemoTenant extends Command
             $salami = $createIngredient([
                 'name' => 'Salami Spianata Piccante',
                 'unit' => 'kg',
-                'stock_main' => 12,
-                'stock_local' => 5,
-                'min_stock_local' => 4,
+                'stock_main' => 12.0,
+                'stock_local' => 5.5,
+                'min_stock_local' => 3.0,
                 'price' => 45.00,
                 'purchase_price' => 45.00,
                 'extra_price' => 6.00,
             ]);
 
+            $ham = $createIngredient([
+                'name' => 'Szynka Prosciutto Cotto',
+                'unit' => 'kg',
+                'stock_main' => 14.0,
+                'stock_local' => 6.0,
+                'min_stock_local' => 3.0,
+                'price' => 34.00,
+                'purchase_price' => 34.00,
+                'extra_price' => 5.00,
+            ]);
+
+            $mushrooms = $createIngredient([
+                'name' => 'Pieczarki świeże krojone',
+                'unit' => 'kg',
+                'stock_main' => 15.0,
+                'stock_local' => 7.0,
+                'min_stock_local' => 4.0,
+                'price' => 12.00,
+                'purchase_price' => 12.00,
+                'extra_price' => 3.50,
+            ]);
+
+            $jalapeno = $createIngredient([
+                'name' => 'Papryczki Jalapeño',
+                'unit' => 'kg',
+                'stock_main' => 8.0,
+                'stock_local' => 3.2,
+                'min_stock_local' => 2.0,
+                'price' => 19.00,
+                'purchase_price' => 19.00,
+                'extra_price' => 3.50,
+            ]);
+
+            // Niski stan magazynowy (alert w panelu Managera)
+            $olives = $createIngredient([
+                'name' => 'Oliwki czarne Kalamata',
+                'unit' => 'kg',
+                'stock_main' => 6.0,
+                'stock_local' => 1.2,
+                'min_stock_local' => 2.5,
+                'price' => 26.00,
+                'purchase_price' => 26.00,
+                'extra_price' => 4.00,
+            ]);
+
+            $arugula = $createIngredient([
+                'name' => 'Rukola świeża',
+                'unit' => 'kg',
+                'stock_main' => 4.0,
+                'stock_local' => 2.0,
+                'min_stock_local' => 1.0,
+                'price' => 24.00,
+                'purchase_price' => 24.00,
+                'extra_price' => 3.00,
+            ]);
+
+            $parmesan = $createIngredient([
+                'name' => 'Ser Grana Padano DOP',
+                'unit' => 'kg',
+                'stock_main' => 8.0,
+                'stock_local' => 3.5,
+                'min_stock_local' => 1.5,
+                'price' => 58.00,
+                'purchase_price' => 58.00,
+                'extra_price' => 6.00,
+            ]);
+
+            $redOnion = $createIngredient([
+                'name' => 'Czerwona cebula',
+                'unit' => 'kg',
+                'stock_main' => 15.0,
+                'stock_local' => 6.5,
+                'min_stock_local' => 3.0,
+                'price' => 5.50,
+                'purchase_price' => 5.50,
+                'extra_price' => 2.50,
+            ]);
+
+            $beef = $createIngredient([
+                'name' => 'Wołowina sezonowana 100%',
+                'unit' => 'kg',
+                'stock_main' => 30.0,
+                'stock_local' => 14.0,
+                'min_stock_local' => 8.0,
+                'price' => 42.00,
+                'purchase_price' => 42.00,
+                'extra_price' => 10.00,
+            ]);
+
+            $cheddar = $createIngredient([
+                'name' => 'Ser Cheddar dojrzewający',
+                'unit' => 'kg',
+                'stock_main' => 10.0,
+                'stock_local' => 4.5,
+                'min_stock_local' => 2.5,
+                'price' => 36.00,
+                'purchase_price' => 36.00,
+                'extra_price' => 4.50,
+            ]);
+
+            // Drugi surowiec z niskim stanem lokalnym
+            $bacon = $createIngredient([
+                'name' => 'Boczek wędzony chrupiący',
+                'unit' => 'kg',
+                'stock_main' => 9.0,
+                'stock_local' => 1.4,
+                'min_stock_local' => 3.0,
+                'price' => 32.00,
+                'purchase_price' => 32.00,
+                'extra_price' => 5.00,
+            ]);
+
+            $potatoes = $createIngredient([
+                'name' => 'Frytki stekowe belgijskie',
+                'unit' => 'kg',
+                'stock_main' => 60.0,
+                'stock_local' => 22.0,
+                'min_stock_local' => 10.0,
+                'price' => 8.50,
+                'purchase_price' => 8.50,
+                'extra_price' => 0.00,
+            ]);
+
+            $garlicSauce = $createIngredient([
+                'name' => 'Sos czosnkowy autorski',
+                'unit' => 'l',
+                'stock_main' => 15.0,
+                'stock_local' => 6.0,
+                'min_stock_local' => 3.0,
+                'price' => 14.00,
+                'purchase_price' => 14.00,
+                'extra_price' => 0.00,
+            ]);
+
             // 5. Produkty i warianty
+            // 5.1 Pizza Margherita
             $margherita = Product::create([
                 'name' => 'Pizza Margherita',
                 'category' => 'Pizza',
@@ -326,10 +469,11 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
+            // 5.2 Pizza Diavola
             $diavola = Product::create([
                 'name' => 'Pizza Diavola',
                 'category' => 'Pizza',
-                'description' => 'Sos pomidorowy, mozzarella, włoskie salami piccante, papryczki jalapeno, czerwona cebula.',
+                'description' => 'Sos pomidorowy, mozzarella, włoskie salami piccante, papryczki jalapeño, czerwona cebula.',
                 'image_path' => 'https://images.unsplash.com/photo-1628840042765-356cda07504e?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
                 'show_bom_ingredients' => true,
@@ -347,12 +491,58 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
+            // 5.3 Pizza Capricciosa
+            $capricciosa = Product::create([
+                'name' => 'Pizza Capricciosa',
+                'category' => 'Pizza',
+                'description' => 'Sos pomidorowy San Marzano, mozzarella Fior di Latte, szynka Prosciutto Cotto, świeże pieczarki, oliwki Kalamata.',
+                'image_path' => 'https://images.unsplash.com/photo-1513104890138-7c749659a591?auto=format&fit=crop&w=800&q=80',
+                'is_active' => true,
+                'show_bom_ingredients' => true,
+            ]);
+            $capricciosaSmall = ProductVariant::create([
+                'product_id' => $capricciosa->id,
+                'size_name' => 'Mała (30 cm)',
+                'price' => 34.00,
+                'is_active' => true,
+            ]);
+            $capricciosaLarge = ProductVariant::create([
+                'product_id' => $capricciosa->id,
+                'size_name' => 'Duża (40 cm)',
+                'price' => 45.00,
+                'is_active' => true,
+            ]);
+
+            // 5.4 Pizza Bianco & Grana
+            $parma = Product::create([
+                'name' => 'Pizza Bianco & Grana',
+                'category' => 'Pizza',
+                'description' => 'Kremowy sos śmietanowy, mozzarella Fior di Latte, płatki dojrzewającego Grana Padano DOP, świeża rukola.',
+                'image_path' => 'https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=800&q=80',
+                'is_active' => true,
+                'show_bom_ingredients' => true,
+            ]);
+            $parmaSmall = ProductVariant::create([
+                'product_id' => $parma->id,
+                'size_name' => 'Mała (30 cm)',
+                'price' => 36.00,
+                'is_active' => true,
+            ]);
+            $parmaLarge = ProductVariant::create([
+                'product_id' => $parma->id,
+                'size_name' => 'Duża (40 cm)',
+                'price' => 48.00,
+                'is_active' => true,
+            ]);
+
+            // 5.5 Classic Smash Burger
             $burger = Product::create([
                 'name' => 'Classic Smash Burger',
                 'category' => 'Burgery',
-                'description' => '200g sezonowanej wołowiny, podwójny cheddar, pikle, karmelizowana cebula, autorski sos firmowy.',
+                'description' => '200g sezonowanej wołowiny, podwójny cheddar, pikle, czerwona cebula, autorski sos firmowy w maślanej bułce brioche.',
                 'image_path' => 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&w=800&q=80',
                 'is_active' => true,
+                'show_bom_ingredients' => true,
             ]);
             $burgerVariant = ProductVariant::create([
                 'product_id' => $burger->id,
@@ -361,7 +551,23 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // Stopień wysmażenia mięsa w burgerze
+            // 5.6 Double Bacon BBQ Burger
+            $baconBurger = Product::create([
+                'name' => 'Double Bacon BBQ Burger',
+                'category' => 'Burgery',
+                'description' => '2x150g soczystej wołowiny, chrupiący boczek wędzony, podwójny ser cheddar, krążki czerwonej cebuli, dymny sos BBQ.',
+                'image_path' => 'https://images.unsplash.com/photo-1553979459-d2229ba7433b?auto=format&fit=crop&w=800&q=80',
+                'is_active' => true,
+                'show_bom_ingredients' => true,
+            ]);
+            $baconBurgerVariant = ProductVariant::create([
+                'product_id' => $baconBurger->id,
+                'size_name' => 'Porcja 460g',
+                'price' => 44.00,
+                'is_active' => true,
+            ]);
+
+            // Stopień wysmażenia mięsa w burgerach
             $groupRelationMethod = method_exists($burger, 'optionGroups')
                 ? 'optionGroups'
                 : (method_exists($burger, 'activeOptionGroups') ? 'activeOptionGroups' : null);
@@ -408,6 +614,7 @@ class ResetDemoTenant extends Command
 
                     if ($groupRelation instanceof BelongsToMany) {
                         $groupRelation->sync([$donenessGroup->id]);
+                        $baconBurger->{$groupRelationMethod}()->sync([$donenessGroup->id]);
                     }
 
                     $optRelationMethod = method_exists($donenessGroup, 'options')
@@ -461,6 +668,37 @@ class ResetDemoTenant extends Command
                 }
             }
 
+            // 5.7 Frytki Stekowe
+            $fries = Product::create([
+                'name' => 'Frytki Stekowe z Rozmarynem',
+                'category' => 'Dodatki',
+                'description' => 'Chrupiące frytki belgijskie z gruboziarnistą solą morską i świeżym rozmarynem.',
+                'image_path' => 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=800&q=80',
+                'is_active' => true,
+            ]);
+            $friesVariant = ProductVariant::create([
+                'product_id' => $fries->id,
+                'size_name' => 'Porcja 250g',
+                'price' => 14.00,
+                'is_active' => true,
+            ]);
+
+            // 5.8 Sos Czosnkowy
+            $sauce = Product::create([
+                'name' => 'Sos Czosnkowy Domowy',
+                'category' => 'Dodatki',
+                'description' => 'Kremowy sos na bazie świeżego czosnku, jogurtu greckiego i ziół.',
+                'image_path' => 'https://images.unsplash.com/photo-1472476443507-c7a5948772fc?auto=format&fit=crop&w=800&q=80',
+                'is_active' => true,
+            ]);
+            $sauceVariant = ProductVariant::create([
+                'product_id' => $sauce->id,
+                'size_name' => '100 ml',
+                'price' => 5.00,
+                'is_active' => true,
+            ]);
+
+            // 5.9 Coca-Cola 0,5L
             $cola = Product::create([
                 'name' => 'Coca-Cola 0,5L',
                 'category' => 'Napoje',
@@ -475,11 +713,26 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
+            // 5.10 Lemoniada Cytrynowo-Miętowa
+            $lemonade = Product::create([
+                'name' => 'Domowa Lemoniada Cytrusowa',
+                'category' => 'Napoje',
+                'description' => 'Świeżo wyciskane cytryny, pomarańcze, liście mięty i woda źródlana.',
+                'image_path' => 'https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=800&q=80',
+                'is_active' => true,
+            ]);
+            $lemonadeVariant = ProductVariant::create([
+                'product_id' => $lemonade->id,
+                'size_name' => 'Karafka 0,4 L',
+                'price' => 13.00,
+                'is_active' => true,
+            ]);
+
+            // Powiązania receptur BOM z wariantami produktów
             if (Schema::hasTable('ingredient_variant') && method_exists($margheritaLarge, 'ingredients')) {
                 $margheritaSmall->ingredients()->sync([
                     $cheese->id => ['amount_needed' => 0.12],
                 ]);
-
                 $margheritaLarge->ingredients()->sync([
                     $cheese->id => ['amount_needed' => 0.18],
                 ]);
@@ -487,11 +740,59 @@ class ResetDemoTenant extends Command
                 $diavolaSmall->ingredients()->sync([
                     $cheese->id => ['amount_needed' => 0.12],
                     $salami->id => ['amount_needed' => 0.06],
+                    $jalapeno->id => ['amount_needed' => 0.03],
+                    $redOnion->id => ['amount_needed' => 0.03],
                 ]);
-
                 $diavolaLarge->ingredients()->sync([
                     $cheese->id => ['amount_needed' => 0.18],
                     $salami->id => ['amount_needed' => 0.10],
+                    $jalapeno->id => ['amount_needed' => 0.05],
+                    $redOnion->id => ['amount_needed' => 0.05],
+                ]);
+
+                $capricciosaSmall->ingredients()->sync([
+                    $cheese->id => ['amount_needed' => 0.12],
+                    $ham->id => ['amount_needed' => 0.07],
+                    $mushrooms->id => ['amount_needed' => 0.06],
+                    $olives->id => ['amount_needed' => 0.03],
+                ]);
+                $capricciosaLarge->ingredients()->sync([
+                    $cheese->id => ['amount_needed' => 0.18],
+                    $ham->id => ['amount_needed' => 0.11],
+                    $mushrooms->id => ['amount_needed' => 0.09],
+                    $olives->id => ['amount_needed' => 0.05],
+                ]);
+
+                $parmaSmall->ingredients()->sync([
+                    $cheese->id => ['amount_needed' => 0.12],
+                    $parmesan->id => ['amount_needed' => 0.04],
+                    $arugula->id => ['amount_needed' => 0.02],
+                ]);
+                $parmaLarge->ingredients()->sync([
+                    $cheese->id => ['amount_needed' => 0.18],
+                    $parmesan->id => ['amount_needed' => 0.06],
+                    $arugula->id => ['amount_needed' => 0.04],
+                ]);
+
+                $burgerVariant->ingredients()->sync([
+                    $beef->id => ['amount_needed' => 0.20],
+                    $cheddar->id => ['amount_needed' => 0.04],
+                    $redOnion->id => ['amount_needed' => 0.03],
+                ]);
+
+                $baconBurgerVariant->ingredients()->sync([
+                    $beef->id => ['amount_needed' => 0.30],
+                    $cheddar->id => ['amount_needed' => 0.06],
+                    $bacon->id => ['amount_needed' => 0.05],
+                    $redOnion->id => ['amount_needed' => 0.04],
+                ]);
+
+                $friesVariant->ingredients()->sync([
+                    $potatoes->id => ['amount_needed' => 0.25],
+                ]);
+
+                $sauceVariant->ingredients()->sync([
+                    $garlicSauce->id => ['amount_needed' => 0.10],
                 ]);
             }
 
@@ -527,11 +828,34 @@ class ResetDemoTenant extends Command
                     'value' => 0,
                     'is_active' => true,
                 ]));
+
+                Promotion::create($buildPromoData([
+                    'name' => 'Sos Czosnkowy Gratis do Pizzy',
+                    'type' => 'free_product',
+                    'required_category' => 'Pizza',
+                    'required_size_name' => 'Dowolny',
+                    'min_quantity' => 1,
+                    'reward_variant_id' => $sauceVariant->id,
+                    'reward_quantity' => 1,
+                    'value' => 0,
+                    'is_active' => true,
+                ]));
             }
 
-            // 7. Zamówienia testujące optymalizację trasy (Białystok ul. Legionowa 14 -> ul. Warszawska -> Wasilków ul. Krucza)
+            // 7. Przykładowe zamówienia (KDS, POS, Kurier, Wykresy sprzedaży)
             $orderCols = Schema::getColumnListing('orders');
             $itemCols = Schema::getColumnListing('order_items');
+
+            // Automatyczne dopasowanie typu zamówienia do ENUM w kolumnie `type`
+            $pickupType = 'lokal';
+            $typeCol = DB::selectOne("SHOW COLUMNS FROM `orders` WHERE Field = 'type'");
+            if ($typeCol && isset($typeCol->Type) && str_starts_with(strtolower($typeCol->Type), 'enum(')) {
+                preg_match_all("/'([^']+)'/", $typeCol->Type, $typeMatches);
+                $allowedTypes = $typeMatches[1] ?? [];
+                $pickupCandidates = ['odbior', 'odbior_wlasny', 'odbior_osobisty', 'na_wynos', 'wynos', 'pickup', 'takeaway', 'lokal'];
+                $pickupType = collect($pickupCandidates)->first(fn ($t) => in_array($t, $allowedTypes, true))
+                    ?? ($allowedTypes[0] ?? 'lokal');
+            }
 
             $createOrder = fn (array $data) => Order::forceCreate(
                 array_filter($data, fn ($key) => in_array($key, $orderCols, true), ARRAY_FILTER_USE_KEY)
@@ -559,7 +883,7 @@ class ResetDemoTenant extends Command
                 ?? $usersByRole['delivery']
                 ?? null;
 
-            // Zamówienie #1 (ID=1): Wasilków, ul. Krucza (dalej od lokalu, oczekuje na odbiór z kuchni -> pomarańczowy marker #2)
+            // #1: Dostawa gotowa do odbioru z kuchni (Wasilków, ul. Krucza)
             $order1 = $createOrder([
                 'order_number' => 'DEMO-101',
                 'tracking_token' => Str::random(32),
@@ -581,12 +905,12 @@ class ResetDemoTenant extends Command
                 'total_price' => 85.00,
                 'total' => 85.00,
                 'notes' => 'Dom jednorodzinny, furtka otwarta',
+                'created_at' => now()->subMinutes(18),
             ]);
-
             $createOrderItem($order1->id, $diavolaLarge->id, 1, 46.00);
             $createOrderItem($order1->id, $margheritaLarge->id, 1, 39.00);
 
-            // Zamówienie #2 (ID=2): W lokalu (nie dotyczy kuriera)
+            // #2: Stolik #4 w lokalu (w przygotowaniu na KDS)
             $order2 = $createOrder([
                 'order_number' => 'DEMO-102',
                 'tracking_token' => Str::random(32),
@@ -596,19 +920,20 @@ class ResetDemoTenant extends Command
                 'status' => 'w_przygotowaniu',
                 'payment_method' => 'gotówka',
                 'payment_status' => 'nieopłacone',
-                'subtotal' => 72.00,
-                'total_price' => 72.00,
-                'total' => 72.00,
+                'subtotal' => 98.00,
+                'total_price' => 98.00,
+                'total' => 98.00,
+                'created_at' => now()->subMinutes(12),
             ]);
-
             $createOrderItem($order2->id, $burgerVariant->id, 2, 36.00);
+            $createOrderItem($order2->id, $lemonadeVariant->id, 2, 13.00);
 
-            // Zamówienie #3 (ID=3): Białystok, ul. Warszawska (najbliżej ul. Legionowej 14 -> zielony marker #1 jako pierwszy punkt!)
+            // #3: W drodze z kierowcą (Białystok, ul. Warszawska)
             $order3 = $createOrder([
                 'order_number' => 'DEMO-103',
                 'tracking_token' => Str::random(32),
                 'customer_name' => 'Magdalena Nowak',
-                'phone' => '501 202 303',
+                'phone' => '602 303 404',
                 'customer_phone' => '602 303 404',
                 'type' => 'dostawa',
                 'delivery_address' => 'ul. Warszawska 42, 15-077 Białystok',
@@ -621,14 +946,107 @@ class ResetDemoTenant extends Command
                 'courier_id' => $driverUser?->id,
                 'payment_method' => 'karta',
                 'payment_status' => 'nieopłacone',
-                'subtotal' => 55.00,
-                'total_price' => 55.00,
-                'total' => 55.00,
+                'subtotal' => 60.00,
+                'total_price' => 60.00,
+                'total' => 60.00,
                 'notes' => 'Klatka B, domofon 12',
+                'created_at' => now()->subMinutes(26),
             ]);
-
             $createOrderItem($order3->id, $diavolaLarge->id, 1, 46.00);
             $createOrderItem($order3->id, $colaVariant->id, 1, 9.00);
+            $createOrderItem($order3->id, $sauceVariant->id, 1, 5.00);
+
+            // #4: Nowe zamówienie QR ze stolika #7 (oczekuje na przyjęcie)
+            $order4 = $createOrder([
+                'order_number' => 'DEMO-104',
+                'tracking_token' => Str::random(32),
+                'customer_name' => 'Stolik #7 (QR)',
+                'type' => 'lokal',
+                'table_number' => '7',
+                'status' => 'nowe',
+                'payment_method' => 'online',
+                'payment_status' => 'opłacone',
+                'subtotal' => 93.00,
+                'total_price' => 93.00,
+                'total' => 93.00,
+                'notes' => 'Prosimy o podanie pizzy razem z burgerem',
+                'created_at' => now()->subMinutes(4),
+            ]);
+            $createOrderItem($order4->id, $capricciosaLarge->id, 1, 45.00);
+            $createOrderItem($order4->id, $parmaLarge->id, 1, 48.00);
+
+            // #5: Nowa dostawa online (Białystok, ul. Lipowa 18)
+            $order5 = $createOrder([
+                'order_number' => 'DEMO-105',
+                'tracking_token' => Str::random(32),
+                'customer_name' => 'Tomasz Zieliński',
+                'phone' => '512 444 888',
+                'customer_phone' => '512 444 888',
+                'type' => 'dostawa',
+                'delivery_address' => 'ul. Lipowa 18/4, 15-427 Białystok',
+                'delivery_lat' => 53.1336,
+                'delivery_lng' => 23.1512,
+                'lat' => 53.1336,
+                'lng' => 23.1512,
+                'status' => 'w_przygotowaniu',
+                'payment_method' => 'online',
+                'payment_status' => 'opłacone',
+                'subtotal' => 102.00,
+                'total_price' => 102.00,
+                'total' => 102.00,
+                'notes' => 'Biuro na 2 piętrze',
+                'created_at' => now()->subMinutes(8),
+            ]);
+            $createOrderItem($order5->id, $baconBurgerVariant->id, 2, 44.00);
+            $createOrderItem($order5->id, $friesVariant->id, 1, 14.00);
+
+            // #6: Odbiór własny w lokalu (gotowe do wydania)
+            $order6 = $createOrder([
+                'order_number' => 'DEMO-106',
+                'tracking_token' => Str::random(32),
+                'customer_name' => 'Karolina Wiśniewska',
+                'phone' => '690 111 222',
+                'customer_phone' => '690 111 222',
+                'type' => $pickupType,
+                'status' => 'gotowe',
+                'payment_method' => 'online',
+                'payment_status' => 'opłacone',
+                'subtotal' => 69.00,
+                'total_price' => 69.00,
+                'total' => 69.00,
+                'notes' => 'Odbiór osobisty przy barze',
+                'created_at' => now()->subMinutes(15),
+            ]);
+            $createOrderItem($order6->id, $parmaSmall->id, 1, 36.00);
+            $createOrderItem($order6->id, $margheritaSmall->id, 1, 29.00);
+            $createOrderItem($order6->id, $sauceVariant->id, 1, 4.00);
+
+            // #7: Zrealizowane wcześniejsze zamówienie (statystyki utargu w panelu Managera)
+            $order7 = $createOrder([
+                'order_number' => 'DEMO-100',
+                'tracking_token' => Str::random(32),
+                'customer_name' => 'Michał Lewandowski',
+                'phone' => '505 777 999',
+                'customer_phone' => '505 777 999',
+                'type' => 'dostawa',
+                'delivery_address' => 'ul. Mickiewicza 25, 15-213 Białystok',
+                'delivery_lat' => 53.1248,
+                'delivery_lng' => 23.1662,
+                'lat' => 53.1248,
+                'lng' => 23.1662,
+                'status' => 'dostarczone',
+                'driver_id' => $driverUser?->id,
+                'courier_id' => $driverUser?->id,
+                'payment_method' => 'online',
+                'payment_status' => 'opłacone',
+                'subtotal' => 129.00,
+                'total_price' => 129.00,
+                'total' => 129.00,
+                'created_at' => now()->subHours(2),
+            ]);
+            $createOrderItem($order7->id, $capricciosaLarge->id, 1, 45.00);
+            $createOrderItem($order7->id, $diavolaLarge->id, 1, 46.00);
+            $createOrderItem($order7->id, $burgerVariant->id, 1, 38.00);
         });
 
         $this->info("Konto demo ({$demoDomain}, tenant ID: {$tenant->id}) zresetowane.");
