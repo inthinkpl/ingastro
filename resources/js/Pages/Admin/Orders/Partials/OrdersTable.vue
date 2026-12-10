@@ -1,6 +1,6 @@
 <script setup>
 import { Link } from '@inertiajs/vue3';
-import { ArrowUpDown, Eye, Car, Store, Phone, Receipt } from 'lucide-vue-next';
+import { ArrowUpDown, Eye, Car, Store, Phone, Receipt, Printer } from 'lucide-vue-next';
 
 const props = defineProps({
     orders: Object,
@@ -67,7 +67,7 @@ const getStatusBadge = (status) => {
                         <th class="p-4">Typ & Adres</th>
                         <th class="p-4">Telefon</th>
                         <th class="p-4">Płatność</th>
-                        <th v-if="isFiscalEnabled()" class="p-4">Paragon</th>
+                        <th v-if="isFiscalEnabled()" class="p-4">Paragon / Druk</th>
                         <th class="p-4">Status Zamówienia</th>
                         <th @click="$emit('toggle-sort', 'total_price')" class="p-4 cursor-pointer hover:text-slate-900 dark:hover:text-white transition">
                             <div class="flex items-center space-x-1">
@@ -122,19 +122,22 @@ const getStatusBadge = (status) => {
                             </span>
                         </td>
 
-                        <!-- PARAGON FISKALNY -->
+                        <!-- PARAGON FISKALNY + SZYBKI WYDRUK 80MM -->
                         <td v-if="isFiscalEnabled()" class="p-4 whitespace-nowrap">
-                            <div
-                                v-if="order.is_fiscalized"
-                                class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
-                                :title="order.fiscal_receipt_number ? `Paragon nr: ${order.fiscal_receipt_number}` : 'Zafiskalizowano'"
-                            >
-                                <Receipt class="w-3 h-3 shrink-0" />
-                                <span>OK{{ order.fiscal_receipt_number ? ` #${order.fiscal_receipt_number}` : '' }}</span>
-                            </div>
-
-                            <div v-else class="space-y-1">
+                            <div class="flex items-center space-x-1.5">
                                 <button
+                                    v-if="order.is_fiscalized"
+                                    type="button"
+                                    @click="$emit('fiscalize', order)"
+                                    class="inline-flex items-center space-x-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 transition cursor-pointer"
+                                    :title="order.fiscal_receipt_number ? `Paragon nr: ${order.fiscal_receipt_number} (kliknij, aby otworzyć podgląd)` : 'Zafiskalizowano (kliknij, aby otworzyć podgląd)'"
+                                >
+                                    <Receipt class="w-3 h-3 shrink-0" />
+                                    <span>OK{{ order.fiscal_receipt_number ? ` #${order.fiscal_receipt_number}` : '' }}</span>
+                                </button>
+
+                                <button
+                                    v-else
                                     type="button"
                                     @click="$emit('fiscalize', order)"
                                     :disabled="fiscalizingOrderId === order.id"
@@ -147,10 +150,21 @@ const getStatusBadge = (status) => {
                                     <span>{{ fiscalizingOrderId === order.id ? 'Wysyłanie...' : (order.fiscal_status === 'failed' ? 'Ponów' : 'Wystaw') }}</span>
                                 </button>
 
-                                <p v-if="order.fiscal_error" class="text-[10px] text-red-500 max-w-[140px] truncate" :title="order.fiscal_error">
-                                    {{ order.fiscal_error }}
-                                </p>
+                                <!-- Szybki wydruk termiczny 80 mm -->
+                                <a
+                                    :href="route('order.printReceipt', order.id)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Szybki wydruk bonu / rachunku 80 mm"
+                                    class="p-1.5 rounded-lg bg-slate-100 hover:bg-amber-500/15 dark:bg-slate-800 dark:hover:bg-amber-500/20 text-slate-600 hover:text-amber-600 dark:text-slate-300 dark:hover:text-amber-400 border border-slate-200 dark:border-slate-700 transition inline-flex items-center justify-center"
+                                >
+                                    <Printer class="w-3.5 h-3.5" />
+                                </a>
                             </div>
+
+                            <p v-if="!order.is_fiscalized && order.fiscal_error" class="text-[10px] text-red-500 max-w-[160px] truncate mt-1" :title="order.fiscal_error">
+                                {{ order.fiscal_error }}
+                            </p>
                         </td>
 
                         <td class="p-4">
@@ -163,11 +177,24 @@ const getStatusBadge = (status) => {
                             {{ Number(order.total_price || order.total || 0).toFixed(2) }} zł
                         </td>
 
-                        <td class="p-4 text-right">
-                            <button @click="$emit('open-details', order)" class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center space-x-1 cursor-pointer border border-slate-200 dark:border-slate-700">
-                                <Eye class="w-3.5 h-3.5 text-amber-500" />
-                                <span>Szczegóły</span>
-                            </button>
+                        <td class="p-4 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center space-x-1.5">
+                                <a
+                                    v-if="!isFiscalEnabled()"
+                                    :href="route('order.printReceipt', order.id)"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Szybki wydruk bonu / rachunku 80 mm"
+                                    class="p-1.5 rounded-xl bg-slate-100 hover:bg-amber-500/15 dark:bg-slate-800 dark:hover:bg-amber-500/20 text-slate-600 hover:text-amber-600 dark:text-slate-300 dark:hover:text-amber-400 border border-slate-200 dark:border-slate-700 transition inline-flex items-center justify-center"
+                                >
+                                    <Printer class="w-3.5 h-3.5" />
+                                </a>
+
+                                <button @click="$emit('open-details', order)" class="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 px-3 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center space-x-1 cursor-pointer border border-slate-200 dark:border-slate-700">
+                                    <Eye class="w-3.5 h-3.5 text-amber-500" />
+                                    <span>Szczegóły</span>
+                                </button>
+                            </div>
                         </td>
 
                     </tr>

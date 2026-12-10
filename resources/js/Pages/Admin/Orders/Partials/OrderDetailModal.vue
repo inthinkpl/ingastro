@@ -1,5 +1,5 @@
 <script setup>
-import { X, Receipt } from 'lucide-vue-next';
+import { X, Receipt, Printer } from 'lucide-vue-next';
 
 const props = defineProps({
     isOpen: Boolean,
@@ -53,29 +53,44 @@ const emit = defineEmits(['close', 'update-status', 'fiscalize']);
                 </div>
             </div>
 
-            <!-- STATUS PARAGONU FISKALNEGO -->
+            <!-- STATUS PARAGONU FISKALNEGO + WYDRUK TERMICZNY 80MM -->
             <div
-                v-if="(fiscalConfig?.mode || 'manual') !== 'disabled'"
                 class="bg-slate-50 dark:bg-[#0B0F19] p-4 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
             >
                 <div>
-                    <span class="block text-[10px] font-bold uppercase text-slate-500">Status Fiskalizacji (Paragon):</span>
-                    <div v-if="order.is_fiscalized" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        Zafiskalizowano{{ order.fiscal_receipt_number ? ` • Paragon #${order.fiscal_receipt_number}` : '' }}
-                        <span v-if="order.fiscalized_at" class="text-slate-400 font-normal">({{ new Date(order.fiscalized_at).toLocaleString('pl-PL') }})</span>
-                    </div>
-                    <div v-else class="text-xs font-bold text-amber-600 dark:text-amber-400 mt-0.5">
-                        Oczekuje na wystawienie paragonu
-                        <span v-if="order.fiscal_error" class="block text-[11px] text-red-500 font-normal mt-0.5">Błąd: {{ order.fiscal_error }}</span>
+                    <span class="block text-[10px] font-bold uppercase text-slate-500">Paragon & Wydruk Termiczny:</span>
+                    <template v-if="(fiscalConfig?.mode || 'manual') !== 'disabled'">
+                        <div v-if="order.is_fiscalized" class="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                            Zafiskalizowano{{ order.fiscal_receipt_number ? ` • Paragon #${order.fiscal_receipt_number}` : '' }}
+                            <span v-if="order.fiscalized_at" class="text-slate-400 font-normal">({{ new Date(order.fiscalized_at).toLocaleString('pl-PL') }})</span>
+                        </div>
+                        <div v-else class="text-xs font-bold text-amber-600 dark:text-amber-400 mt-0.5">
+                            Oczekuje na wystawienie paragonu
+                            <span v-if="order.fiscal_error" class="block text-[11px] text-red-500 font-normal mt-0.5">Błąd: {{ order.fiscal_error }}</span>
+                        </div>
+                    </template>
+                    <div v-else class="text-xs font-semibold text-slate-600 dark:text-slate-400 mt-0.5">
+                        Wydruk bonu / rachunku niefiskalnego (80 mm)
                     </div>
                 </div>
 
-                <div v-if="!order.is_fiscalized">
+                <div class="flex flex-wrap items-center gap-2">
+                    <a
+                        :href="route('order.printReceipt', order.id)"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="px-3.5 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-white hover:bg-slate-100 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 inline-flex items-center space-x-1.5 transition"
+                    >
+                        <Printer class="w-3.5 h-3.5 text-amber-500" />
+                        <span>Drukuj 80mm</span>
+                    </a>
+
                     <button
+                        v-if="(fiscalConfig?.mode || 'manual') !== 'disabled' && !order.is_fiscalized"
                         type="button"
                         @click="$emit('fiscalize', order)"
                         :disabled="fiscalizingOrderId === order.id"
-                        class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-slate-900 dark:bg-slate-800 hover:bg-amber-600 text-white inline-flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
+                        class="px-4 py-2 rounded-xl text-xs font-black uppercase tracking-wider bg-slate-900 dark:bg-amber-500 hover:bg-amber-600 dark:hover:bg-amber-400 text-white dark:text-slate-950 inline-flex items-center space-x-1.5 transition cursor-pointer disabled:opacity-50"
                     >
                         <Receipt class="w-3.5 h-3.5" />
                         <span>{{ fiscalizingOrderId === order.id ? 'Fiskalizacja...' : (order.fiscal_status === 'failed' ? 'Ponów paragon' : 'Wystaw paragon') }}</span>
