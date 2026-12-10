@@ -63,13 +63,37 @@ Route::middleware([
 
     /*
     |--------------------------------------------------------------------------
-    | 🚀 AUTOMATYCZNE LOGOWANIE DO INTERAKTYWNEGO KONTA DEMO (demo.*)
+    | 🚀 AUTOMATYCZNE LOGOWANIE I PRZEŁĄCZANIE RÓL W DEMO (demo.*)
     |--------------------------------------------------------------------------
     */
-    Route::get('/demo-login', function (Request $request) {
-        abort_unless(str_starts_with($request->getHost(), 'demo.'), 404);
+    Route::match(['get', 'post'], '/demo-login', function (Request $request) {
+        $isDemo = app()->environment('local')
+            || str_starts_with($request->getHost(), 'demo.')
+            || (function_exists('tenancy') && tenancy()->initialized && tenant('id') === 'demo');
 
-        $demoUser = User::where('email', 'demo@ingastro.pl')->first()
+        abort_unless($isDemo, 404);
+
+        $role = $request->input('role', 'admin');
+
+        $roleConfig = [
+            'shop'    => ['emails' => [],                      'roles' => [],          'default_to' => '/'],
+            'admin'   => ['emails' => ['demo@ingastro.pl'],    'roles' => ['admin'],   'default_to' => '/dashboard'],
+            'manager' => ['emails' => ['manager@ingastro.pl'], 'roles' => ['manager'], 'default_to' => '/manager/dashboard'],
+            'staff'   => ['emails' => ['kelner@ingastro.pl'],  'roles' => ['staff', 'waiter'], 'default_to' => '/pos'],
+            'waiter'  => ['emails' => ['kelner@ingastro.pl'],  'roles' => ['staff', 'waiter'], 'default_to' => '/pos'],
+            'chef'    => ['emails' => ['kucharz@ingastro.pl'], 'roles' => ['chef'],    'default_to' => '/kds'],
+            'driver'  => ['emails' => ['kierowca@ingastro.pl'],'roles' => ['driver'],  'default_to' => '/driver/dashboard'],
+        ];
+
+        $cfg = $roleConfig[$role] ?? $roleConfig['admin'];
+
+        if ($role === 'shop') {
+            return redirect('/');
+        }
+
+        $demoUser = User::whereIn('email', $cfg['emails'])->first()
+            ?? User::whereIn('role', $cfg['roles'])->first()
+            ?? User::where('email', 'demo@ingastro.pl')->first()
             ?? User::where('role', 'admin')->first()
             ?? User::first();
 
@@ -79,8 +103,11 @@ Route::middleware([
         $request->session()->regenerate();
 
         $allowedPaths = [
+            '/',
+            '/menu',
             '/pos',
             '/kds',
+            '/driver/dashboard',
             '/dashboard',
             '/manager/dashboard',
             '/manager/products',
@@ -90,14 +117,19 @@ Route::middleware([
             '/admin/settings',
         ];
 
-        $target = $request->query('to', '/pos');
+        $target = $request->input('to', $cfg['default_to']);
 
         if (!in_array($target, $allowedPaths, true)) {
-            $target = '/pos';
+            $target = $cfg['default_to'];
         }
 
         return redirect($target);
     })->name('tenant.demo.login');
+
+    Route::match(['get', 'post'], '/demo/switch/{role}', function (Request $request, string $role) {
+        $request->merge(['role' => $role]);
+        return redirect()->route('tenant.demo.login', ['role' => $role]);
+    })->name('demo.switch');
 
     /*
     |--------------------------------------------------------------------------

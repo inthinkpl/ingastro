@@ -91,7 +91,7 @@ const deletePromotion = (id) => {
 </script>
 
 <template>
-    <Head title="Zarządzanie Promocjami - Savona ERP" />
+    <Head title="Zarządzanie Promocjami - Ingastro" />
 
     <AuthenticatedLayout>
         <div class="p-6 max-w-6xl mx-auto space-y-6 font-sans bg-slate-50 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">

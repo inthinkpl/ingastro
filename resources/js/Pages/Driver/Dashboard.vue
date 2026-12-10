@@ -2,10 +2,11 @@
 import { onMounted, onUnmounted, computed, ref, watch } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import QRCode from 'qrcode';
+import DemoRoleSwitcher from '@/Components/DemoRoleSwitcher.vue';
 import { 
     Navigation, Volume2, VolumeX, PackageCheck, 
     CheckCircle2, MapPin, Phone, Car, Utensils,
-    Flame, Sparkles, Printer, ShoppingBag, QrCode, Share2, Smartphone
+    Flame, Sparkles, Printer, ShoppingBag, QrCode, Share2, Smartphone, Banknote, UserPlus
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -24,6 +25,10 @@ const props = defineProps({
     pizzeria_coords: {
         type: Object,
         default: () => ({ lat: 53.1301, lng: 23.1558 })
+    },
+    unsettled_cash: {
+        type: Number,
+        default: 0
     }
 });
 
@@ -39,8 +44,9 @@ const installPanelOpen = ref(false);
 const canInstallApp = ref(false);
 const installMessage = ref('');
 const driverAppUrl = ref('');
-
 const qrImageUrl = ref('');
+
+const formattedUnsettledCash = computed(() => Number(props.unsettled_cash || 0).toFixed(2));
 
 const getOrderStopNumber = (order, fallbackIdx) => (
     order?.route_stop || order?.route_sequence || (fallbackIdx + 1)
@@ -228,7 +234,7 @@ onMounted(() => {
 
     pollInterval = setInterval(() => {
         router.reload({ 
-            only: ['orders', 'pizzeria_address', 'pizzeria_coords'], 
+            only: ['orders', 'pizzeria_address', 'pizzeria_coords', 'unsettled_cash'], 
             preserveScroll: true, 
             preserveState: true 
         });
@@ -331,7 +337,6 @@ const renderMarkers = () => {
             const statusStyle = isPickedUp
                 ? 'background:#dcfce7;color:#166534;'
                 : 'background:#fef3c7;color:#92400e;';
-            const groupLabel = order.route_group_label ? ` (${escapeHtml(order.route_group_label)})` : '';
 
             const phone = getOrderPhone(order);
             const phoneLine = phone
@@ -351,7 +356,7 @@ const renderMarkers = () => {
                 .bindPopup(`
                     <div style="font-family:sans-serif;min-width:215px;line-height:1.4;">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-                            <strong style="font-size:13px;color:#0f172a;">#${badgeText} • ${escapeHtml(getOrderDisplayNumber(order))}</strong>
+                            <strong style="font-size:13px;color:#0f172a;">#${badgeText} • Numer zamówienia ${escapeHtml(getOrderDisplayNumber(order))}</strong>
                             <span style="${statusStyle}padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;">${statusText}</span>
                         </div>
                         <div style="font-size:11px;color:#64748b;margin-bottom:4px;">
@@ -392,6 +397,10 @@ watch(() => [props.orders, props.pizzeria_coords, props.pizzeria_address], ([new
     previousOrdersCount.value = newCount;
 }, { deep: true });
 
+const takeOrder = (orderId) => {
+    router.post(route('driver.take', orderId));
+};
+
 const pickupOrder = (orderId) => {
     router.post(route('driver.pickup', orderId));
 };
@@ -408,7 +417,7 @@ const completeOrder = (orderId) => {
         <link rel="manifest" href="/manifest.json" />
     </Head>
 
-    <div class="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white p-4 font-sans space-y-4 transition-colors duration-200">
+    <div class="min-h-screen bg-slate-100 dark:bg-slate-950 text-slate-900 dark:text-white p-4 pb-24 font-sans space-y-4 transition-colors duration-200">
         
         <!-- NAGŁÓWEK KIEROWCY -->
         <div class="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3 shadow-md dark:shadow-xl transition-colors">
@@ -428,7 +437,18 @@ const completeOrder = (orderId) => {
                     </div>
                 </div>
                 
-                <div class="flex flex-wrap gap-2">
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- LICZNIK GOTÓWKI DO ROZLICZENIA (KASETKA KIEROWCY) -->
+                    <div
+                        v-if="can_navigate"
+                        class="px-3 py-2 rounded-xl text-xs border border-emerald-200 dark:border-emerald-800/80 bg-emerald-50 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 flex items-center space-x-1.5 shadow-sm"
+                        title="Suma gotówki pobranej od klientów w bieżącej zmianie (do rozliczenia z managerem)"
+                    >
+                        <Banknote class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span class="font-semibold">Kasetka:</span>
+                        <span class="font-mono font-black">{{ formattedUnsettledCash }} zł</span>
+                    </div>
+
                     <button
                         type="button"
                         @click="installPanelOpen = !installPanelOpen"
@@ -556,125 +576,130 @@ const completeOrder = (orderId) => {
                 </div>
 
                 <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 space-y-3 shadow-md transition-colors">
-                <div class="flex items-start justify-between gap-2">
-                    <div class="flex items-start space-x-3 w-full">
-                        <div :class="order.status === 'w_dostawie' ? 'bg-emerald-600' : 'bg-amber-500'" class="h-8 w-8 rounded-full text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5 shadow">
-                            {{ getOrderStopNumber(order, idx) }}
-                        </div>
-
-                        <div class="space-y-1.5 flex-1 min-w-0">
-                            <div class="flex items-center space-x-2 flex-wrap gap-1">
-                                <h3 class="font-bold text-xs uppercase text-slate-900 dark:text-white flex items-center space-x-1">
-                                    <MapPin class="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                                    <span>{{ order.delivery_address }}</span>
-                                </h3>
-                                
-                                <span :class="getStatusBadge(order.status).bg" class="text-[9px] font-black uppercase px-2 py-0.5 rounded border flex items-center space-x-1">
-                                    <component :is="getStatusBadge(order.status).icon" class="w-3 h-3" />
-                                    <span>{{ getStatusBadge(order.status).label }}</span>
-                                </span>
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-start space-x-3 w-full">
+                            <div :class="order.status === 'w_dostawie' ? 'bg-emerald-600' : 'bg-amber-500'" class="h-8 w-8 rounded-full text-white font-black text-xs flex items-center justify-center shrink-0 mt-0.5 shadow">
+                                {{ order.route_group === 'unassigned' ? `?${getOrderStopNumber(order, idx)}` : getOrderStopNumber(order, idx) }}
                             </div>
 
-                            <p class="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                                Zamówienie {{ getOrderDisplayNumber(order) }} — <span class="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span>
-                                <span :class="order.payment_status === 'opłacone' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400 font-bold'">
-                                    ({{ order.payment_method }}{{ order.payment_status === 'opłacone' ? ' - OPŁACONE' : ' - DO POBRANIA' }})
-                                </span>
-                            </p>
+                            <div class="space-y-1.5 flex-1 min-w-0">
+                                <div class="flex items-center space-x-2 flex-wrap gap-1">
+                                    <h3 class="font-bold text-xs uppercase text-slate-900 dark:text-white flex items-center space-x-1">
+                                        <MapPin class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                        <span>{{ order.delivery_address }}</span>
+                                    </h3>
+                                    
+                                    <span :class="getStatusBadge(order.status).bg" class="text-[9px] font-black uppercase px-2 py-0.5 rounded border flex items-center space-x-1">
+                                        <component :is="getStatusBadge(order.status).icon" class="w-3 h-3" />
+                                        <span>{{ getStatusBadge(order.status).label }}</span>
+                                    </span>
+                                </div>
 
-                            <p v-if="getOrderPhone(order)" class="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-bold flex items-center space-x-1">
-                                <Phone class="w-3 h-3 text-amber-500" />
-                                <a :href="'tel:' + getOrderPhone(order).replace(/\s+/g, '')" class="underline hover:text-amber-700 dark:hover:text-amber-300">{{ getOrderPhone(order) }}</a>
-                            </p>
+                                <p class="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                                    Zamówienie {{ getOrderDisplayNumber(order) }} — <span class="text-emerald-600 dark:text-emerald-400 font-mono font-bold">{{ order.total_price }} zł</span>
+                                    <span :class="order.payment_status === 'opłacone' ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400 font-bold'">
+                                        ({{ order.payment_method }}{{ order.payment_status === 'opłacone' ? ' - OPŁACONE' : ' - DO POBRANIA' }})
+                                    </span>
+                                </p>
 
-                            <!-- UWAGI DO DOSTAWY (DOMOFON / KLATKA) ORAZ FAKTURA VAT -->
-                            <div v-if="order.notes || order.nip" class="space-y-1 pt-0.5">
+                                <p v-if="getOrderPhone(order)" class="text-[11px] text-amber-600 dark:text-amber-400 font-mono font-bold flex items-center space-x-1">
+                                    <Phone class="w-3 h-3 text-amber-500" />
+                                    <a :href="'tel:' + getOrderPhone(order).replace(/\s+/g, '')" class="underline hover:text-amber-700 dark:hover:text-amber-300">{{ getOrderPhone(order) }}</a>
+                                </p>
+
+                                <div v-if="order.notes || order.nip" class="space-y-1 pt-0.5">
+                                    <div
+                                        v-if="order.notes"
+                                        class="bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold leading-snug"
+                                    >
+                                        📝 {{ order.notes }}
+                                    </div>
+                                    <div
+                                        v-if="order.nip"
+                                        class="bg-sky-500/15 border border-sky-500/40 text-sky-800 dark:text-sky-300 rounded-xl px-2.5 py-1 text-[10px] font-mono font-bold"
+                                    >
+                                        🧾 FAKTURA VAT — NIP: {{ order.nip }}
+                                    </div>
+                                </div>
+
                                 <div
-                                    v-if="order.notes"
-                                    class="bg-amber-500/15 border border-amber-500/40 text-amber-800 dark:text-amber-300 rounded-xl px-2.5 py-1.5 text-[11px] font-semibold leading-snug"
+                                    v-if="order.items && order.items.length > 0"
+                                    class="bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 space-y-1.5 mt-1"
                                 >
-                                    📝 {{ order.notes }}
-                                </div>
-                                <div
-                                    v-if="order.nip"
-                                    class="bg-sky-500/15 border border-sky-500/40 text-sky-800 dark:text-sky-300 rounded-xl px-2.5 py-1 text-[10px] font-mono font-bold"
-                                >
-                                    🧾 FAKTURA VAT — NIP: {{ order.nip }}
-                                </div>
-                            </div>
-
-                            <!-- ZAWARTOŚĆ ZAMÓWIENIA (DO WERYFIKACJI SOSÓW / NAPOJÓW PRZY WYDANIU) -->
-                            <div
-                                v-if="order.items && order.items.length > 0"
-                                class="bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-xl p-2.5 space-y-1.5 mt-1"
-                            >
-                                <div class="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center space-x-1">
-                                    <ShoppingBag class="w-3 h-3" />
-                                    <span>Zawartość paczki ({{ order.items.length }}):</span>
-                                </div>
-
-                                <div v-for="item in order.items" :key="item.id" class="text-[11px] leading-snug">
-                                    <div class="font-bold text-slate-800 dark:text-slate-200">
-                                        <span class="text-amber-600 dark:text-amber-400 font-mono">{{ item.quantity }}×</span>
-                                        {{ item.variant?.product?.name || 'Pozycja' }}
-                                        <span v-if="item.variant?.size_name" class="text-slate-400 font-normal">({{ item.variant.size_name }})</span>
+                                    <div class="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center space-x-1">
+                                        <ShoppingBag class="w-3 h-3" />
+                                        <span>Zawartość paczki ({{ order.items.length }}):</span>
                                     </div>
 
-                                    <!-- Wybrane opcje (np. sosy, napoje) -->
-                                    <div
-                                        v-if="item.selected_options && item.selected_options.length > 0"
-                                        class="pl-3 text-[10px] font-semibold text-amber-700 dark:text-amber-400"
-                                    >
-                                        • {{ item.selected_options.map(o => o.name).join(', ') }}
-                                    </div>
+                                    <div v-for="item in order.items" :key="item.id" class="text-[11px] leading-snug">
+                                        <div class="font-bold text-slate-800 dark:text-slate-200">
+                                            <span class="text-amber-600 dark:text-amber-400 font-mono">{{ item.quantity }}×</span>
+                                            {{ item.variant?.product?.name || 'Pozycja' }}
+                                            <span v-if="item.variant?.size_name" class="text-slate-400 font-normal">({{ item.variant.size_name }})</span>
+                                        </div>
 
-                                    <!-- Dodatki EXTRA / BEZ -->
-                                    <div
-                                        v-if="item.modifiers && item.modifiers.length > 0"
-                                        class="pl-3 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
-                                    >
-                                        <span
-                                            v-for="(mod, mIdx) in item.modifiers"
-                                            :key="mod.id"
-                                            :class="mod.action === 'ADD' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'"
+                                        <div
+                                            v-if="item.selected_options && item.selected_options.length > 0"
+                                            class="pl-3 text-[10px] font-semibold text-amber-700 dark:text-amber-400"
                                         >
-                                            {{ mod.action === 'ADD' ? '+' : '-' }}{{ mod.ingredient?.name }}<span v-if="mIdx < item.modifiers.length - 1">, </span>
-                                        </span>
+                                            • {{ item.selected_options.map(o => o.name).join(', ') }}
+                                        </div>
+
+                                        <div
+                                            v-if="item.modifiers && item.modifiers.length > 0"
+                                            class="pl-3 text-[10px] font-semibold text-slate-500 dark:text-slate-400"
+                                        >
+                                            <span
+                                                v-for="(mod, mIdx) in item.modifiers"
+                                                :key="mod.id"
+                                                :class="mod.action === 'ADD' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'"
+                                            >
+                                                {{ mod.action === 'ADD' ? '+' : '-' }}{{ mod.ingredient?.name }}<span v-if="mIdx < item.modifiers.length - 1">, </span>
+                                            </span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
                         </div>
                     </div>
-                </div>
 
-                <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
-                    <button 
-                        v-if="order.status !== 'w_dostawie'"
-                        @click="pickupOrder(order.id)" 
-                        class="flex-1 bg-amber-600 hover:bg-amber-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
-                    >
-                        <PackageCheck class="w-4 h-4" />
-                        <span>Odebrałem z kuchni</span>
-                    </button>
+                    <div class="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center gap-2">
+                        <button
+                            v-if="can_navigate && !order.driver_id"
+                            @click="takeOrder(order.id)"
+                            class="px-3.5 py-2.5 bg-sky-600 hover:bg-sky-500 text-white rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
+                        >
+                            <UserPlus class="w-4 h-4" />
+                            <span>Przejmij</span>
+                        </button>
 
-                    <button 
-                        v-else
-                        @click="completeOrder(order.id)" 
-                        class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
-                    >
-                        <CheckCircle2 class="w-4 h-4" />
-                        <span>Dostarczono do klienta</span>
-                    </button>
+                        <button 
+                            v-if="order.status !== 'w_dostawie'"
+                            @click="pickupOrder(order.id)" 
+                            class="flex-1 bg-amber-600 hover:bg-amber-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
+                        >
+                            <PackageCheck class="w-4 h-4" />
+                            <span>Odebrałem z kuchni</span>
+                        </button>
 
-                    <a
-                        :href="route('order.printReceipt', order.id)"
-                        target="_blank"
-                        class="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl transition flex items-center justify-center shrink-0"
-                        title="Drukuj duplikat bonu (80mm)"
-                    >
-                        <Printer class="w-4 h-4" />
-                    </a>
-                </div>
+                        <button 
+                            v-else
+                            @click="completeOrder(order.id)" 
+                            class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white py-2.5 rounded-xl text-xs font-black uppercase transition shadow flex items-center justify-center space-x-1.5 cursor-pointer"
+                        >
+                            <CheckCircle2 class="w-4 h-4" />
+                            <span>Dostarczono do klienta</span>
+                        </button>
+
+                        <a
+                            :href="route('order.printReceipt', order.id)"
+                            target="_blank"
+                            class="px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 rounded-xl transition flex items-center justify-center shrink-0"
+                            title="Drukuj duplikat bonu (80mm)"
+                        >
+                            <Printer class="w-4 h-4" />
+                        </a>
+                    </div>
                 </div>
             </template>
 
@@ -684,5 +709,6 @@ const completeOrder = (orderId) => {
             </div>
         </div>
 
+        <DemoRoleSwitcher />
     </div>
 </template>

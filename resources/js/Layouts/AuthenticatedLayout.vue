@@ -4,11 +4,12 @@ import { Link, usePage, router } from '@inertiajs/vue3';
 import { useTheme } from '@/Composables/useTheme';
 import ThemeToggle from '@/Components/ThemeToggle.vue';
 import ApplicationLogo from '@/Components/ApplicationLogo.vue';
+import DemoRoleSwitcher from '@/Components/DemoRoleSwitcher.vue';
 import { 
     LayoutDashboard, ShoppingCart, ChefHat, ShoppingBag, TrendingUp, Pizza, 
     Package, Users, Banknote, MapPin, Settings, LogOut, Clock, Truck,
     Play, Pause, Square, ChevronDown, ChevronRight, UserCheck, Gift, Tag, 
-    Sparkles, AlertTriangle, Building2, Lock, X, Utensils, ArrowRight
+    Sparkles, AlertTriangle, Building2, Lock, X, Utensils, ArrowRight, BarChart3
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -34,6 +35,10 @@ const centralRegisterUrl = computed(() => {
     const centralHost = window.location.host.replace(/^demo\./, '');
     return `${protocol}//${centralHost}/register-restaurant`;
 });
+
+const switchDemoRole = (roleKey) => {
+    router.post(route('demo.switch', roleKey));
+};
 
 // Dynamiczne dane restauracji, subskrypcji oraz archiwizacji
 const restaurantName = computed(() => page.props.restaurant?.name || 'Lokal');
@@ -184,7 +189,7 @@ const toggleTeamMenu = () => {
         <!-- SIDEBAR -->
         <aside v-if="!hideSidebar" class="w-full md:w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between p-4 shrink-0 shadow-xl transition-colors duration-200">
             <div>
-                <!-- NAGŁÓWEK SIDEBARU (PRZEŁĄCZNIK MOTYWU NA SAMEJ GÓRZE PO LEWEJ) -->
+                <!-- NAGŁÓWEK SIDEBARU -->
                 <div class="mb-6 px-2 py-3 border-b border-slate-100 dark:border-slate-800 space-y-3">
 
                     <div class="flex items-center justify-between">
@@ -310,7 +315,6 @@ const toggleTeamMenu = () => {
 
                 <!-- NAWIGACJA -->
                 <nav class="space-y-1">
-                    <!-- PANEL GŁÓWNY (DASHBOARD OPERACYJNY) -->
                     <Link 
                         v-if="['admin', 'manager'].includes(userRole)"
                         :href="route('dashboard')" 
@@ -322,7 +326,7 @@ const toggleTeamMenu = () => {
                     </Link>
 
                     <Link 
-                        v-if="can('pos.access') || userRole === 'waiter' || userRole === 'admin'"
+                        v-if="can('pos.access') || userRole === 'waiter' || userRole === 'staff' || userRole === 'admin'"
                         :href="route('order.pos')" 
                         :class="route().current('order.pos') || route().current('pos.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
@@ -500,55 +504,81 @@ const toggleTeamMenu = () => {
         </aside>
 
         <!-- WIDOK GŁÓWNY -->
-        <main class="flex-1 overflow-y-auto max-h-screen flex flex-col">
+        <main class="flex-1 overflow-y-auto max-h-screen flex flex-col pb-16">
 
-            <!-- BANER INFORMACYJNY TRYBU DEMO (demo.*) -->
+            <!-- BANER INFORMACYJNY TRYBU DEMO (demo.*) Z PRZEŁĄCZNIKAMI RÓL -->
             <div
                 v-if="isDemoMode"
-                class="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 border-b border-indigo-500/40 px-4 sm:px-6 py-2.5 flex flex-col lg:flex-row items-center justify-between gap-3 text-xs shrink-0 shadow-lg text-white z-30"
+                class="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-950 border-b border-indigo-500/40 px-4 sm:px-6 py-2.5 flex flex-col xl:flex-row items-center justify-between gap-3 text-xs shrink-0 shadow-lg text-white z-30"
             >
                 <div class="flex items-center space-x-2.5 text-center sm:text-left">
                     <span class="px-2 py-0.5 rounded-md bg-indigo-500 text-white font-black uppercase tracking-wider text-[10px] shrink-0">
-                        Tryb Demo
+                        Tryb Demo ({{ userRole }})
                     </span>
                     <span class="text-slate-200">
-                        Przeglądasz interaktywną wersję demonstracyjną z odblokowanymi wszystkimi modułami. Dane resetują się automatycznie co 3 godziny.
+                        Przełączaj stanowiska jednym kliknięciem. Dane resetują się automatycznie co 3 godziny.
                     </span>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-center gap-2 shrink-0">
-                    <Link
-                        :href="route('order.pos')"
-                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
-                    >
-                        <ShoppingCart class="w-3.5 h-3.5 text-amber-400" />
-                        <span>POS</span>
-                    </Link>
-
-                    <Link
-                        :href="route('kds.index')"
-                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
-                    >
-                        <ChefHat class="w-3.5 h-3.5 text-amber-400" />
-                        <span>KDS</span>
-                    </Link>
-
-                    <Link
-                        :href="route('dashboard')"
-                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
-                    >
-                        <LayoutDashboard class="w-3.5 h-3.5 text-amber-400" />
-                        <span>Panel</span>
-                    </Link>
-
-                    <a
-                        href="/"
-                        target="_blank"
-                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1"
+                <div class="flex flex-wrap items-center justify-center gap-1.5 shrink-0">
+                    <button
+                        type="button"
+                        @click="switchDemoRole('shop')"
+                        class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1 cursor-pointer"
                     >
                         <Utensils class="w-3.5 h-3.5 text-amber-400" />
-                        <span>Sklep WWW</span>
-                    </a>
+                        <span>Sklep</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="switchDemoRole('staff')"
+                        :class="userRole === 'staff' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'"
+                        class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1 cursor-pointer"
+                    >
+                        <ShoppingCart class="w-3.5 h-3.5" :class="userRole === 'staff' ? 'text-slate-950' : 'text-amber-400'" />
+                        <span>POS</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="switchDemoRole('chef')"
+                        :class="userRole === 'chef' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'"
+                        class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1 cursor-pointer"
+                    >
+                        <ChefHat class="w-3.5 h-3.5" :class="userRole === 'chef' ? 'text-slate-950' : 'text-amber-400'" />
+                        <span>KDS</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="switchDemoRole('driver')"
+                        :class="userRole === 'driver' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'"
+                        class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1 cursor-pointer"
+                    >
+                        <Truck class="w-3.5 h-3.5" :class="userRole === 'driver' ? 'text-slate-950' : 'text-emerald-400'" />
+                        <span>Kurier</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="switchDemoRole('manager')"
+                        :class="userRole === 'manager' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'"
+                        class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1 cursor-pointer"
+                    >
+                        <BarChart3 class="w-3.5 h-3.5" :class="userRole === 'manager' ? 'text-slate-950' : 'text-amber-400'" />
+                        <span>Manager</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="switchDemoRole('admin')"
+                        :class="userRole === 'admin' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'"
+                        class="px-2.5 py-1.5 rounded-lg font-bold text-[11px] uppercase tracking-wider transition flex items-center gap-1 cursor-pointer"
+                    >
+                        <LayoutDashboard class="w-3.5 h-3.5" :class="userRole === 'admin' ? 'text-slate-950' : 'text-amber-400'" />
+                        <span>Admin</span>
+                    </button>
 
                     <a
                         :href="centralRegisterUrl"
@@ -752,6 +782,9 @@ const toggleTeamMenu = () => {
                 </div>
             </div>
         </div>
+
+        <!-- PŁYWAJĄCY PRZEŁĄCZNIK RÓL W TRYBIE DEMO -->
+        <DemoRoleSwitcher />
 
     </div>
 </template>

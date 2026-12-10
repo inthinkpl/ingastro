@@ -16,6 +16,7 @@ import ProductOptionsModal from '@/Components/Shop/ProductOptionsModal.vue';
 import CartSidebar from '@/Components/Shop/CartSidebar.vue';
 import ContactSection from '@/Components/Shop/ContactSection.vue';
 import CookieBanner from '@/Components/CookieBanner.vue';
+import DemoRoleSwitcher from '@/Components/DemoRoleSwitcher.vue';
 
 const props = defineProps({
     hasEcommerceModule: { type: Boolean, default: true },
@@ -158,7 +159,7 @@ const privacyPolicyContent = computed(() => {
         :class="isLight
             ? 'bg-slate-50 text-slate-700'
             : 'bg-[#0B0F19] text-slate-300'"
-        class="font-sans antialiased selection:bg-red-500 selection:text-white min-h-screen flex flex-col justify-between transition-colors duration-200"
+        class="font-sans antialiased selection:bg-red-500 selection:text-white min-h-screen flex flex-col justify-between transition-colors duration-200 pb-16"
     >
         <div>
             <!-- NAGŁÓWEK -->
@@ -183,7 +184,7 @@ const privacyPolicyContent = computed(() => {
                 @scroll-to-menu="scrollToSection('menu')" 
             />
 
-            <!-- MULTI-LOCATION: PRZEŁĄCZNIK LOKALI (TYLKO GDY WYKUPIONY MODUŁ MULTI_LOCATION I > 1 LOKAL) -->
+            <!-- MULTI-LOCATION: PRZEŁĄCZNIK LOKALI -->
             <section
                 v-if="hasMultiLocation && locations.length > 1"
                 class="relative z-20 -mt-14 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
@@ -265,7 +266,7 @@ const privacyPolicyContent = computed(() => {
                 </div>
             </div>
 
-            <!-- SEKCJA O NAS (JEŚLI WYPEŁNIONA W MINI-CMS) -->
+            <!-- SEKCJA O NAS -->
             <section
                 v-if="cmsSettings?.about_text"
                 class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-14"
@@ -562,6 +563,9 @@ const privacyPolicyContent = computed(() => {
             :theme-mode="activeThemeMode"
             @open-privacy="isPrivacyModalOpen = true"
         />
+
+        <!-- PŁYWAJĄCY PRZEŁĄCZNIK RÓL W TRYBIE DEMO -->
+        <DemoRoleSwitcher />
 
     </div>
 </template>

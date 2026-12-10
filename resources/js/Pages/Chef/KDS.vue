@@ -4,6 +4,8 @@ import { useForm, router, Head, usePage } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import KdsHeader from './Partials/KdsHeader.vue';
 import KdsOrderCard from './Partials/KdsOrderCard.vue';
+import KdsSummaryBar from '@/Components/KdsSummaryBar.vue';
+import DemoRoleSwitcher from '@/Components/DemoRoleSwitcher.vue';
 import EcommercePauseButton from '@/Components/Erp/EcommercePauseButton.vue';
 import { UtensilsCrossed } from 'lucide-vue-next';
 
@@ -14,7 +16,6 @@ const props = defineProps({
     }
 });
 
-// Sprawdzamy, czy zalogowany jest kucharz
 const page = usePage();
 const userRole = computed(() => page.props.auth?.role || page.props.auth?.user?.role);
 const isChef = computed(() => userRole.value === 'chef');
@@ -48,20 +49,21 @@ onUnmounted(() => {
 <template>
     <Head title="KDS - Monitor Kuchenny - Ingastro" />
 
-    <!-- Ukrywamy sidebar tylko jeśli zalogowany użytkownik ma rolę 'chef' -->
     <AuthenticatedLayout :hide-sidebar="isChef">
-        <div class="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 p-6 font-sans transition-colors duration-200">
+        <div class="min-h-screen bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 p-6 pb-24 font-sans transition-colors duration-200">
             
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-2">
                 <div class="flex-1">
                     <KdsHeader :active-orders-count="orders.length" :show-logout="isChef" />
                 </div>
 
-                <!-- PRZYCISK TABAKA / WSTRZYMANIE ZAMÓWIEŃ ONLINE DLA KUCHNI -->
                 <div class="shrink-0 mb-4 sm:mb-0 flex justify-end">
                     <EcommercePauseButton />
                 </div>
             </div>
+
+            <!-- PASEK ZBIORCZY DO ZROBIENIA ŁĄCZNIE -->
+            <KdsSummaryBar :orders="orders" />
 
             <div v-if="orders.length === 0" class="flex flex-col items-center justify-center py-28 text-center space-y-3">
                 <div class="h-16 w-16 rounded-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex items-center justify-center text-slate-400 dark:text-slate-600 shadow-sm transition-colors">
@@ -81,5 +83,7 @@ onUnmounted(() => {
             </div>
 
         </div>
+
+        <DemoRoleSwitcher />
     </AuthenticatedLayout>
 </template>

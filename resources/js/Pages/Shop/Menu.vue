@@ -10,6 +10,7 @@ import HalfHalfBanner from '@/Components/Shop/HalfHalfBanner.vue';
 import HalfHalfModal from '@/Components/Shop/HalfHalfModal.vue';
 import ProductOptionsModal from '@/Components/Shop/ProductOptionsModal.vue';
 import CartSidebar from '@/Components/Shop/CartSidebar.vue';
+import DemoRoleSwitcher from '@/Components/DemoRoleSwitcher.vue';
 
 const props = defineProps({
     hasEcommerceModule: { type: Boolean, default: true },
@@ -118,7 +119,7 @@ const defaultPrivacyText = computed(() => {
         :class="isLight
             ? 'bg-slate-50 text-slate-700'
             : 'bg-[#0B0F19] text-slate-300'"
-        class="font-sans antialiased selection:bg-red-500 selection:text-white min-h-screen transition-colors duration-200 flex flex-col"
+        class="font-sans antialiased selection:bg-red-500 selection:text-white min-h-screen transition-colors duration-200 flex flex-col pb-16"
     >
 
         <Header 
@@ -156,7 +157,6 @@ const defaultPrivacyText = computed(() => {
                     </div>
                 </div>
 
-                <!-- BANER INFORMACYJNY GDY E-COMMERCE JEST WYŁĄCZONY -->
                 <div
                     v-if="!hasEcommerceModule"
                     :class="isLight
@@ -377,6 +377,9 @@ const defaultPrivacyText = computed(() => {
                 </div>
             </div>
         </div>
+
+        <!-- PŁYWAJĄCY PRZEŁĄCZNIK RÓL W TRYBIE DEMO -->
+        <DemoRoleSwitcher />
 
     </div>
 </template>

@@ -9,6 +9,7 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Promotion;
+use App\Models\RolePermission;
 use App\Models\SystemSetting;
 use App\Models\Tenant;
 use App\Models\User;
@@ -48,17 +49,18 @@ class ResetDemoTenant extends Command
         $tenant = $existingDomain?->tenant ?? Tenant::find('demo');
 
         if (!$tenant) {
-            $tenant = Tenant::create([
-                'id' => 'demo',
-                'name' => 'InGastro Demo Pizzeria & Bistro',
-                'enabled_features' => $allFeatures,
-            ]);
-        } else {
-            $tenant->update([
-                'name' => 'InGastro Demo Pizzeria & Bistro',
-                'enabled_features' => $allFeatures,
-            ]);
+            $tenant = new Tenant(['id' => 'demo']);
         }
+
+        // forceFill gwarantuje zapis statusu subskrypcji i modułów niezależnie od $fillable
+        $tenant->forceFill([
+            'name'                 => 'InGastro Demo Pizzeria & Bistro',
+            'enabled_features'     => $allFeatures,
+            'subscription_status'  => 'active',
+            'subscription_ends_at' => now()->addYears(10),
+            'trial_ends_at'        => now()->addYears(10),
+            'archived_at'          => null,
+        ])->save();
 
         if (!$existingDomain && !$tenant->domains()->where('domain', $demoDomain)->exists()) {
             $tenant->domains()->create(['domain' => $demoDomain]);
@@ -70,6 +72,7 @@ class ResetDemoTenant extends Command
             Schema::disableForeignKeyConstraints();
 
             $tablesToTruncate = [
+                'role_permissions',
                 'work_shifts',
                 'order_item_modifiers',
                 'order_items',
@@ -93,7 +96,7 @@ class ResetDemoTenant extends Command
 
             Schema::enableForeignKeyConstraints();
 
-            // 1. Zespół Demo — wszystkie role dostępne w systemie (hasło: demo1234)
+            // 1. Zespół Demo — klucze ról zgodne z middleware w routes/tenant.php (admin, manager, chef, staff, driver)
             $userCols = Schema::getColumnListing('users');
 
             $roleDefinitions = [
@@ -121,7 +124,7 @@ class ResetDemoTenant extends Command
                     'break_minutes' => 15,
                     'on_shift' => true,
                 ],
-                'waiter' => [
+                'staff' => [
                     'name' => 'Karolina (Kelner / POS)',
                     'email' => 'kelner@ingastro.pl',
                     'hourly_rate' => 28.50,
@@ -153,14 +156,14 @@ class ResetDemoTenant extends Command
             $shiftCandidates = [];
 
             foreach ($targetRoles as $roleKey) {
-                $preset = $roleDefinitions[$roleKey] ?? [
+                $preset = $roleDefinitions[$roleKey] ?? ($roleKey === 'waiter' ? $roleDefinitions['staff'] : [
                     'name' => 'Pracownik (' . ucfirst($roleKey) . ')',
                     'email' => Str::slug($roleKey) . '@ingastro.pl',
                     'hourly_rate' => 30.00,
                     'shift_hours_ago' => 1.5,
                     'break_minutes' => 0,
                     'on_shift' => true,
-                ];
+                ]);
 
                 $payload = array_filter([
                     'name' => $preset['name'],
@@ -172,6 +175,7 @@ class ResetDemoTenant extends Command
                 ], fn ($key) => in_array($key, $userCols, true), ARRAY_FILTER_USE_KEY);
 
                 $user = User::updateOrCreate(['email' => $preset['email']], $payload);
+                $user->forceFill($payload)->save();
 
                 $usersByRole[$roleKey] = $user;
                 $createdStaffSummary[] = [
@@ -187,6 +191,57 @@ class ResetDemoTenant extends Command
                         'break_minutes' => $preset['break_minutes'],
                         'hourly_rate' => $preset['hourly_rate'],
                     ];
+                }
+            }
+
+            // 1A. Uprawnienia ról w tabeli role_permissions
+            if (Schema::hasTable('role_permissions')) {
+                $permissionsByRole = [
+                    'manager' => [
+                        'dashboard.access',
+                        'dashboard.view',
+                        'dashboard.financial',
+                        'pos.access',
+                        'kds.access',
+                        'orders.view',
+                        'orders.manage',
+                        'products.manage',
+                        'inventory.manage',
+                        'loyalty.manage',
+                        'promotions.manage',
+                        'users.manage',
+                        'rcp.view',
+                        'reconciliation.view',
+                        'delivery_zones.manage',
+                        'settings.general',
+                        'settings.discounts',
+                        'settings.payments',
+                    ],
+                    'staff' => [
+                        'pos.access',
+                        'orders.view',
+                    ],
+                    'waiter' => [
+                        'pos.access',
+                        'orders.view',
+                    ],
+                    'chef' => [
+                        'kds.access',
+                        'orders.view',
+                    ],
+                    'driver' => [
+                        'delivery.access',
+                        'orders.view',
+                    ],
+                ];
+
+                foreach ($permissionsByRole as $roleName => $perms) {
+                    foreach ($perms as $permission) {
+                        RolePermission::firstOrCreate([
+                            'role' => $roleName,
+                            'permission' => $permission,
+                        ]);
+                    }
                 }
             }
 
@@ -233,7 +288,7 @@ class ResetDemoTenant extends Command
                 }
             }
 
-            // 2. Ustawienia globalne lokalu (ul. Legionowa 14, Białystok)
+            // 2. Ustawienia globalne lokalu
             $settings = [
                 'restaurant_name' => 'Bella Napoli Demo',
                 'restaurant_address' => 'ul. Legionowa 14, 15-099 Białystok',
@@ -284,7 +339,7 @@ class ResetDemoTenant extends Command
                 ]);
             }
 
-            // 4. Surowce magazynowe (BOM) — bez mąki, składniki widoczne do personalizacji i rozchodu
+            // 4. Surowce magazynowe (BOM)
             $ingCols = Schema::getColumnListing('ingredients');
             $createIngredient = fn (array $payload) => Ingredient::forceCreate(
                 array_filter($payload, fn ($key) => in_array($key, $ingCols, true), ARRAY_FILTER_USE_KEY)
@@ -345,7 +400,6 @@ class ResetDemoTenant extends Command
                 'extra_price' => 3.50,
             ]);
 
-            // Niski stan magazynowy (alert w panelu Managera)
             $olives = $createIngredient([
                 'name' => 'Oliwki czarne Kalamata',
                 'unit' => 'kg',
@@ -412,7 +466,6 @@ class ResetDemoTenant extends Command
                 'extra_price' => 4.50,
             ]);
 
-            // Drugi surowiec z niskim stanem lokalnym
             $bacon = $createIngredient([
                 'name' => 'Boczek wędzony chrupiący',
                 'unit' => 'kg',
@@ -447,7 +500,6 @@ class ResetDemoTenant extends Command
             ]);
 
             // 5. Produkty i warianty
-            // 5.1 Pizza Margherita
             $margherita = Product::create([
                 'name' => 'Pizza Margherita',
                 'category' => 'Pizza',
@@ -469,7 +521,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.2 Pizza Diavola
             $diavola = Product::create([
                 'name' => 'Pizza Diavola',
                 'category' => 'Pizza',
@@ -491,7 +542,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.3 Pizza Capricciosa
             $capricciosa = Product::create([
                 'name' => 'Pizza Capricciosa',
                 'category' => 'Pizza',
@@ -513,7 +563,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.4 Pizza Bianco & Grana
             $parma = Product::create([
                 'name' => 'Pizza Bianco & Grana',
                 'category' => 'Pizza',
@@ -535,7 +584,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.5 Classic Smash Burger
             $burger = Product::create([
                 'name' => 'Classic Smash Burger',
                 'category' => 'Burgery',
@@ -551,7 +599,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.6 Double Bacon BBQ Burger
             $baconBurger = Product::create([
                 'name' => 'Double Bacon BBQ Burger',
                 'category' => 'Burgery',
@@ -668,7 +715,6 @@ class ResetDemoTenant extends Command
                 }
             }
 
-            // 5.7 Frytki Stekowe
             $fries = Product::create([
                 'name' => 'Frytki Stekowe z Rozmarynem',
                 'category' => 'Dodatki',
@@ -683,7 +729,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.8 Sos Czosnkowy
             $sauce = Product::create([
                 'name' => 'Sos Czosnkowy Domowy',
                 'category' => 'Dodatki',
@@ -698,7 +743,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.9 Coca-Cola 0,5L
             $cola = Product::create([
                 'name' => 'Coca-Cola 0,5L',
                 'category' => 'Napoje',
@@ -713,7 +757,6 @@ class ResetDemoTenant extends Command
                 'is_active' => true,
             ]);
 
-            // 5.10 Lemoniada Cytrynowo-Miętowa
             $lemonade = Product::create([
                 'name' => 'Domowa Lemoniada Cytrusowa',
                 'category' => 'Napoje',
@@ -842,11 +885,10 @@ class ResetDemoTenant extends Command
                 ]));
             }
 
-            // 7. Przykładowe zamówienia (KDS, POS, Kurier, Wykresy sprzedaży)
+            // 7. Przykładowe zamówienia
             $orderCols = Schema::getColumnListing('orders');
             $itemCols = Schema::getColumnListing('order_items');
 
-            // Automatyczne dopasowanie typu zamówienia do ENUM w kolumnie `type`
             $pickupType = 'lokal';
             $typeCol = DB::selectOne("SHOW COLUMNS FROM `orders` WHERE Field = 'type'");
             if ($typeCol && isset($typeCol->Type) && str_starts_with(strtolower($typeCol->Type), 'enum(')) {
@@ -883,7 +925,6 @@ class ResetDemoTenant extends Command
                 ?? $usersByRole['delivery']
                 ?? null;
 
-            // #1: Dostawa gotowa do odbioru z kuchni (Wasilków, ul. Krucza)
             $order1 = $createOrder([
                 'order_number' => 'DEMO-101',
                 'tracking_token' => Str::random(32),
@@ -910,7 +951,6 @@ class ResetDemoTenant extends Command
             $createOrderItem($order1->id, $diavolaLarge->id, 1, 46.00);
             $createOrderItem($order1->id, $margheritaLarge->id, 1, 39.00);
 
-            // #2: Stolik #4 w lokalu (w przygotowaniu na KDS)
             $order2 = $createOrder([
                 'order_number' => 'DEMO-102',
                 'tracking_token' => Str::random(32),
@@ -928,7 +968,6 @@ class ResetDemoTenant extends Command
             $createOrderItem($order2->id, $burgerVariant->id, 2, 36.00);
             $createOrderItem($order2->id, $lemonadeVariant->id, 2, 13.00);
 
-            // #3: W drodze z kierowcą (Białystok, ul. Warszawska)
             $order3 = $createOrder([
                 'order_number' => 'DEMO-103',
                 'tracking_token' => Str::random(32),
@@ -956,7 +995,6 @@ class ResetDemoTenant extends Command
             $createOrderItem($order3->id, $colaVariant->id, 1, 9.00);
             $createOrderItem($order3->id, $sauceVariant->id, 1, 5.00);
 
-            // #4: Nowe zamówienie QR ze stolika #7 (oczekuje na przyjęcie)
             $order4 = $createOrder([
                 'order_number' => 'DEMO-104',
                 'tracking_token' => Str::random(32),
@@ -975,7 +1013,6 @@ class ResetDemoTenant extends Command
             $createOrderItem($order4->id, $capricciosaLarge->id, 1, 45.00);
             $createOrderItem($order4->id, $parmaLarge->id, 1, 48.00);
 
-            // #5: Nowa dostawa online (Białystok, ul. Lipowa 18)
             $order5 = $createOrder([
                 'order_number' => 'DEMO-105',
                 'tracking_token' => Str::random(32),
@@ -1000,7 +1037,6 @@ class ResetDemoTenant extends Command
             $createOrderItem($order5->id, $baconBurgerVariant->id, 2, 44.00);
             $createOrderItem($order5->id, $friesVariant->id, 1, 14.00);
 
-            // #6: Odbiór własny w lokalu (gotowe do wydania)
             $order6 = $createOrder([
                 'order_number' => 'DEMO-106',
                 'tracking_token' => Str::random(32),
@@ -1021,7 +1057,6 @@ class ResetDemoTenant extends Command
             $createOrderItem($order6->id, $margheritaSmall->id, 1, 29.00);
             $createOrderItem($order6->id, $sauceVariant->id, 1, 4.00);
 
-            // #7: Zrealizowane wcześniejsze zamówienie (statystyki utargu w panelu Managera)
             $order7 = $createOrder([
                 'order_number' => 'DEMO-100',
                 'tracking_token' => Str::random(32),

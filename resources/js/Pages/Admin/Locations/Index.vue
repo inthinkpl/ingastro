@@ -61,7 +61,7 @@ const switchLocation = (locationId) => {
 </script>
 
 <template>
-    <Head title="Zarządzanie Lokalami - Savona Admin" />
+    <Head title="Zarządzanie Lokalami - Ingastro" />
 
     <AuthenticatedLayout>
         <div class="p-6 max-w-6xl mx-auto space-y-6 font-sans bg-slate-100 dark:bg-[#0B0F19] text-slate-800 dark:text-slate-300 min-h-screen transition-colors duration-200">

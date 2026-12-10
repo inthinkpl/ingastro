@@ -15,24 +15,18 @@ use Inertia\Inertia;
 
 class DriverDeliveryController extends Controller
 {
-    /**
-     * Wyświetla aktywną trasę kierowcy oraz wszystkie zamówienia z dostawą.
-     */
     public function index()
     {
         $user = auth()->user();
 
-        // 1. Pobieramy adres lokalu z Ustawień Globalnych tenanta (zamiast ul. Świętego Mikołaja 2/2)
         $restaurantAddress = $this->getRestaurantAddress();
         $pizzeriaCoords = $this->getRestaurantCoordinates($restaurantAddress);
 
-        // Nadpisujemy config w trakcie żądania, aby RouteOptimizationService również używał adresu lokalu tenanta
         config([
             'app.pizzeria_lat' => $pizzeriaCoords['lat'],
             'app.pizzeria_lng' => $pizzeriaCoords['lng'],
         ]);
 
-        // 2. Pobieramy aktywne zamówienia z dostawą wraz z pozycjami i opcjami
         $query = Order::with([
                 'deliveryZone',
                 'items.variant.product',
@@ -54,7 +48,6 @@ class DriverDeliveryController extends Controller
             return $this->ensureOrderCoordinates($order, $pizzeriaCoords);
         });
 
-        // 3. Sortowanie według optymalnej trasy (Lokal -> #1 -> #2 -> #3...)
         if ($user->role === 'driver') {
             $orders = $this->sortByNearestNeighbor($orders, $pizzeriaCoords['lat'], $pizzeriaCoords['lng']);
 
@@ -62,7 +55,7 @@ class DriverDeliveryController extends Controller
                 $order->setAttribute('route_stop', $index + 1);
                 $order->setAttribute('route_sequence', $index + 1);
                 $order->setAttribute('route_group', 'driver-' . $user->id);
-                $order->setAttribute('route_group_label', 'Moja trasa');               
+                $order->setAttribute('route_group_label', 'Moja trasa');
             }
         } else {
             $orders = $orders
@@ -91,17 +84,39 @@ class DriverDeliveryController extends Controller
                 ->values();
         }
 
+        $unsettledCash = 0.0;
+        if ($user->role === 'driver') {
+            $unsettledCash = (float) Order::where('driver_id', $user->id)
+                ->where('type', 'dostawa')
+                ->where('status', 'dostarczone')
+                ->where('payment_method', 'gotówka')
+                ->where('payment_status', 'opłacone')
+                ->sum('total_price');
+        }
+
         return Inertia::render('Driver/Dashboard', [
             'orders'           => $orders,
             'can_navigate'     => $user->role === 'driver',
             'pizzeria_address' => $restaurantAddress,
             'pizzeria_coords'  => $pizzeriaCoords,
+            'unsettled_cash'   => $unsettledCash,
         ]);
     }
 
-    /**
-     * Odbiór paczki z pizzerii / rozpoczęcie kursu.
-     */
+    public function takeOrder(Order $order)
+    {
+        $order->update([
+            'driver_id' => auth()->id(),
+        ]);
+
+        $this->syncConfigWithRestaurantCoords();
+        app(RouteOptimizationService::class)->optimizeDriverRoute(auth()->id());
+
+        event(new OrderStatusUpdated($order));
+
+        return redirect()->back()->with('success', "Zamówienie #{$order->id} zostało przypisane do Twojej trasy.");
+    }
+
     public function pickupOrder(Order $order)
     {
         $driverId = $order->driver_id ?? auth()->id();
@@ -121,9 +136,6 @@ class DriverDeliveryController extends Controller
         return redirect()->back()->with('success', "Zamówienie #{$order->id} odebrane z kuchni.");
     }
 
-    /**
-     * Oznaczenie zamówienia jako dostarczone do klienta.
-     */
     public function completeOrder(Order $order)
     {
         $order->update([
@@ -141,9 +153,6 @@ class DriverDeliveryController extends Controller
         return redirect()->back()->with('success', "Zamówienie #{$order->id} zostało pomyślnie dostarczone.");
     }
 
-    /**
-     * Ręczne przypisanie kierowcy przez Menedżera.
-     */
     public function assignDriver(Request $request, Order $order)
     {
         $validated = $request->validate([
@@ -162,9 +171,6 @@ class DriverDeliveryController extends Controller
         return redirect()->back()->with('success', "Zamówienie #{$order->id} zostało przypisane do kierowcy.");
     }
 
-    /**
-     * Widok rozliczenia kasetki gotówkowej u Menedżera.
-     */
     public function managerIndex()
     {
         $drivers = User::where('role', 'driver')
@@ -191,9 +197,6 @@ class DriverDeliveryController extends Controller
         ]);
     }
 
-    /**
-     * Zerowanie stanu kasetki kierowcy.
-     */
     public function settleDriver(User $driver)
     {
         Order::where('driver_id', $driver->id)
@@ -205,9 +208,6 @@ class DriverDeliveryController extends Controller
         return redirect()->back()->with('success', "Gotówka kierowcy {$driver->name} została rozliczona.");
     }
 
-    /**
-     * Pobiera adres lokalu z Ustawień Globalnych.
-     */
     private function getRestaurantAddress(): string
     {
         return trim((string) (
@@ -217,9 +217,6 @@ class DriverDeliveryController extends Controller
         ));
     }
 
-    /**
-     * Wyznacza współrzędne GPS lokalu z ustawień lub geokodowania adresu.
-     */
     private function getRestaurantCoordinates(string $restaurantAddress): array
     {
         $savedLat = (float) SystemSetting::get('restaurant_lat', 0);
@@ -241,9 +238,6 @@ class DriverDeliveryController extends Controller
         ]);
     }
 
-    /**
-     * Upewnia się, że zamówienie ma przypisane współrzędne lat/lng dla mapy i sortowania.
-     */
     private function ensureOrderCoordinates(Order $order, array $fallbackCoords): Order
     {
         $lat = (float) ($order->delivery_lat ?? $order->lat ?? 0);
@@ -263,9 +257,6 @@ class DriverDeliveryController extends Controller
         return $order;
     }
 
-    /**
-     * Sortuje kolekcję zamówień algorytmem Najbliższego Sąsiada od adresu lokalu.
-     */
     private function sortByNearestNeighbor(Collection $orders, float $startLat, float $startLng): Collection
     {
         $unvisited = $orders->values()->all();
@@ -332,9 +323,10 @@ class DriverDeliveryController extends Controller
                 $response = Http::withHeaders([
                     'User-Agent' => 'InGastroERP/1.0 (kontakt@ingastro.pl)',
                 ])->timeout(4)->get('https://nominatim.openstreetmap.org/search', [
-                    'q'      => $clean . ', Polska',
-                    'format' => 'json',
-                    'limit'  => 1,
+                    'q'            => $clean . ', Polska',
+                    'countrycodes' => 'pl',
+                    'format'       => 'json',
+                    'limit'        => 1,
                 ]);
 
                 if ($response->successful() && !empty($response->json()[0])) {
@@ -344,7 +336,6 @@ class DriverDeliveryController extends Controller
                     ];
                 }
             } catch (\Throwable $e) {
-                // fallback poniżej
             }
 
             return $fallback;

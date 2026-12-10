@@ -1,4 +1,4 @@
-# ERP SAVONA - STAN PROJEKTU
+# ERP INGASTRO - STAN PROJEKTU
 
 ## Standardy i Technologia
 * **Backend:** Laravel / Inertia.js

@@ -76,7 +76,7 @@ onUnmounted(() => {
                 <div class="text-[10px] uppercase font-black tracking-widest text-rose-500 bg-rose-950/40 border border-rose-900/40 px-3 py-1 rounded-full inline-block mb-2">
                     🔒 Bezpieczna Symulacja Transakcji Online
                 </div>
-                <h2 class="text-lg font-black tracking-wider uppercase text-neutral-100">Savona GatePay</h2>
+                <h2 class="text-lg font-black tracking-wider uppercase text-neutral-100">Ingastro GatePay</h2>
                 <p class="text-xs text-neutral-500 mt-0.5">Zamówienie wewnętrzne #{{ order.id }}</p>
             </header>
 

@@ -5,7 +5,7 @@ import {
     Utensils, ShoppingCart, ChefHat, Truck, PackageCheck, 
     Gift, Clock, CheckCircle2, ArrowRight, ShieldCheck, Sparkles, Zap, Calculator,
     Building2, Store, Coffee, Pizza, Flame, Check, Layers, Share2, QrCode,
-    TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X
+    TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X, BarChart3
 } from 'lucide-vue-next';
 import CookieBanner from '@/Components/CookieBanner.vue';
 
@@ -287,7 +287,29 @@ const toggleFaq = (idx) => {
 // Modale dokumentów prawnych w stopce
 const legalModalType = ref(null); // 'terms' | 'privacy' | null
 
-// Kalkulator dla klienta na stronie głównej
+// 1. INTERAKTYWNY KALKULATOR OSZCZĘDNOŚCI (PORTALE VS INGASTRO)
+const monthlyDeliveryRevenue = ref(25000);
+const portalCommissionPercent = ref(28);
+const ingastroComparisonPlanCost = 197; // POS (69) + Sklep (79) + KDS (49)
+
+const monthlyPortalCost = computed(() =>
+    Math.round((monthlyDeliveryRevenue.value * portalCommissionPercent.value) / 100)
+);
+
+const monthlySavings = computed(() =>
+    Math.max(0, monthlyPortalCost.value - ingastroComparisonPlanCost)
+);
+
+const yearlySavings = computed(() => monthlySavings.value * 12);
+
+const formatPln = (value) =>
+    new Intl.NumberFormat('pl-PL', {
+        style: 'currency',
+        currency: 'PLN',
+        maximumFractionDigits: 0,
+    }).format(value);
+
+// 2. KALKULATOR MODUŁOWY CENNIKA
 const selectedKeys = ref(['pos', 'shop', 'kds']);
 
 const toggleModule = (key) => {
@@ -319,16 +341,19 @@ const scrollToSection = (id) => {
     }
 };
 
-// Otwieranie interaktywnego konta demo w nowej karcie
-const openDemo = (path = '/pos') => {
+// Otwieranie interaktywnego konta demo w nowej karcie z odpowiednią rolą
+const openDemo = (path = '/dashboard', role = 'admin') => {
     const protocol = window.location.protocol;
-    const cleanHost = window.location.host.replace(/^www\./, '');
+    const cleanHost = window.location.host.replace(/^(www|demo)\./, '');
     const demoBase = `${protocol}//demo.${cleanHost}`;
 
     if (path === '/') {
         window.open(`${demoBase}/`, '_blank');
     } else {
-        window.open(`${demoBase}/demo-login?to=${encodeURIComponent(path)}`, '_blank');
+        window.open(
+            `${demoBase}/demo-login?to=${encodeURIComponent(path)}&role=${encodeURIComponent(role)}`,
+            '_blank'
+        );
     }
 };
 </script>
@@ -338,7 +363,7 @@ const openDemo = (path = '/pos') => {
 
     <div class="min-h-screen bg-slate-50 text-slate-800 font-sans antialiased selection:bg-amber-500 selection:text-white">
         
-        <!-- PASEK NAWIGACJI (BEZ LOGOWANIA) -->
+        <!-- PASEK NAWIGACJI -->
         <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-50 shadow-sm">
             <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
                 <a href="#" class="flex items-center space-x-3 shrink-0">
@@ -350,13 +375,13 @@ const openDemo = (path = '/pos') => {
 
                 <nav class="hidden lg:flex items-center space-x-7 text-xs font-bold uppercase tracking-wider text-slate-600">
                     <button type="button" @click="scrollToSection('dlaczego-ingastro')" class="hover:text-amber-600 transition cursor-pointer">
-                        0% Prowizji
+                        Kalkulator Oszczędności
                     </button>
                     <button type="button" @click="scrollToSection('sprzet')" class="hover:text-amber-600 transition cursor-pointer">
                         Sprzęt & Fiskalizacja
                     </button>
                     <button type="button" @click="scrollToSection('kalkulator')" class="hover:text-amber-600 transition cursor-pointer">
-                        Kalkulator Cennika
+                        Cennik Modułów
                     </button>
                     <button type="button" @click="scrollToSection('moduly')" class="hover:text-amber-600 transition cursor-pointer">
                         Moduły
@@ -369,7 +394,7 @@ const openDemo = (path = '/pos') => {
                 <div class="flex items-center gap-2.5">
                     <button
                         type="button"
-                        @click="openDemo('/pos')"
+                        @click="openDemo('/dashboard', 'admin')"
                         class="hidden sm:inline-flex px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition items-center space-x-2 cursor-pointer"
                     >
                         <Sparkles class="w-4 h-4 text-amber-400" />
@@ -439,57 +464,77 @@ const openDemo = (path = '/pos') => {
             </div>
         </section>
 
-        <!-- INTERAKTYWNE KONTO DEMO BEZ REJESTRACJI -->
+        <!-- INTERAKTYWNE KONTO DEMO BEZ REJESTRACJI (WSZYSTKIE STANOWISKA) -->
         <section class="max-w-7xl mx-auto px-6 pb-14">
-            <div class="bg-white border-2 border-amber-400/80 rounded-3xl p-6 sm:p-8 shadow-xl flex flex-col lg:flex-row items-center justify-between gap-6">
-                <div class="space-y-1.5 text-center lg:text-left">
-                    <span class="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-600">
-                        <Sparkles class="w-4 h-4" />
-                        <span>Interaktywne Demo Live — bez zakładania konta</span>
-                    </span>
-                    <h3 class="text-xl sm:text-2xl font-black text-slate-900">
-                        Przeklikaj system na żywo w 1 kliknięcie
-                    </h3>
-                    <p class="text-xs sm:text-sm text-slate-600 max-w-2xl">
-                        Otwórz przykładowy lokal — złóż zamówienie w sklepie online i zobacz, jak natychmiast pojawia się na kasie POS oraz ekranie kuchni KDS. Dane resetują się automatycznie co 3 godziny.
+            <div class="bg-white border-2 border-amber-400/80 rounded-3xl p-6 sm:p-8 shadow-xl space-y-5">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div class="space-y-1">
+                        <span class="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-600">
+                            <Sparkles class="w-4 h-4" />
+                            <span>Interaktywne Demo Live — wybierz stanowisko w lokalu</span>
+                        </span>
+                        <h3 class="text-xl sm:text-2xl font-black text-slate-900">
+                            Przeklikaj system na żywo w 1 kliknięcie
+                        </h3>
+                    </div>
+                    <p class="text-xs sm:text-sm text-slate-600 max-w-xl">
+                        Otwórz przykładowy lokal z perspektywy dowolnego pracownika lub klienta. Złóż zamówienie w sklepie i obserwuj jego drogę przez POS, Kuchnię (KDS) aż do Kuriera.
                     </p>
                 </div>
 
-                <div class="flex flex-wrap items-center justify-center gap-2.5 shrink-0">
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                     <button
                         type="button"
-                        @click="openDemo('/pos')"
-                        class="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 shadow-md cursor-pointer"
+                        @click="openDemo('/', 'guest')"
+                        class="px-3.5 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
                     >
-                        <ShoppingCart class="w-4 h-4 text-amber-400" />
-                        <span>Kasa POS</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="openDemo('/kds')"
-                        class="px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 shadow-md cursor-pointer"
-                    >
-                        <ChefHat class="w-4 h-4 text-amber-400" />
-                        <span>Ekran KDS</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="openDemo('/dashboard')"
-                        class="px-4 py-3 bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 cursor-pointer"
-                    >
-                        <TrendingUp class="w-4 h-4 text-amber-600" />
-                        <span>Panel Zarządzania</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        @click="openDemo('/')"
-                        class="px-4 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center gap-2 shadow-md cursor-pointer"
-                    >
-                        <Utensils class="w-4 h-4" />
+                        <Utensils class="w-4 h-4 shrink-0" />
                         <span>Sklep Online</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/pos', 'staff')"
+                        class="px-3.5 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                    >
+                        <ShoppingCart class="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>Kelner (POS)</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/kds', 'chef')"
+                        class="px-3.5 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                    >
+                        <ChefHat class="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>Kucharz (KDS)</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/driver/dashboard', 'driver')"
+                        class="px-3.5 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
+                    >
+                        <Truck class="w-4 h-4 text-emerald-400 shrink-0" />
+                        <span>Kurier</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/manager/dashboard', 'manager')"
+                        class="px-3.5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <BarChart3 class="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Manager (BI)</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        @click="openDemo('/dashboard', 'admin')"
+                        class="px-3.5 py-3 bg-slate-100 hover:bg-slate-200 text-slate-900 border border-slate-300 font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                        <ShieldCheck class="w-4 h-4 text-amber-600 shrink-0" />
+                        <span>Admin / ERP</span>
                     </button>
                 </div>
             </div>
@@ -515,43 +560,119 @@ const openDemo = (path = '/pos') => {
             </div>
         </section>
 
-        <!-- PORÓWNANIE ROI: PORTALE VS WŁASNY SKLEP INGASTRO -->
+        <!-- INTERAKTYWNY KALKULATOR OSZCZĘDNOŚCI (PORTALE VS WŁASNY SKLEP INGASTRO) -->
         <section id="dlaczego-ingastro" class="max-w-7xl mx-auto px-6 pt-16 scroll-mt-20">
             <div class="bg-slate-900 text-white rounded-3xl p-8 sm:p-12 shadow-2xl border border-slate-800 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-                <div class="lg:col-span-6 space-y-4">
+                <div class="lg:col-span-6 space-y-6">
                     <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs font-bold uppercase tracking-wider">
                         <TrendingUp class="w-4 h-4" />
-                        <span>Realna oszczędność dla lokalu</span>
+                        <span>Interaktywny Kalkulator Oszczędności</span>
                     </div>
+
                     <h2 class="text-2xl sm:text-4xl font-black leading-tight">
-                        Przestań oddawać <span class="text-amber-400">do 30% obrotu</span> pośrednikom
+                        Policz, ile oddajesz portalom za dowozy
                     </h2>
+
                     <p class="text-slate-300 text-sm sm:text-base leading-relaxed">
-                        Portale agregujące są świetne na start, ale przy stałych klientach zjadają lwią część marży restauracji. W InGastro budujesz własny kanał sprzedaży online ze stałym, przewidywalnym abonamentem — niezależnie od tego, czy sprzedasz za 5 000 zł, czy za 50 000 zł miesięcznie.
+                        Przesuń suwaki i sprawdź, ile gotówki zostaje w kasie Twojego lokalu, gdy stali klienci zamawiają bezpośrednio przez Twój własny sklep InGastro (0% prowizji).
                     </p>
+
+                    <!-- Suwak 1: Miesięczny obrót z dowozów -->
+                    <div class="space-y-2 pt-1">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-300 font-semibold">Miesięczna sprzedaż online / dowozy:</span>
+                            <span class="text-amber-400 font-mono font-black text-base">
+                                {{ formatPln(monthlyDeliveryRevenue) }}
+                            </span>
+                        </div>
+                        <input
+                            v-model.number="monthlyDeliveryRevenue"
+                            type="range"
+                            min="5000"
+                            max="150000"
+                            step="2500"
+                            class="w-full accent-amber-500 cursor-pointer"
+                        />
+                        <div class="flex justify-between text-[11px] text-slate-500 font-mono">
+                            <span>5 000 zł</span>
+                            <span>75 000 zł</span>
+                            <span>150 000 zł</span>
+                        </div>
+                    </div>
+
+                    <!-- Suwak 2: Prowizja portalu -->
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-300 font-semibold">Średnia prowizja portali pośredniczących:</span>
+                            <span class="text-red-400 font-mono font-black text-base">
+                                {{ portalCommissionPercent }}%
+                            </span>
+                        </div>
+                        <input
+                            v-model.number="portalCommissionPercent"
+                            type="range"
+                            min="15"
+                            max="35"
+                            step="1"
+                            class="w-full accent-amber-500 cursor-pointer"
+                        />
+                        <div class="flex justify-between text-[11px] text-slate-500 font-mono">
+                            <span>15%</span>
+                            <span>25%</span>
+                            <span>35%</span>
+                        </div>
+                    </div>
                 </div>
 
-                <div class="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div class="bg-slate-950/90 border border-red-500/30 rounded-2xl p-6 space-y-3">
-                        <span class="text-[10px] font-black uppercase tracking-wider text-red-400 bg-red-500/10 px-2.5 py-1 rounded">
-                            Portale z prowizją (ok. 28%)
-                        </span>
-                        <div class="text-xs text-slate-400 pt-1">Przy sprzedaży online 10 000 zł / mies.:</div>
-                        <div class="text-3xl font-black font-mono text-red-400">-2 800 zł</div>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            Tyle tracisz co miesiąc na samych prowizjach od stałych gości, którzy mogliby zamówić bezpośrednio u Ciebie.
-                        </p>
+                <div class="lg:col-span-6 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="bg-slate-950/90 border border-red-500/30 rounded-2xl p-6 space-y-2.5">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-red-400 bg-red-500/10 px-2.5 py-1 rounded">
+                                Prowizja portali ({{ portalCommissionPercent }}%)
+                            </span>
+                            <div class="text-xs text-slate-400 pt-1">Koszt miesięczny przy tym obrocie:</div>
+                            <div class="text-3xl font-black font-mono text-red-400 line-through">
+                                -{{ formatPln(monthlyPortalCost) }}
+                            </div>
+                            <p class="text-xs text-slate-400 leading-relaxed">
+                                Tyle znika z Twojej marży każdego miesiąca na rzecz pośredników.
+                            </p>
+                        </div>
+
+                        <div class="bg-emerald-950/40 border-2 border-emerald-500/50 rounded-2xl p-6 space-y-2.5">
+                            <span class="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/15 px-2.5 py-1 rounded">
+                                InGastro (POS + Sklep + KDS)
+                            </span>
+                            <div class="text-xs text-slate-300 pt-1">Stały abonament (0% prowizji):</div>
+                            <div class="text-3xl font-black font-mono text-emerald-400">
+                                {{ formatPln(ingastroComparisonPlanCost) }}
+                            </div>
+                            <p class="text-xs text-slate-300 leading-relaxed">
+                                Niezależnie od tego, czy sprzedasz za 10 tys., czy za 150 tys. zł.
+                            </p>
+                        </div>
                     </div>
 
-                    <div class="bg-emerald-950/40 border-2 border-emerald-500/50 rounded-2xl p-6 space-y-3">
-                        <span class="text-[10px] font-black uppercase tracking-wider text-emerald-400 bg-emerald-500/15 px-2.5 py-1 rounded">
-                            InGastro (POS + Sklep + KDS)
-                        </span>
-                        <div class="text-xs text-slate-300 pt-1">Przy sprzedaży online 10 000 zł / mies.:</div>
-                        <div class="text-3xl font-black font-mono text-emerald-400">197 zł</div>
-                        <p class="text-xs text-slate-300 leading-relaxed">
-                            Stały abonament netto i <strong class="text-white">0% prowizji</strong>. W Twojej kieszeni zostaje ponad <strong class="text-emerald-400">2 600 zł miesięcznie</strong>.
-                        </p>
+                    <div class="bg-slate-950 border border-amber-500/40 rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div>
+                            <div class="text-[11px] font-black uppercase tracking-wider text-emerald-400">
+                                Zostaje w Twojej kieszeni rocznie:
+                            </div>
+                            <div class="text-3xl sm:text-4xl font-black font-mono text-white mt-0.5">
+                                +{{ formatPln(yearlySavings) }}
+                            </div>
+                            <div class="text-xs text-slate-400 mt-1">
+                                Czyli <strong class="text-emerald-400 font-mono">+{{ formatPln(monthlySavings) }}</strong> czystego zysku więcej co miesiąc.
+                            </div>
+                        </div>
+
+                        <button
+                            type="button"
+                            @click="openDemo('/', 'guest')"
+                            class="px-5 py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-lg shrink-0 cursor-pointer"
+                        >
+                            Zobacz sklep demo
+                        </button>
                     </div>
                 </div>
             </div>
@@ -859,7 +980,7 @@ const openDemo = (path = '/pos') => {
                 <div class="space-y-2 text-xs">
                     <h4 class="font-black uppercase tracking-wider text-slate-900">Nawigacja</h4>
                     <ul class="space-y-1.5 text-slate-500">
-                        <li><button type="button" @click="scrollToSection('dlaczego-ingastro')" class="hover:text-amber-600 cursor-pointer">Porównanie kosztów (0% prowizji)</button></li>
+                        <li><button type="button" @click="scrollToSection('dlaczego-ingastro')" class="hover:text-amber-600 cursor-pointer">Kalkulator oszczędności (0% prowizji)</button></li>
                         <li><button type="button" @click="scrollToSection('sprzet')" class="hover:text-amber-600 cursor-pointer">Wymagania sprzętowe i fiskalizacja</button></li>
                         <li><button type="button" @click="scrollToSection('kalkulator')" class="hover:text-amber-600 cursor-pointer">Kalkulator zestawu modułowego</button></li>
                         <li><button type="button" @click="scrollToSection('faq')" class="hover:text-amber-600 cursor-pointer">Najczęściej zadawane pytania (FAQ)</button></li>
@@ -923,7 +1044,7 @@ const openDemo = (path = '/pos') => {
                         <p>3. W przypadku braku płatności w terminie Usługodawca może zawiesić dostęp do płatnych modułów po uprzednim wezwaniu drogą e-mailową z wyznaczeniem dodatkowego 7-dniowego terminu.</p>
 
                         <p class="font-bold text-slate-900">§ 5. Licencja i obowiązki Usługobiorcy</p>
-                        <p>1. Usługodawca udziela Usługobiorcy niewyłącznej, niezbywalnej licencji na korzystanie z Systemu na potrzeby własnej działalności gospodarczej na czas trwania umowy.</p>
+                        <p>1. Usługodawca udziela Usługobiorcy niewyłącznej, niezbywalnej licencji na korzystanie z Systemu na potrzeby własnej działalności gospodarczą na czas trwania umowy.</p>
                         <p>2. Usługobiorca ponosi wyłączną odpowiedzialność za treść publikowanej oferty gastronomicznej, ceny, wykaz alergenów (Rozporządzenie UE 1169/2011), własny regulamin sklepu dla klientów końcowych oraz prawidłowe stosowanie stawek VAT i obowiązków fiskalnych.</p>
 
                         <p class="font-bold text-slate-900">§ 6. Powierzenie przetwarzania danych (RODO)</p>
@@ -937,7 +1058,7 @@ const openDemo = (path = '/pos') => {
 
                     <template v-else>
                         <p class="font-bold text-slate-900">1. Administrator Danych Osobowych</p>
-                        <p>Administratorem danych osobowych zbieranych za pośrednictwem serwisu i platformy InGastro SaaS jest <strong>Mariusz Niewiński Existcode, Józefowo 40 16-420 Raczki, NIP:9661789012</strong>, kontakt e-mail: <strong>kontakt@ingastro.pl</strong>.</p>
+                        <p>Administratorem danych osobowych zbieranych za pośredwem serwisu i platformy InGastro SaaS jest <strong>Mariusz Niewiński Existcode, Józefowo 40 16-420 Raczki, NIP:9661789012</strong>, kontakt e-mail: <strong>kontakt@ingastro.pl</strong>.</p>
 
                         <p class="font-bold text-slate-900">2. Cele i podstawy przetwarzania danych</p>
                         <p>• <strong>Założenie i obsługa Konta SaaS oraz realizacja umowy</strong> (dane firmy, NIP, adres e-mail, numer telefonu, dane użytkowników panelu) – art. 6 ust. 1 lit. b RODO.</p>

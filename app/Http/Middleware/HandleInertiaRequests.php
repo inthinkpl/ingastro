@@ -152,7 +152,11 @@ class HandleInertiaRequests extends Middleware
         
         config(['app.name' => $restaurantName]);
 
+        $isDemo = str_starts_with($request->getHost(), 'demo.')
+            || (function_exists('tenancy') && tenancy()->initialized && tenant('id') === 'demo');
+
         return array_merge(parent::share($request), [
+            'is_demo' => $isDemo,
             'auth' => [
                 'user'            => $user,
                 'role'            => $user?->role,
