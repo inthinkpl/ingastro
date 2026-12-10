@@ -323,12 +323,15 @@ const renderMarkers = () => {
     safeOrders.forEach((order, index) => {
         if (hasCoordinates(order)) {
             const seq = getOrderStopNumber(order, index);
+            const isUnassigned = order.route_group === 'unassigned';
+            const badgeText = isUnassigned ? `?${seq}` : `${seq}`;
             const isPickedUp = order.status === 'w_dostawie';
             const color = isPickedUp ? '#10b981' : '#f59e0b';
             const statusText = isPickedUp ? 'Odebrane z kuchni' : 'Oczekuje na odbiór';
             const statusStyle = isPickedUp
                 ? 'background:#dcfce7;color:#166534;'
                 : 'background:#fef3c7;color:#92400e;';
+            const groupLabel = order.route_group_label ? ` (${escapeHtml(order.route_group_label)})` : '';
 
             const phone = getOrderPhone(order);
             const phoneLine = phone
@@ -337,7 +340,7 @@ const renderMarkers = () => {
 
             const customIcon = L.divIcon({
                 className: 'custom-div-icon',
-                html: `<div style="background-color: ${color}; color: white; font-weight: 900; font-size: 13px; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 2.5px solid white; box-shadow: 0 4px 8px rgba(0,0,0,0.35); cursor: pointer;">${seq}</div>`,
+                html: `<div style="background-color: ${color}; color: white; font-weight: 900; font-size: 12px; border-radius: 50%; width: 32px; height: 32px; display: flex; align-items: center; justify-content: center; border: 2.5px ${isUnassigned ? 'dashed' : 'solid'} white; box-shadow: 0 4px 8px rgba(0,0,0,0.35); cursor: pointer;">${badgeText}</div>`,
                 iconSize: [32, 32],
                 iconAnchor: [16, 16],
                 popupAnchor: [0, -16],
@@ -346,10 +349,13 @@ const renderMarkers = () => {
             L.marker([Number(order.lat), Number(order.lng)], { icon: customIcon })
                 .addTo(markersGroup)
                 .bindPopup(`
-                    <div style="font-family:sans-serif;min-width:205px;line-height:1.4;">
+                    <div style="font-family:sans-serif;min-width:215px;line-height:1.4;">
                         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
-                            <strong style="font-size:13px;color:#0f172a;">#${seq} • ${escapeHtml(getOrderDisplayNumber(order))}</strong>
+                            <strong style="font-size:13px;color:#0f172a;">#${badgeText} • ${escapeHtml(getOrderDisplayNumber(order))}</strong>
                             <span style="${statusStyle}padding:2px 6px;border-radius:6px;font-size:10px;font-weight:700;">${statusText}</span>
+                        </div>
+                        <div style="font-size:11px;color:#64748b;margin-bottom:4px;">
+                            🚚 <strong>Trasa:</strong> ${escapeHtml(order.route_group_label || 'Moja trasa')}
                         </div>
                         <div style="font-size:12px;color:#334155;">
                             📍 <strong>Adres:</strong> ${escapeHtml(order.delivery_address)}
@@ -367,10 +373,9 @@ const initMap = () => {
 
     map = L.map('driver-map').setView([props.pizzeria_coords.lat, props.pizzeria_coords.lng], 13);
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
-        subdomains: 'abcd',
-        maxZoom: 20,
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        maxZoom: 19,
     }).addTo(map);
 
     markersGroup = L.layerGroup().addTo(map);
