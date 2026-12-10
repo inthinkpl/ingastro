@@ -76,13 +76,13 @@ Route::middleware([
         $role = $request->input('role', 'admin');
 
         $roleConfig = [
-            'shop'    => ['emails' => [],                      'roles' => [],          'default_to' => '/'],
-            'admin'   => ['emails' => ['demo@ingastro.pl'],    'roles' => ['admin'],   'default_to' => '/dashboard'],
-            'manager' => ['emails' => ['manager@ingastro.pl'], 'roles' => ['manager'], 'default_to' => '/manager/dashboard'],
+            'shop'    => ['emails' => [],                      'roles' => [],                  'default_to' => '/'],
+            'admin'   => ['emails' => ['demo@ingastro.pl'],    'roles' => ['admin'],           'default_to' => '/dashboard'],
+            'manager' => ['emails' => ['manager@ingastro.pl'], 'roles' => ['manager'],         'default_to' => '/manager/dashboard'],
             'staff'   => ['emails' => ['kelner@ingastro.pl'],  'roles' => ['staff', 'waiter'], 'default_to' => '/pos'],
             'waiter'  => ['emails' => ['kelner@ingastro.pl'],  'roles' => ['staff', 'waiter'], 'default_to' => '/pos'],
-            'chef'    => ['emails' => ['kucharz@ingastro.pl'], 'roles' => ['chef'],    'default_to' => '/kds'],
-            'driver'  => ['emails' => ['kierowca@ingastro.pl'],'roles' => ['driver'],  'default_to' => '/driver/dashboard'],
+            'chef'    => ['emails' => ['kucharz@ingastro.pl'], 'roles' => ['chef'],            'default_to' => '/kds'],
+            'driver'  => ['emails' => ['kierowca@ingastro.pl'],'roles' => ['driver'],          'default_to' => '/driver/dashboard'],
         ];
 
         $cfg = $roleConfig[$role] ?? $roleConfig['admin'];
@@ -215,10 +215,10 @@ Route::middleware([
             $role = auth()->user()?->role;
 
             return match ($role) {
-                'chef'   => redirect()->route('kds.index'),
-                'driver' => redirect()->route('driver.dashboard'),
-                'staff'  => redirect()->route('pos.index'),
-                default  => app(\App\Http\Controllers\TenantDashboardController::class)->index(),
+                'chef'            => redirect()->route('kds.index'),
+                'driver'          => redirect()->route('driver.dashboard'),
+                'staff', 'waiter' => redirect()->route('pos.index'),
+                default           => app(\App\Http\Controllers\TenantDashboardController::class)->index(),
             };
         })->name('dashboard');
 
@@ -248,48 +248,56 @@ Route::middleware([
         });
 
         /*
-         * ─── MODUŁ ADMINISTRATORA I USTAWIEŃ GLOBALNYCH ───
+         * ─── MODUŁ ADMINISTRATORA I USTAWIEŃ GLOBALNYCH (Dostęp kontrolowany przez macierz permission) ───
          */
-        Route::middleware(['role:admin,manager'])->prefix('admin')->name('admin.')->group(function () {
+        Route::middleware(['role:admin,manager,staff,waiter,chef,driver'])->prefix('admin')->name('admin.')->group(function () {
 
             // 🏢 Zarządzanie Lokalami (Moduł Multi-Location)
-            Route::get('/locations', [LocationController::class, 'index'])->name('locations.index');
-            Route::post('/locations', [LocationController::class, 'store'])->name('locations.store');
-            Route::put('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
-            Route::post('/locations/switch', [LocationController::class, 'switchLocation'])->name('locations.switch');
+            Route::middleware(['feature:multi_location', 'permission:locations.manage'])->group(function () {
+                Route::get('/locations', [LocationController::class, 'index'])->name('locations.index');
+                Route::post('/locations', [LocationController::class, 'store'])->name('locations.store');
+                Route::put('/locations/{location}', [LocationController::class, 'update'])->name('locations.update');
+                Route::post('/locations/switch', [LocationController::class, 'switchLocation'])->name('locations.switch');
+            });
 
             // 📄 Pobieranie Faktury Subskrypcyjnej PDF
-            Route::get('/subscription/invoice/{invoice}/download', [SubscriptionInvoiceController::class, 'download'])->name('subscription.invoice.download');
+            Route::middleware(['role:admin'])->group(function () {
+                Route::get('/subscription/invoice/{invoice}/download', [SubscriptionInvoiceController::class, 'download'])->name('subscription.invoice.download');
+            });
 
             // ⏱️ Rejestracja Czasu Pracy (RCP)
-            Route::middleware(['feature:rcp'])->group(function () {
-                Route::get('/rcp', [RcpController::class, 'index'])->middleware('permission:rcp.view')->name('rcp.index');
-                Route::post('/rcp', [RcpController::class, 'store'])->middleware('permission:rcp.view')->name('rcp.store');
-                Route::put('/rcp/{shift}', [RcpController::class, 'update'])->middleware('permission:rcp.view')->name('rcp.update');
+            Route::middleware(['feature:rcp', 'permission:rcp.view'])->group(function () {
+                Route::get('/rcp', [RcpController::class, 'index'])->name('rcp.index');
+                Route::post('/rcp', [RcpController::class, 'store'])->name('rcp.store');
+                Route::put('/rcp/{shift}', [RcpController::class, 'update'])->name('rcp.update');
             });
 
             // Główne Ustawienia Globalne
-            Route::get('/settings', [SettingsController::class, 'edit'])->middleware('permission:settings.general')->name('settings.edit');
-            Route::post('/settings', [SettingsController::class, 'save'])->middleware('permission:settings.general')->name('settings.save');
-            Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->middleware('permission:settings.general')->name('settings.notifications.update');
-            Route::put('/settings/fiscal', [SettingsController::class, 'updateFiscal'])->middleware('permission:settings.general')->name('settings.fiscal.update');
+            Route::middleware('permission:settings.general')->group(function () {
+                Route::get('/settings', [SettingsController::class, 'edit'])->name('settings.edit');
+                Route::post('/settings', [SettingsController::class, 'save'])->name('settings.save');
+                Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
+                Route::put('/settings/fiscal', [SettingsController::class, 'updateFiscal'])->name('settings.fiscal.update');
 
-            // 📱 Konfiguracja Bramki SMS (Program Lojalnościowy OTP)
-            Route::put('/settings/sms', [SettingsController::class, 'updateSms'])->middleware('permission:settings.general')->name('settings.sms.update');
-            Route::post('/settings/sms/test', [SettingsController::class, 'testSms'])->middleware('permission:settings.general')->name('settings.sms.test');
+                // 📱 Konfiguracja Bramki SMS (Program Lojalnościowy OTP)
+                Route::put('/settings/sms', [SettingsController::class, 'updateSms'])->name('settings.sms.update');
+                Route::post('/settings/sms/test', [SettingsController::class, 'testSms'])->name('settings.sms.test');
 
-            // 🎨 Ustawienia Motywu oraz Mini-CMS Strony E-Commerce
-            Route::patch('/settings/theme', [StoreAppearanceController::class, 'updateTheme'])->middleware('permission:settings.general')->name('settings.updateTheme');
-            Route::post('/settings/cms', [StoreAppearanceController::class, 'updateCms'])->middleware('permission:settings.general')->name('store-appearance.cms');
+                // 🎨 Ustawienia Motywu oraz Mini-CMS Strony E-Commerce
+                Route::patch('/settings/theme', [StoreAppearanceController::class, 'updateTheme'])->name('settings.updateTheme');
+                Route::post('/settings/cms', [StoreAppearanceController::class, 'updateCms'])->name('store-appearance.cms');
+
+                // 🔐 Zapis Macierzy Uprawnień Ról
+                Route::post('/permissions', [UserController::class, 'updatePermissions'])->name('permissions.update');
+            });
 
             // 🔗 Integracja Pyszne.pl
-            Route::get('/integrations/pyszne', [PyszneIntegrationController::class, 'index'])->name('integrations.pyszne');
-            Route::put('/integrations/pyszne', [PyszneIntegrationController::class, 'update'])->name('integrations.pyszne.update');
-            Route::post('/integrations/pyszne/push-menu', [PyszneIntegrationController::class, 'pushMenu'])->name('integrations.pyszne.push');
-            Route::get('/integrations/pyszne/preview-json', [PyszneIntegrationController::class, 'previewJson'])->name('integrations.pyszne.preview');
-
-            // 🔐 Zapis Macierzy Uprawnień Ról
-            Route::post('/permissions', [UserController::class, 'updatePermissions'])->name('permissions.update');
+            Route::middleware('permission:integrations.manage')->group(function () {
+                Route::get('/integrations/pyszne', [PyszneIntegrationController::class, 'index'])->name('integrations.pyszne');
+                Route::put('/integrations/pyszne', [PyszneIntegrationController::class, 'update'])->name('integrations.pyszne.update');
+                Route::post('/integrations/pyszne/push-menu', [PyszneIntegrationController::class, 'pushMenu'])->name('integrations.pyszne.push');
+                Route::get('/integrations/pyszne/preview-json', [PyszneIntegrationController::class, 'previewJson'])->name('integrations.pyszne.preview');
+            });
 
             // 👥 Zarządzanie Zespołem
             Route::middleware('permission:users.manage')->group(function () {
@@ -308,9 +316,9 @@ Route::middleware([
         });
 
         /*
-         * ─── MODUŁ MENEDŻERA ───
+         * ─── MODUŁ MENEDŻERA (Dostęp kontrolowany przez macierz permission) ───
          */
-        Route::middleware(['role:manager,admin'])->prefix('manager')->name('manager.')->group(function () {
+        Route::middleware(['role:manager,admin,staff,waiter,chef,driver'])->prefix('manager')->name('manager.')->group(function () {
 
             // 📊 Dashboard BI / Finansowy
             Route::get('/dashboard', function () {
@@ -443,21 +451,21 @@ Route::middleware([
         /*
          * ─── ⏸️ SZYBKIE WSTRZYMYWANIE ZAMÓWIEŃ ONLINE (TABAKA W POS/KDS) ───
          */
-        Route::middleware(['role:chef,staff,manager,admin'])
+        Route::middleware(['role:chef,staff,waiter,manager,admin'])
             ->post('/ecommerce/pause', [OrderController::class, 'toggleEcommercePause'])
             ->name('ecommerce.pause');
 
         /*
          * ─── 🖨️ WYDRUK TERMICZNY BONU / RACHUNKU (80MM) ───
          */
-        Route::middleware(['role:chef,staff,driver,manager,admin'])
+        Route::middleware(['role:chef,staff,waiter,driver,manager,admin'])
             ->get('/order/{order}/print-receipt', [OrderController::class, 'printReceipt'])
             ->name('order.printReceipt');
 
         /*
          * ─── MODUŁ KUCHNI (CHEF / KDS) ───
          */
-        Route::middleware(['role:chef,admin,manager', 'feature:kds'])->group(function () {
+        Route::middleware(['role:chef,staff,waiter,driver,admin,manager', 'permission:kds.access', 'feature:kds'])->group(function () {
             Route::get('/kds', [OrderController::class, 'kds'])->name('kds.index');
             Route::match(['post', 'put', 'patch'], '/order/{order}/update-status', [OrderController::class, 'updateStatus'])->name('order.updateStatus');
             Route::match(['post', 'put', 'patch'], '/order/{order}/next-status', [OrderController::class, 'updateStatus'])->name('order.nextStatus');
@@ -466,7 +474,7 @@ Route::middleware([
         /*
          * ─── MODUŁ SALI / KASY (STAFF / POS) ───
          */
-        Route::middleware(['role:staff,admin,manager', 'feature:pos'])->prefix('pos')->name('pos.')->group(function () {
+        Route::middleware(['role:staff,waiter,chef,driver,admin,manager', 'permission:pos.access', 'feature:pos'])->prefix('pos')->name('pos.')->group(function () {
             Route::get('/', [OrderController::class, 'pos'])->name('index');
             Route::patch('/orders/{order}/mark-paid', [OrderController::class, 'markPaid'])->name('orders.markPaid');
             Route::post('/orders/{order}/fiscalize', [OrderController::class, 'fiscalize'])->name('orders.fiscalize');
@@ -475,7 +483,7 @@ Route::middleware([
         /*
          * ─── ZABEZPIECZONY SEKTOR KIEROWCÓW (DRIVER) ───
          */
-        Route::middleware(['role:driver,manager,admin', 'feature:delivery'])->prefix('driver')->name('driver.')->group(function () {
+        Route::middleware(['role:driver,staff,waiter,chef,manager,admin', 'permission:delivery.access', 'feature:delivery'])->prefix('driver')->name('driver.')->group(function () {
             Route::get('/dashboard', [DriverDeliveryController::class, 'index'])->name('dashboard');
             Route::post('/orders/{order}/take', [DriverDeliveryController::class, 'takeOrder'])->name('take');
             Route::post('/orders/{order}/pickup', [DriverDeliveryController::class, 'pickupOrder'])->name('pickup');

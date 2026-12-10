@@ -66,7 +66,7 @@ const daysLeft = computed(() => {
     return diffDays > 0 ? diffDays : 0;
 });
 
-// BEZPIECZNE PRZEKIEROWANIE DO USTAWIEN SUBSKRYPCJI
+// BEZPIECZNE PRZEKIEROWANIE DO USTAWIEŃ SUBSKRYPCJI
 const redirectToStripe = (event) => {
     if (event) {
         event.preventDefault();
@@ -235,6 +235,7 @@ const toggleTeamMenu = () => {
                         </div>
 
                         <Link 
+                            v-if="can('settings.general')"
                             :href="route('admin.settings.edit')"
                             class="bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border border-amber-500/30 px-2 py-1 rounded-lg font-bold text-[9px] uppercase tracking-wider transition shrink-0"
                         >
@@ -326,7 +327,7 @@ const toggleTeamMenu = () => {
                     </Link>
 
                     <Link 
-                        v-if="can('pos.access') || userRole === 'waiter' || userRole === 'staff' || userRole === 'admin'"
+                        v-if="hasFeature('pos') && can('pos.access')"
                         :href="route('order.pos')" 
                         :class="route().current('order.pos') || route().current('pos.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
@@ -336,7 +337,7 @@ const toggleTeamMenu = () => {
                     </Link>
 
                     <Link 
-                        v-if="hasFeature('kds') && (can('kds.access') || userRole === 'chef')"
+                        v-if="hasFeature('kds') && can('kds.access')"
                         :href="route('kds.index')" 
                         :class="route().current('kds.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
@@ -346,7 +347,7 @@ const toggleTeamMenu = () => {
                     </Link>
 
                     <Link
-                        v-if="(hasFeature('delivery') || isTrialing) && ['admin', 'manager', 'driver'].includes(userRole)"
+                        v-if="(hasFeature('delivery') || isTrialing) && can('delivery.access')"
                         :href="route('driver.dashboard')"
                         target="_blank"
                         :class="route().current('driver.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
@@ -473,13 +474,23 @@ const toggleTeamMenu = () => {
                     </Link>
 
                     <Link 
-                        v-if="hasFeature('multi_location')"
+                        v-if="hasFeature('multi_location') && can('locations.manage')"
                         :href="route('admin.locations.index')" 
                         :class="[route().current('admin.locations.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent']"
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
                     >
                         <Building2 class="w-4 h-4 shrink-0" :class="route().current('admin.locations.*') ? 'text-slate-950' : 'text-amber-500'" />
                         <span>Lokale & Punkty</span>
+                    </Link>
+
+                    <Link 
+                        v-if="can('integrations.manage')"
+                        :href="route('admin.integrations.pyszne')" 
+                        :class="[route().current('admin.integrations.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent']"
+                        class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
+                    >
+                        <Utensils class="w-4 h-4 shrink-0" :class="route().current('admin.integrations.*') ? 'text-slate-950' : 'text-amber-500'" />
+                        <span>Integracja Pyszne.pl</span>
                     </Link>
 
                     <Link 

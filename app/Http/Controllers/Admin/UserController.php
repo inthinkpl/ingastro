@@ -3,15 +3,46 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\User;
 use App\Models\RolePermission;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules;
 use Inertia\Inertia;
 
 class UserController extends Controller
 {
+    /**
+     * Zwraca pełny, ujednolicony słownik wszystkich modułów i uprawnień w systemie.
+     */
+    public static function getPermissionsDictionary(): array
+    {
+        if (method_exists(RolePermissionController::class, 'getAvailablePermissions')) {
+            $fromRoleController = RolePermissionController::getAvailablePermissions();
+            if (is_array($fromRoleController) && count($fromRoleController) >= 16) {
+                return $fromRoleController;
+            }
+        }
+
+        return [
+            'pos.access'            => 'Kasa POS (Sala / Kelner)',
+            'kds.access'            => 'Ekran Kuchenny KDS',
+            'delivery.access'       => 'Panel Kuriera (Dostawy)',
+            'orders.view'           => 'Lista i Obsługa Zamówień',
+            'dashboard.financial'   => 'Dashboard BI / Finansowy',
+            'products.manage'       => 'Karta Dań, Opcje i Receptury BOM',
+            'inventory.manage'      => 'Magazyn Surowców i Magazyn Główny (MM)',
+            'loyalty.manage'        => 'Program Lojalnościowy i CRM',
+            'promotions.manage'     => 'Promocje i Kody Rabatowe',
+            'delivery_zones.manage' => 'Strefy Dostaw',
+            'reconciliation.view'   => 'Rozliczanie Gotówki Kurierów',
+            'rcp.view'              => 'Ewidencja Czasu Pracy (RCP)',
+            'users.manage'          => 'Zarządzanie Zespołem (Pracownicy)',
+            'locations.manage'      => 'Zarządzanie Lokalami (Multi-Lokal)',
+            'integrations.manage'   => 'Integracje Zewnętrzne (Pyszne.pl)',
+            'settings.general'      => 'Ustawienia Globalne, Fiskalne, SMS i CMS',
+        ];
+    }
+
     /**
      * Wyświetla listę pracowników oraz aktualną macierz uprawnień ról.
      */
@@ -30,31 +61,22 @@ class UserController extends Controller
         }
 
         $users = $usersQuery->get();
-
-        // Słownik opisów modułów dla komponentu Vue
-        $availablePermissions = [
-            'pos.access'          => 'Kasa POS (Kelner)',
-            'kds.access'          => 'Ekran Kuchenny KDS',
-            'orders.view'         => 'Lista Zamówień',
-            'dashboard.financial' => 'Dashboard Finansowy',
-            'products.manage'     => 'Karty Dań i Receptury BOM',
-            'inventory.manage'    => 'Gospodarka Magazynowa Surowców',
-            'loyalty.manage'      => 'Program Lojalnościowy',
-            'promotions.manage'   => 'Promocje i Gratisy',
-            'users.manage'        => 'Zarządzanie Zespołem (Pracownicy)',
-            'rcp.view'            => 'Ewidencja Czasu Pracy (RCP)',
-            'reconciliation.view' => 'Rozliczenia Kurierów',
-            'delivery_zones.manage' => 'Strefy Dostaw',
-            'settings.general'    => 'Ustawienia Globalne',
-        ];
+        $availablePermissions = self::getPermissionsDictionary();
 
         // Pobranie obecnych uprawnień z bazy danych zmapowanych na rolę
         $allRolePermissions = RolePermission::all();
+        $staffPermissions = $allRolePermissions
+            ->whereIn('role', ['staff', 'waiter'])
+            ->pluck('permission')
+            ->unique()
+            ->values()
+            ->all();
+
         $rolePermissions = [
-            'manager' => $allRolePermissions->where('role', 'manager')->pluck('permission')->values()->all(),
-            'staff'   => $allRolePermissions->where('role', 'staff')->pluck('permission')->values()->all(),
-            'chef'    => $allRolePermissions->where('role', 'chef')->pluck('permission')->values()->all(),
-            'driver'  => $allRolePermissions->where('role', 'driver')->pluck('permission')->values()->all(),
+            'manager' => $allRolePermissions->where('role', 'manager')->pluck('permission')->unique()->values()->all(),
+            'staff'   => $staffPermissions,
+            'chef'    => $allRolePermissions->where('role', 'chef')->pluck('permission')->unique()->values()->all(),
+            'driver'  => $allRolePermissions->where('role', 'driver')->pluck('permission')->unique()->values()->all(),
         ];
 
         return Inertia::render('Admin/Users', [
@@ -70,24 +92,39 @@ class UserController extends Controller
     public function updatePermissions(Request $request)
     {
         $validated = $request->validate([
-            'matrix'           => 'required|array',
-            'matrix.manager'   => 'nullable|array',
-            'matrix.staff'     => 'nullable|array',
-            'matrix.chef'      => 'nullable|array',
-            'matrix.driver'    => 'nullable|array',
+            'matrix'         => 'required|array',
+            'matrix.manager' => 'nullable|array',
+            'matrix.staff'   => 'nullable|array',
+            'matrix.chef'    => 'nullable|array',
+            'matrix.driver'  => 'nullable|array',
         ]);
 
+        $allowedKeys = array_keys(self::getPermissionsDictionary());
         $matrix = $validated['matrix'];
 
         foreach (['manager', 'staff', 'chef', 'driver'] as $role) {
+            $cleanPermissions = array_values(array_unique(array_intersect(
+                $matrix[$role] ?? [],
+                $allowedKeys
+            )));
+
             // 1. Czyszczenie dotychczasowych uprawnień roli
             RolePermission::where('role', $role)->delete();
 
             // 2. Przypisanie nowych uprawnień wybranych z macierzy
-            if (isset($matrix[$role]) && is_array($matrix[$role])) {
-                foreach ($matrix[$role] as $permissionKey) {
+            foreach ($cleanPermissions as $permissionKey) {
+                RolePermission::create([
+                    'role'       => $role,
+                    'permission' => $permissionKey,
+                ]);
+            }
+
+            // 3. Synchronizacja aliasu roli 'waiter' ze 'staff'
+            if ($role === 'staff') {
+                RolePermission::where('role', 'waiter')->delete();
+                foreach ($cleanPermissions as $permissionKey) {
                     RolePermission::create([
-                        'role'       => $role,
+                        'role'       => 'waiter',
                         'permission' => $permissionKey,
                     ]);
                 }
@@ -114,7 +151,7 @@ class UserController extends Controller
         $user->email = $validated['email'];
         $user->role = $validated['role'];
         $user->password = Hash::make($validated['password']);
-        
+
         // Przypisanie pracownika do aktywnego lokalu
         if (session()->has('active_location_id')) {
             $user->location_id = session('active_location_id');

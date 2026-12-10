@@ -9,20 +9,27 @@ use Illuminate\Http\Request;
 class RolePermissionController extends Controller
 {
     /**
-     * Słownik wszystkich modułów/funkcji w systemie ERP
+     * Słownik wszystkich modułów/funkcji w systemie ERP.
      */
     public static function getAvailablePermissions(): array
     {
         return [
-            'settings.general'       => 'Wizytówka i Zasady Zamówień',
-            'settings.discounts'     => 'Kody Rabatowe (Tworzenie i Edycja)',
-            'settings.notifications' => 'Powiadomienia Web Push (Szablony KDS / Kurier)', // <-- DODANY KLUCZ UPRAWNIENIA
-            'settings.payments'      => 'Konfiguracja BRAMEK PŁATNOŚCI',
-            'users.manage'           => 'Zarządzanie Pracownikami i Zespołem',
-            'products.manage'        => 'Karta Dań i Receptury BOM',
-            'inventory.manage'       => 'Gospodarka Magazynowa Surowców',
-            'reconciliation.view'    => 'Rozliczanie Gotówki Kurierów',
-            'delivery_zones.manage'  => 'Strefy Dostaw i Mapy',
+            'pos.access'            => 'Kasa POS (Sala / Kelner)',
+            'kds.access'            => 'Ekran Kuchenny KDS',
+            'delivery.access'       => 'Panel Kuriera (Dostawy)',
+            'orders.view'           => 'Lista i Obsługa Zamówień',
+            'dashboard.financial'   => 'Dashboard BI / Finansowy',
+            'products.manage'       => 'Karta Dań, Opcje i Receptury BOM',
+            'inventory.manage'      => 'Magazyn Surowców i Magazyn Główny (MM)',
+            'loyalty.manage'        => 'Program Lojalnościowy i CRM',
+            'promotions.manage'     => 'Promocje i Kody Rabatowe',
+            'delivery_zones.manage' => 'Strefy Dostaw',
+            'reconciliation.view'   => 'Rozliczanie Gotówki Kurierów',
+            'rcp.view'              => 'Ewidencja Czasu Pracy (RCP)',
+            'users.manage'          => 'Zarządzanie Zespołem (Pracownicy)',
+            'locations.manage'      => 'Zarządzanie Lokalami (Multi-Lokal)',
+            'integrations.manage'   => 'Integracje Zewnętrzne (Pyszne.pl)',
+            'settings.general'      => 'Ustawienia Globalne, Fiskalne, SMS i CMS',
         ];
     }
 
@@ -32,20 +39,40 @@ class RolePermissionController extends Controller
     public function update(Request $request)
     {
         $validated = $request->validate([
-            'matrix' => 'required|array', // e.g. ['manager' => ['settings.general', 'settings.discounts']]
+            'matrix' => 'required|array',
         ]);
 
-        foreach ($validated['matrix'] as $role => $permissions) {
-            if ($role === 'admin') continue; // Omijamy admina
+        $allowedKeys = array_keys(self::getAvailablePermissions());
+        $allowedRoles = ['manager', 'staff', 'chef', 'driver'];
+
+        foreach ($allowedRoles as $role) {
+            if (!array_key_exists($role, $validated['matrix'])) {
+                continue;
+            }
+
+            $rawPermissions = is_array($validated['matrix'][$role]) ? $validated['matrix'][$role] : [];
+            $cleanPermissions = array_values(array_unique(array_intersect($rawPermissions, $allowedKeys)));
 
             // Czyszczenie dotychczasowych uprawnień roli i zapis nowych
             RolePermission::where('role', $role)->delete();
 
-            foreach ($permissions as $perm) {
+            foreach ($cleanPermissions as $perm) {
                 RolePermission::create([
                     'role'       => $role,
                     'permission' => $perm,
                 ]);
+            }
+
+            // Synchronizacja aliasu roli 'waiter' ze 'staff'
+            if ($role === 'staff') {
+                RolePermission::where('role', 'waiter')->delete();
+
+                foreach ($cleanPermissions as $perm) {
+                    RolePermission::create([
+                        'role'       => 'waiter',
+                        'permission' => $perm,
+                    ]);
+                }
             }
         }
 
