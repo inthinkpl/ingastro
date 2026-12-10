@@ -4,13 +4,17 @@ namespace App\Http\Controllers\Central;
 
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
+use App\Models\TenantUsageStat;
 use App\Models\SystemModule;
 use App\Models\EmailTemplate;
+use App\Models\GlobalAnnouncement;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -25,7 +29,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, modułów i szablonów e-mail
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami i komunikatami
      */
     public function index(Request $request)
     {
@@ -35,6 +39,31 @@ class CentralAdminController extends Controller
         $emailTemplates = EmailTemplate::on('mysql')->get();
         $allActiveModuleKeys = $modules->where('is_active', true)->pluck('key')->values()->toArray();
 
+        $announcementModel = GlobalAnnouncement::on('mysql')->latest('id')->first();
+        $announcement = $announcementModel ? [
+            'id'             => $announcementModel->id,
+            'title'          => $announcementModel->title,
+            'message'        => $announcementModel->message,
+            'type'           => $announcementModel->type,
+            'link_text'      => $announcementModel->link_text ?? '',
+            'link_url'       => $announcementModel->link_url ?? '',
+            'is_active'      => (bool) $announcementModel->is_active,
+            'is_dismissible' => (bool) $announcementModel->is_dismissible,
+            'expires_at'     => $announcementModel->expires_at ? $announcementModel->expires_at->format('Y-m-d\TH:i') : '',
+        ] : [
+            'id'             => null,
+            'title'          => '',
+            'message'        => '',
+            'type'           => 'info',
+            'link_text'      => '',
+            'link_url'       => '',
+            'is_active'      => false,
+            'is_dismissible' => true,
+            'expires_at'     => '',
+        ];
+
+        $usageStatsMap = TenantUsageStat::on('mysql')->get()->keyBy('tenant_id');
+
         $query = Tenant::on('mysql')->with(['domains']);
 
         if ($status === 'archived') {
@@ -43,7 +72,7 @@ class CentralAdminController extends Controller
             $query->active();
         }
 
-        $tenants = $query->get()->map(function ($tenant) use ($allActiveModuleKeys) {
+        $tenants = $query->get()->map(function ($tenant) use ($allActiveModuleKeys, $usageStatsMap) {
             $subStatus = $tenant->subscription_status ?? 'active';
             $isTrial = in_array($subStatus, ['trialing', 'on_trial'], true);
 
@@ -59,7 +88,14 @@ class CentralAdminController extends Controller
             $daysInArchive = $tenant->archived_at ? (int) $tenant->archived_at->diffInDays(now()) : 0;
             $daysLeft = max(0, 60 - $daysInArchive);
 
-            // Dociągnięcie dodatkowych danych kontaktowych z bazy lokalu
+            $endsAtCarbon = $tenant->subscription_ends_at
+                ? (is_string($tenant->subscription_ends_at)
+                    ? \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)
+                    : $tenant->subscription_ends_at)
+                : null;
+
+            $daysToExpire = $endsAtCarbon ? (int) now()->startOfDay()->diffInDays($endsAtCarbon->copy()->startOfDay(), false) : null;
+
             $restaurantDetails = [
                 'restaurant_name' => $tenant->id,
                 'admin_name'      => '',
@@ -85,18 +121,16 @@ class CentralAdminController extends Controller
                     }
                 });
             } catch (\Throwable $e) {
-                // Obsługa ew. braku bazy danych lokalu
             }
+
+            $stat = $usageStatsMap->get((string) $tenant->id);
 
             return [
                 'id'                   => $tenant->id,
                 'domain'               => $tenant->domains->first()?->domain,
                 'subscription_status'  => $subStatus,
-                'subscription_ends_at' => $tenant->subscription_ends_at 
-                    ? (is_string($tenant->subscription_ends_at) 
-                        ? $tenant->subscription_ends_at 
-                        : $tenant->subscription_ends_at->format('Y-m-d')) 
-                    : '',
+                'subscription_ends_at' => $endsAtCarbon ? $endsAtCarbon->format('Y-m-d') : '',
+                'days_to_expire'       => $daysToExpire,
                 'enabled_features'     => array_values((array) $enabledFeatures),
                 'company_name'         => $tenant->company_name ?? '',
                 'nip'                  => $tenant->nip ?? '',
@@ -110,33 +144,177 @@ class CentralAdminController extends Controller
                 'created_at'           => $tenant->created_at ? $tenant->created_at->format('Y-m-d') : null,
                 'archived_at'          => $tenant->archived_at ? $tenant->archived_at->format('Y-m-d H:i') : null,
                 'days_left_to_purge'   => $daysLeft,
+                'usage'                => $stat ? [
+                    'orders_total'        => $stat->orders_total,
+                    'orders_last_7d'      => $stat->orders_last_7d,
+                    'orders_last_30d'     => $stat->orders_last_30d,
+                    'gmv_last_30d'        => (float) $stat->gmv_last_30d,
+                    'orders_pos_30d'      => $stat->orders_pos_30d,
+                    'orders_shop_30d'     => $stat->orders_shop_30d,
+                    'orders_pyszne_30d'   => $stat->orders_pyszne_30d,
+                    'last_order_at'       => $stat->last_order_at ? $stat->last_order_at->diffForHumans() : 'Brak zamówień',
+                    'last_login_at'       => $stat->last_login_at ? $stat->last_login_at->diffForHumans() : 'Brak danych',
+                    'products_count'      => $stat->products_count,
+                    'users_count'         => $stat->users_count,
+                    'onboarding_progress' => $stat->onboarding_progress,
+                    'sms_sent_month'      => $stat->sms_sent_month,
+                    'fiscal_errors_24h'   => $stat->fiscal_errors_24h,
+                    'storage_mb'          => $stat->storage_mb,
+                    'health_score'        => $stat->health_score,
+                    'upsell_suggestion'   => $stat->upsell_suggestion,
+                    'aggregated_at'       => $stat->aggregated_at ? $stat->aggregated_at->format('Y-m-d H:i') : null,
+                ] : null,
             ];
         });
 
-        // MRR liczymy wyłącznie z aktywnych płatnych subskrypcji (bez darmowego 14-dniowego triala)
-        $totalMrr = $tenants->where('subscription_status', 'active')->sum(function ($t) use ($modules) {
-            $features = $t['enabled_features'];
+        $allActiveTenants = Tenant::on('mysql')->active()->where('id', '!=', 'demo')->get();
+        $paidTenants = $allActiveTenants->where('subscription_status', 'active');
+
+        $totalMrr = $paidTenants->sum(function ($t) use ($modules) {
+            $features = is_string($t->enabled_features)
+                ? (json_decode($t->enabled_features, true) ?? [])
+                : ($t->enabled_features ?? []);
             return $modules->whereIn('key', $features)->sum('price_monthly');
         });
 
+        $moduleBreakdown = $modules->map(function ($mod) use ($paidTenants, $allActiveTenants) {
+            $paidCount = $paidTenants->filter(function ($t) use ($mod) {
+                $features = is_string($t->enabled_features)
+                    ? (json_decode($t->enabled_features, true) ?? [])
+                    : ($t->enabled_features ?? []);
+                return in_array($mod->key, $features, true);
+            })->count();
+
+            $adoptionPercent = $allActiveTenants->count() > 0
+                ? (int) round(($paidCount / $allActiveTenants->count()) * 100)
+                : 0;
+
+            return [
+                'key'              => $mod->key,
+                'name'             => $mod->name,
+                'price_monthly'    => (float) $mod->price_monthly,
+                'paid_tenants'     => $paidCount,
+                'adoption_percent' => $adoptionPercent,
+                'module_mrr'       => (float) ($paidCount * $mod->price_monthly),
+            ];
+        })->sortByDesc('module_mrr')->values();
+
+        $prodStats = $usageStatsMap->except(['demo']);
+        $totalGmv30d = (float) $prodStats->sum('gmv_last_30d');
+        $totalOrders30d = (int) $prodStats->sum('orders_last_30d');
+        $totalSmsMonth = (int) $prodStats->sum('sms_sent_month');
+        $totalFiscalErrors = (int) $prodStats->sum('fiscal_errors_24h');
+        $atRiskCount = $prodStats->where('health_score', '<', 40)->count();
+
+        $lastAggregatedAt = TenantUsageStat::on('mysql')->max('aggregated_at');
+
         return Inertia::render('Central/Admin/Dashboard', [
-            'tenants'        => $tenants,
-            'modules'        => $modules,
-            'emailTemplates' => $emailTemplates,
-            'currentTab'     => $status,
-            'stats'          => [
-                'total_tenants'        => Tenant::on('mysql')->count(),
-                'active_subscriptions' => Tenant::on('mysql')->active()->where('subscription_status', 'active')->count(),
-                'trial_tenants'        => Tenant::on('mysql')->active()->whereIn('subscription_status', ['trialing', 'on_trial'])->count(),
+            'tenants'          => $tenants,
+            'modules'          => $modules,
+            'moduleBreakdown'  => $moduleBreakdown,
+            'emailTemplates'   => $emailTemplates,
+            'announcement'     => $announcement,
+            'currentTab'       => $status,
+            'lastAggregatedAt' => $lastAggregatedAt ? \Illuminate\Support\Carbon::parse($lastAggregatedAt)->format('Y-m-d H:i') : null,
+            'stats'            => [
+                'total_tenants'        => Tenant::on('mysql')->where('id', '!=', 'demo')->count(),
+                'active_subscriptions' => $paidTenants->count(),
+                'trial_tenants'        => $allActiveTenants->whereIn('subscription_status', ['trialing', 'on_trial'])->count(),
                 'archived_tenants'     => Tenant::on('mysql')->archived()->count(),
                 'monthly_mrr'          => (float) $totalMrr,
+                'gmv_30d'              => $totalGmv30d,
+                'orders_30d'           => $totalOrders30d,
+                'sms_sent_month'       => $totalSmsMonth,
+                'fiscal_errors_24h'    => $totalFiscalErrors,
+                'at_risk_tenants'      => $atRiskCount,
             ]
         ]);
     }
 
     /**
-     * Przeniesienie tenanta do archiwum na 60 dni
+     * Zapis lub wyłączenie globalnego komunikatu wyświetlanego wszystkim lokalom
      */
+    public function updateAnnouncement(Request $request)
+    {
+        $validated = $request->validate([
+            'title'          => ['required', 'string', 'max:150'],
+            'message'        => ['required', 'string', 'max:1000'],
+            'type'           => ['required', 'in:info,success,warning,danger'],
+            'link_text'      => ['nullable', 'string', 'max:60'],
+            'link_url'       => ['nullable', 'url', 'max:255'],
+            'is_active'      => ['boolean'],
+            'is_dismissible' => ['boolean'],
+            'expires_at'     => ['nullable', 'date'],
+        ]);
+
+        $record = GlobalAnnouncement::on('mysql')->latest('id')->first();
+
+        if ($record) {
+            $record->update($validated);
+        } else {
+            GlobalAnnouncement::on('mysql')->create($validated);
+        }
+
+        $statusMsg = $request->boolean('is_active')
+            ? 'Globalny komunikat został opublikowany we wszystkich lokalach.'
+            : 'Globalny komunikat został zapisany jako nieaktywny.';
+
+        return redirect()->back()->with('success', $statusMsg);
+    }
+
+    public function refreshStats()
+    {
+        Artisan::call('tenants:aggregate-stats');
+
+        return redirect()->back()->with('success', 'Statystyki użycia wszystkich lokali zostały zaktualizowane.');
+    }
+
+    public function impersonateTenant(Request $request, $id)
+    {
+        $tenant = Tenant::on('mysql')->with('domains')->findOrFail($id);
+        $domain = $tenant->domains->first()?->domain;
+
+        if (!$domain) {
+            return redirect()->back()->with('error', "Lokal {$tenant->id} nie ma przypisanej domeny.");
+        }
+
+        $token = Str::random(48);
+
+        Cache::put("super_admin_impersonate:{$token}", [
+            'tenant_id'   => (string) $tenant->id,
+            'issued_at'   => now()->toDateTimeString(),
+            'super_admin' => auth('super_admin')->user()?->email ?? 'super-admin',
+        ], now()->addSeconds(60));
+
+        $scheme = $request->getScheme();
+        $port = $request->getPort();
+        $portSuffix = in_array($port, [80, 443], true) ? '' : ":{$port}";
+
+        return Inertia::location("{$scheme}://{$domain}{$portSuffix}/impersonate/{$token}");
+    }
+
+    public function extendSubscription(Request $request, $id)
+    {
+        $days = (int) $request->input('days', 7);
+        $tenant = Tenant::on('mysql')->findOrFail($id);
+
+        $baseDate = $tenant->subscription_ends_at && \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)->isFuture()
+            ? \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)
+            : now();
+
+        $newEndsAt = $baseDate->addDays($days)->format('Y-m-d');
+
+        $tenant->update([
+            'archived_at'          => null,
+            'subscription_ends_at' => $newEndsAt,
+            'subscription_status'  => in_array($tenant->subscription_status, ['expired', 'cancelled'], true)
+                ? 'trialing'
+                : $tenant->subscription_status,
+        ]);
+
+        return redirect()->back()->with('success', "Przedłużono ważność konta {$tenant->id} o {$days} dni (do {$newEndsAt}).");
+    }
+
     public function archiveTenant($tenant)
     {
         $tenantModel = $tenant instanceof Tenant ? $tenant : Tenant::on('mysql')->findOrFail($tenant);
@@ -149,9 +327,6 @@ class CentralAdminController extends Controller
         return redirect()->back()->with('success', "Tenant {$tenantModel->id} został przeniesiony do archiwum na 60 dni.");
     }
 
-    /**
-     * Przywrócenie tenanta z archiwum
-     */
     public function restoreTenant($id)
     {
         $tenant = Tenant::on('mysql')->findOrFail($id);
@@ -164,9 +339,6 @@ class CentralAdminController extends Controller
         return redirect()->back()->with('success', "Tenant {$tenant->id} został pomyślnie przywrócony z archiwum.");
     }
 
-    /**
-     * Trwałe usunięcie tenanta wraz z bazą danych i plikami
-     */
     public function forceDeleteTenant($id)
     {
         $tenant = Tenant::on('mysql')->findOrFail($id);
@@ -177,9 +349,6 @@ class CentralAdminController extends Controller
         return redirect()->back()->with('success', "Tenant {$tenantId} oraz jego baza danych i pliki zostały bezpowrotnie usunięte.");
     }
 
-    /**
-     * Rejestracja nowego lokalu gastronomicznego z poziomu Super Admina
-     */
     public function storeTenant(Request $request)
     {
         $centralHost = $this->getCentralHost();
@@ -204,20 +373,15 @@ class CentralAdminController extends Controller
             'password'             => ['required', 'string', 'min:8'],
             'enabled_features'     => ['required', 'array', 'min:1'],
             'subscription_ends_at' => ['nullable', 'date'],
-
-            // Dane do faktury VAT PL
             'company_name'         => ['required', 'string', 'max:255'],
             'nip'                  => ['required', 'string', 'regex:/^[0-9]{10}$/'],
             'address'              => ['required', 'string', 'max:255'],
             'postal_code'          => ['required', 'string', 'max:10'],
             'city'                 => ['required', 'string', 'max:255'],
-
-            // Opcje powiadomień
             'send_welcome_email'   => ['boolean'],
             'send_invoice_email'   => ['boolean'],
         ]);
 
-        // Wymuszenie obecności modułu podstawowego POS
         $features = $validated['enabled_features'];
         if (!in_array('pos', $features)) {
             $features[] = 'pos';
@@ -226,7 +390,6 @@ class CentralAdminController extends Controller
         $subdomain  = Str::slug($validated['subdomain']);
         $fullDomain = "{$subdomain}.{$centralHost}";
 
-        // 1. Kopiowanie domyślnych zasobów/zdjęć ze wzorca
         $sourcePath = storage_path('app/public/products');
         $tenantStorageDir = storage_path("tenant_{$subdomain}/app/public/products");
 
@@ -235,7 +398,6 @@ class CentralAdminController extends Controller
             File::copyDirectory($sourcePath, $tenantStorageDir);
         }
 
-        // 2. Utworzenie rekordu Tenanta w bazie centralnej
         $tenant = Tenant::on('mysql')->create([
             'id'                   => $subdomain,
             'tenancy_db_name'      => 'tenant_' . $subdomain,
@@ -251,7 +413,6 @@ class CentralAdminController extends Controller
 
         $tenant->createDomain(['domain' => $fullDomain]);
 
-        // 3. Utworzenie konta administratora i wpisanie ustawień lokalu
         $tenant->run(function () use ($validated) {
             \App\Models\User::create([
                 'name'     => $validated['admin_name'],
@@ -278,7 +439,6 @@ class CentralAdminController extends Controller
             }
         });
 
-        // 4. Wysyłka e-maila powitalnego
         if ($request->boolean('send_welcome_email')) {
             SaaSMailer::send('welcome_tenant', $validated['email'], [
                 'admin_name'      => $validated['admin_name'],
@@ -287,7 +447,6 @@ class CentralAdminController extends Controller
             ]);
         }
 
-        // 5. Generowanie faktury VAT i wysyłka jako załącznik PDF
         if ($request->boolean('send_invoice_email')) {
             $result = InvoiceService::createInvoiceForTenant($tenant, 'Aktywacja Abonamentu InGastro');
             
@@ -301,12 +460,11 @@ class CentralAdminController extends Controller
             ], [$result['pdf_path']]);
         }
 
+        Artisan::call('tenants:aggregate-stats', ['--tenant' => $subdomain]);
+
         return redirect()->back()->with('success', 'Nowy lokal gastronomiczny został pomyślnie utworzony!');
     }
 
-    /**
-     * Aktualizacja pełnych danych fakturowych, kontaktowych i subskrypcji wybranego lokalu
-     */
     public function updateTenantSubscription(Request $request, $tenant)
     {
         $validated = $request->validate([
@@ -340,7 +498,6 @@ class CentralAdminController extends Controller
             }
         }
 
-        // 1. Zapis poprawek w bazie centralnej
         $tenantModel->update([
             'enabled_features'     => array_values((array) $features),
             'subscription_ends_at' => $validated['subscription_ends_at'] ?: null,
@@ -352,7 +509,6 @@ class CentralAdminController extends Controller
             'city'                 => $validated['city'],
         ]);
 
-        // 2. Zapis w bazie lokalu
         $tenantModel->run(function () use ($validated) {
             $admin = \App\Models\User::where('role', 'admin')->first();
             if ($admin) {
@@ -380,7 +536,6 @@ class CentralAdminController extends Controller
             }
         });
 
-// 3. Powiadomienie e-mail przy zmianie pakietu modułów (A la Carte)
         $sortedOld = collect($oldFeatures)->sort()->values()->all();
         $sortedNew = collect($features)->sort()->values()->all();
 
@@ -403,9 +558,6 @@ class CentralAdminController extends Controller
         return redirect()->back()->with('success', 'Dane lokalu, subskrypcja oraz moduły zostały zaktualizowane.');
     }
 
-    /**
-     * Edycja parametrów modułu systemowego
-     */
     public function updateModule(Request $request, SystemModule $module)
     {
         $validated = $request->validate([
@@ -420,9 +572,6 @@ class CentralAdminController extends Controller
         return redirect()->back()->with('success', "Cena i parametry modułu {$module->name} zostały pomyślnie zaktualizowane.");
     }
 
-    /**
-     * Rejestracja nowego modułu w cenniku
-     */
     public function storeModule(Request $request)
     {
         $validated = $request->validate([
@@ -438,9 +587,6 @@ class CentralAdminController extends Controller
         return redirect()->back()->with('success', 'Nowy moduł systemowy został dodany.');
     }
 
-    /**
-     * Aktualizacja treści szablonu powiadomień e-mail
-     */
     public function updateEmailTemplate(Request $request, $id)
     {
         $template = EmailTemplate::on('mysql')->findOrFail($id);
@@ -456,9 +602,6 @@ class CentralAdminController extends Controller
         return redirect()->back()->with('success', 'Szablon e-mail został zaktualizowany.');
     }
 
-    /**
-     * Wysyłka testowa wskazanego szablonu (natychmiastowa, z raportowaniem błędów SMTP)
-     */
     public function sendTestEmail(Request $request, $id)
     {
         $template = EmailTemplate::on('mysql')->findOrFail($id);

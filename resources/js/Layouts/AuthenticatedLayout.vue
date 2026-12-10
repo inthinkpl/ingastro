@@ -26,6 +26,24 @@ const user = computed(() => page.props.auth?.user);
 const userRole = computed(() => page.props.auth?.role || user.value?.role);
 const userPermissions = computed(() => page.props.auth?.permissions || []);
 
+// GLOBALNY KOMUNIKAT OD SUPER ADMINA (BROADCAST)
+const globalAnnouncement = computed(() => page.props.global_announcement || null);
+const dismissedVersionKey = ref(
+    typeof window !== 'undefined' ? localStorage.getItem('dismissed_global_announcement') : null
+);
+
+const isAnnouncementVisible = computed(() => {
+    if (!globalAnnouncement.value) return false;
+    if (!globalAnnouncement.value.is_dismissible) return true;
+    return dismissedVersionKey.value !== globalAnnouncement.value.version_key;
+});
+
+const dismissAnnouncement = () => {
+    if (!globalAnnouncement.value) return;
+    dismissedVersionKey.value = globalAnnouncement.value.version_key;
+    localStorage.setItem('dismissed_global_announcement', globalAnnouncement.value.version_key);
+};
+
 // WYKRYWANIE TRYBU DEMO (subdomena demo.*)
 const isDemoMode = ref(false);
 
@@ -516,6 +534,61 @@ const toggleTeamMenu = () => {
 
         <!-- WIDOK GŁÓWNY -->
         <main class="flex-1 overflow-y-auto max-h-screen flex flex-col pb-16">
+
+            <!-- GLOBALNY KOMUNIKAT SYSTEMOWY (SUPER ADMIN BROADCAST) -->
+            <div
+                v-if="isAnnouncementVisible"
+                :class="{
+                    'bg-indigo-950 border-indigo-500/40 text-indigo-100': globalAnnouncement.type === 'info',
+                    'bg-emerald-950 border-emerald-500/40 text-emerald-100': globalAnnouncement.type === 'success',
+                    'bg-amber-950 border-amber-500/40 text-amber-100': globalAnnouncement.type === 'warning',
+                    'bg-red-950 border-red-500/50 text-red-100': globalAnnouncement.type === 'danger',
+                }"
+                class="border-b px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3 text-xs shrink-0 shadow-md z-40"
+            >
+                <div class="flex items-center space-x-2.5">
+                    <span
+                        :class="{
+                            'bg-indigo-500 text-white': globalAnnouncement.type === 'info',
+                            'bg-emerald-500 text-slate-950': globalAnnouncement.type === 'success',
+                            'bg-amber-500 text-slate-950': globalAnnouncement.type === 'warning',
+                            'bg-red-600 text-white': globalAnnouncement.type === 'danger',
+                        }"
+                        class="px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider shrink-0"
+                    >
+                        {{
+                            globalAnnouncement.type === 'danger' ? 'Pilne' :
+                            globalAnnouncement.type === 'warning' ? 'Ważne' :
+                            globalAnnouncement.type === 'success' ? 'Nowość' : 'Info'
+                        }}
+                    </span>
+                    <div>
+                        <strong class="font-bold text-white mr-1.5">{{ globalAnnouncement.title }}:</strong>
+                        <span>{{ globalAnnouncement.message }}</span>
+                    </div>
+                </div>
+
+                <div class="flex items-center space-x-3 shrink-0">
+                    <a
+                        v-if="globalAnnouncement.link_url && globalAnnouncement.link_text"
+                        :href="globalAnnouncement.link_url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="underline font-bold text-white hover:opacity-80 transition"
+                    >
+                        {{ globalAnnouncement.link_text }} →
+                    </a>
+                    <button
+                        v-if="globalAnnouncement.is_dismissible"
+                        type="button"
+                        @click="dismissAnnouncement"
+                        class="p-1 rounded hover:bg-white/10 text-white/75 hover:text-white transition cursor-pointer"
+                        title="Zamknij komunikat"
+                    >
+                        <X class="w-4 h-4" />
+                    </button>
+                </div>
+            </div>
 
             <!-- BANER INFORMACYJNY TRYBU DEMO (demo.*) Z PRZEŁĄCZNIKAMI RÓL -->
             <div

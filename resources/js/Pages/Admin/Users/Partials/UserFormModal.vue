@@ -81,7 +81,7 @@ const submitUserForm = () => {
                         v-model="form.email" 
                         type="email" 
                         required 
-                        placeholder="pracownik@savona.pl"
+                        placeholder="pracownik@ingastro.pl"
                         class="w-full bg-slate-50 dark:bg-[#0B0F19] border border-slate-200 dark:border-slate-800 rounded-xl p-2.5 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 font-mono focus:border-red-500 focus:outline-none transition-colors" 
                     />
                     <span v-if="form.errors.email" class="text-red-600 dark:text-red-400 block mt-1">{{ form.errors.email }}</span>

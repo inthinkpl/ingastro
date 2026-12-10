@@ -8,6 +8,7 @@ use App\Models\SystemSetting;
 use App\Models\RolePermission;
 use App\Models\WorkShift;
 use App\Models\Plan;
+use App\Models\GlobalAnnouncement;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -157,6 +158,31 @@ class HandleInertiaRequests extends Middleware
 
         return array_merge(parent::share($request), [
             'is_demo' => $isDemo,
+            'global_announcement' => function () {
+                try {
+                    $ann = GlobalAnnouncement::on('mysql')
+                        ->currentlyVisible()
+                        ->latest('id')
+                        ->first();
+
+                    if (!$ann) {
+                        return null;
+                    }
+
+                    return [
+                        'id'             => $ann->id,
+                        'title'          => $ann->title,
+                        'message'        => $ann->message,
+                        'type'           => $ann->type,
+                        'link_text'      => $ann->link_text,
+                        'link_url'       => $ann->link_url,
+                        'is_dismissible' => (bool) $ann->is_dismissible,
+                        'version_key'    => $ann->id . '_' . $ann->updated_at?->timestamp,
+                    ];
+                } catch (\Throwable $e) {
+                    return null;
+                }
+            },
             'auth' => [
                 'user'            => $user,
                 'role'            => $user?->role,

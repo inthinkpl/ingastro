@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Inertia\Inertia;
 use Illuminate\Http\Request;
 use App\Services\PromotionService;
@@ -60,6 +62,37 @@ Route::middleware([
     |--------------------------------------------------------------------------
     */
     require __DIR__.'/auth.php';
+
+    /*
+    |--------------------------------------------------------------------------
+    | 🛡️ IMPERSONACJA SUPER ADMINA Z PANELU CENTRALNEGO (JEDNORAZOWY TOKEN)
+    |--------------------------------------------------------------------------
+    */
+    Route::get('/impersonate/{token}', function (string $token) {
+        $payload = tenancy()->central(function () use ($token) {
+            return Cache::pull("super_admin_impersonate:{$token}");
+        });
+
+        if (!$payload || ($payload['tenant_id'] ?? null) !== (string) tenant('id')) {
+            abort(403, 'Link impersonacji wygasł lub jest nieprawidłowy.');
+        }
+
+        $admin = User::where('role', 'admin')->first();
+        if (!$admin) {
+            abort(404, 'Brak konta administratora w tym lokalu.');
+        }
+
+        Auth::guard('web')->login($admin);
+        request()->session()->regenerate();
+
+        Log::info('SuperAdmin impersonation login', [
+            'tenant_id'   => tenant('id'),
+            'super_admin' => $payload['super_admin'] ?? 'unknown',
+            'admin_email' => $admin->email,
+        ]);
+
+        return redirect()->route('dashboard');
+    })->name('tenant.impersonate');
 
     /*
     |--------------------------------------------------------------------------

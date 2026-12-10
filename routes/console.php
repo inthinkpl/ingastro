@@ -20,3 +20,8 @@ Schedule::command('app:check-subscriptions')
     ->daily()
     ->onOneServer()
     ->runInBackground();
+
+Schedule::command('tenants:aggregate-stats')
+    ->hourly()
+    ->withoutOverlapping()
+    ->runInBackground();

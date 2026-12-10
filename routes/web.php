@@ -50,8 +50,12 @@ foreach ($centralDomains as $index => $domain) {
 
             Route::middleware(['super_admin', 'throttle:60,1'])->group(function () use ($index) {
                 $dashRoute         = Route::get('/', [CentralAdminController::class, 'index']);
+                $refreshStatsRoute = Route::post('/stats/refresh', [CentralAdminController::class, 'refreshStats']);
+                $announcementRoute = Route::put('/announcement', [CentralAdminController::class, 'updateAnnouncement']);
                 $storeRoute        = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
                 $updateRoute       = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
+                $impersonateRoute  = Route::post('/tenants/{id}/impersonate', [CentralAdminController::class, 'impersonateTenant']);
+                $extendRoute       = Route::post('/tenants/{id}/extend', [CentralAdminController::class, 'extendSubscription']);
                 $archiveRoute      = Route::put('/tenants/{tenant}/archive', [CentralAdminController::class, 'archiveTenant']);
                 $restoreRoute      = Route::put('/tenants/{id}/restore', [CentralAdminController::class, 'restoreTenant']);
                 $forceDeleteRoute  = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
@@ -61,8 +65,12 @@ foreach ($centralDomains as $index => $domain) {
 
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
+                    $refreshStatsRoute->name('central.admin.stats.refresh');
+                    $announcementRoute->name('central.admin.announcement.update');
                     $storeRoute->name('central.admin.tenants.store');
                     $updateRoute->name('central.admin.tenants.subscription.update');
+                    $impersonateRoute->name('central.admin.tenants.impersonate');
+                    $extendRoute->name('central.admin.tenants.extend');
                     $archiveRoute->name('central.admin.tenants.archive');
                     $restoreRoute->name('central.admin.tenants.restore');
                     $forceDeleteRoute->name('central.admin.tenants.force_delete');
