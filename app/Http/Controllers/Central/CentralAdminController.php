@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
@@ -33,7 +34,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami, komunikatami i audytem
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami, komunikatami, audytem i stanem systemu
      */
     public function index(Request $request)
     {
@@ -243,6 +244,84 @@ class CentralAdminController extends Controller
             // Tabela może jeszcze nie istnieć przed uruchomieniem migracji Etapu 8
         }
 
+        // Etap 9: Telemetria kolejek (jobs / failed_jobs) oraz kondycji infrastruktury
+        $pendingJobsCount = 0;
+        $failedJobs = collect();
+        try {
+            if (Schema::connection('mysql')->hasTable('jobs')) {
+                $pendingJobsCount = DB::connection('mysql')->table('jobs')->count();
+            }
+            if (Schema::connection('mysql')->hasTable('failed_jobs')) {
+                $failedJobs = DB::connection('mysql')
+                    ->table('failed_jobs')
+                    ->orderByDesc('failed_at')
+                    ->limit(50)
+                    ->get()
+                    ->map(function ($job) {
+                        $payload = json_decode($job->payload ?? '{}', true) ?: [];
+                        $jobName = $payload['displayName'] ?? ($payload['job'] ?? 'Nieznane zadanie');
+                        $lines = explode("\n", (string) ($job->exception ?? ''));
+                        $firstLine = trim($lines[0] ?? 'Brak opisu wyjątku');
+
+                        return [
+                            'id'                => $job->id,
+                            'uuid'              => $job->uuid ?? null,
+                            'connection'        => $job->connection ?? 'database',
+                            'queue'             => $job->queue ?? 'default',
+                            'job_name'          => $jobName,
+                            'exception_summary' => Str::limit($firstLine, 180),
+                            'exception_full'    => Str::limit((string) ($job->exception ?? ''), 4000),
+                            'failed_at'         => $job->failed_at
+                                ? \Illuminate\Support\Carbon::parse($job->failed_at)->format('Y-m-d H:i:s')
+                                : '—',
+                        ];
+                    })
+                    ->values();
+            }
+        } catch (\Throwable $e) {
+        }
+
+        $lastAggregatedAt = TenantUsageStat::on('mysql')->max('aggregated_at');
+        $lastReminderSentAt = DB::connection('mysql')->table('subscription_reminder_logs')->max('created_at');
+
+        $demoLogPath = storage_path('logs/demo-reset.log');
+        $lastDemoResetAt = File::exists($demoLogPath)
+            ? \Illuminate\Support\Carbon::createFromTimestamp(File::lastModified($demoLogPath))->format('Y-m-d H:i')
+            : null;
+
+        $fiscalAlertTenants = $usageStatsMap
+            ->except(['demo'])
+            ->filter(fn ($stat) => (int) $stat->fiscal_errors_24h > 0)
+            ->map(function ($stat) use ($allTenantsMap) {
+                $t = $allTenantsMap->get((string) $stat->tenant_id);
+                return [
+                    'tenant_id'         => (string) $stat->tenant_id,
+                    'company_name'      => $t?->company_name ?: (string) $stat->tenant_id,
+                    'fiscal_errors_24h' => (int) $stat->fiscal_errors_24h,
+                    'last_order_at'     => $stat->last_order_at ? $stat->last_order_at->diffForHumans() : 'Brak danych',
+                    'aggregated_at'     => $stat->aggregated_at ? $stat->aggregated_at->format('Y-m-d H:i') : '—',
+                ];
+            })
+            ->sortByDesc('fiscal_errors_24h')
+            ->values();
+
+        $systemHealth = [
+            'php_version'          => PHP_VERSION,
+            'laravel_version'      => app()->version(),
+            'queue_driver'         => config('queue.default', 'sync'),
+            'cache_driver'         => config('cache.default', 'file'),
+            'app_env'              => config('app.env', 'production'),
+            'pending_jobs_count'   => $pendingJobsCount,
+            'failed_jobs_count'    => $failedJobs->count(),
+            'failed_jobs'          => $failedJobs,
+            'fiscal_alert_tenants' => $fiscalAlertTenants,
+            'last_aggregated_at'   => $lastAggregatedAt ? \Illuminate\Support\Carbon::parse($lastAggregatedAt)->format('Y-m-d H:i') : null,
+            'last_reminder_at'     => $lastReminderSentAt ? \Illuminate\Support\Carbon::parse($lastReminderSentAt)->format('Y-m-d H:i') : null,
+            'last_demo_reset_at'   => $lastDemoResetAt,
+            'demo_exists'          => Tenant::on('mysql')->where('id', 'demo')->exists(),
+            'archived_count'       => Tenant::on('mysql')->archived()->count(),
+        ];
+
         $allActiveTenants = Tenant::on('mysql')->active()->where('id', '!=', 'demo')->get();
         $paidTenants = $allActiveTenants->where('subscription_status', 'active');
 
@@ -282,8 +361,6 @@ class CentralAdminController extends Controller
         $totalFiscalErrors = (int) $prodStats->sum('fiscal_errors_24h');
         $atRiskCount = $prodStats->where('health_score', '<', 40)->count();
 
-        $lastAggregatedAt = TenantUsageStat::on('mysql')->max('aggregated_at');
-
         return Inertia::render('Central/Admin/Dashboard', [
             'tenants'          => $tenants,
             'modules'          => $modules,
@@ -291,6 +368,7 @@ class CentralAdminController extends Controller
             'emailTemplates'   => $emailTemplates,
             'reminderLogs'     => $reminderLogs,
             'auditLogs'        => $auditLogs,
+            'systemHealth'     => $systemHealth,
             'announcement'     => $announcement,
             'invoices'         => $invoices,
             'currentTab'       => $status,
@@ -308,6 +386,137 @@ class CentralAdminController extends Controller
                 'at_risk_tenants'      => $atRiskCount,
             ]
         ]);
+    }
+
+    /**
+     * Ponowienie pojedynczego nieudanego zadania z kolejki (failed_jobs)
+     */
+    public function retryFailedJob($id)
+    {
+        Artisan::call('queue:retry', ['id' => [(string) $id]]);
+
+        SuperAdminAuditLog::record(
+            'system.job_retried',
+            "Ponowiono nieudane zadanie w kolejce (ID: {$id})",
+            'queue',
+            (string) $id
+        );
+
+        return redirect()->back()->with('success', "Zadanie #{$id} zostało przywrócone do kolejki.");
+    }
+
+    /**
+     * Ponowienie wszystkich nieudanych zadań z kolejki
+     */
+    public function retryAllFailedJobs()
+    {
+        Artisan::call('queue:retry', ['id' => ['all']]);
+
+        SuperAdminAuditLog::record(
+            'system.jobs_retried_all',
+            'Ponowiono wszystkie nieudane zadania w kolejce (queue:retry all)',
+            'queue',
+            'all'
+        );
+
+        return redirect()->back()->with('success', 'Wszystkie nieudane zadania zostały przywrócone do kolejki.');
+    }
+
+    /**
+     * Usunięcie pojedynczego nieudanego zadania z kolejki
+     */
+    public function forgetFailedJob($id)
+    {
+        Artisan::call('queue:forget', ['id' => (string) $id]);
+
+        SuperAdminAuditLog::record(
+            'system.job_forgotten',
+            "Usunięto nieudane zadanie z kolejki (ID: {$id})",
+            'queue',
+            (string) $id
+        );
+
+        return redirect()->back()->with('success', "Nieudane zadanie #{$id} zostało usunięte.");
+    }
+
+    /**
+     * Wyczyszczenie całej tabeli nieudanych zadań (queue:flush)
+     */
+    public function flushFailedJobs()
+    {
+        Artisan::call('queue:flush');
+
+        SuperAdminAuditLog::record(
+            'system.jobs_flushed',
+            'Wyczyszczono wszystkie nieudane zadania z kolejki (queue:flush)',
+            'queue',
+            'flush'
+        );
+
+        return redirect()->back()->with('success', 'Lista nieudanych zadań została wyczyszczona.');
+    }
+
+    /**
+     * Ręczne uruchomienie czyszczenia przeterminowanych lokali w archiwum (> 60 dni)
+     */
+    public function runPurgeArchived()
+    {
+        Artisan::call('tenants:purge-archived');
+        $output = trim(Artisan::output());
+
+        SuperAdminAuditLog::record(
+            'system.purge_archived',
+            'Ręcznie uruchomiono czyszczenie przeterminowanego archiwum lokali',
+            'system',
+            'tenants:purge-archived',
+            ['output' => $output ?: 'OK']
+        );
+
+        return redirect()->back()->with('success', $output ?: 'Procedura czyszczenia archiwum została wykonana.');
+    }
+
+    /**
+     * Ręczne uruchomienie nocnej weryfikacji statusów subskrypcji (app:check-subscriptions)
+     */
+    public function runCheckSubscriptions()
+    {
+        Artisan::call('app:check-subscriptions');
+        $output = trim(Artisan::output());
+
+        SuperAdminAuditLog::record(
+            'system.check_subscriptions',
+            'Ręcznie uruchomiono weryfikację statusów subskrypcji (app:check-subscriptions)',
+            'system',
+            'app:check-subscriptions',
+            ['output' => $output ?: 'OK']
+        );
+
+        return redirect()->back()->with('success', $output ?: 'Weryfikacja statusów subskrypcji została wykonana.');
+    }
+
+    /**
+     * Ręczne zresetowanie lokalu demonstracyjnego (demo:reset)
+     */
+    public function runDemoReset()
+    {
+        Artisan::call('demo:reset');
+        $output = trim(Artisan::output());
+
+        try {
+            $logLine = '[' . now()->format('Y-m-d H:i:s') . '] [HQ Manual] ' . ($output ?: 'Demo reset completed') . PHP_EOL;
+            File::append(storage_path('logs/demo-reset.log'), $logLine);
+        } catch (\Throwable $e) {
+        }
+
+        SuperAdminAuditLog::record(
+            'system.demo_reset',
+            'Ręcznie zresetowano środowisko demonstracyjne (demo:reset)',
+            'system',
+            'demo:reset',
+            ['output' => $output ?: 'OK']
+        );
+
+        return redirect()->back()->with('success', $output ?: 'Środowisko demonstracyjne (demo) zostało pomyślnie zresetowane.');
     }
 
     /**

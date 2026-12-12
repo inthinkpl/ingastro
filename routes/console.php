@@ -21,6 +21,7 @@ Schedule::command('app:check-subscriptions')
     ->onOneServer()
     ->runInBackground();
 
+// Agregacja statystyk użycia wszystkich lokali dla Super Admin HQ
 Schedule::command('tenants:aggregate-stats')
     ->hourly()
     ->withoutOverlapping()
@@ -30,8 +31,3 @@ Schedule::command('tenants:aggregate-stats')
 Schedule::command('tenants:check-expiring-subscriptions')
     ->dailyAt('09:00')
     ->withoutOverlapping();
-
-// Nocna agregacja statystyk użycia wszystkich lokali dla Super Admin HQ
-Schedule::command('tenants:aggregate-stats')
-    ->dailyAt('02:00')
-    ->withoutOverlapping();    

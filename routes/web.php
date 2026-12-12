@@ -49,23 +49,32 @@ foreach ($centralDomains as $index => $domain) {
             }
 
             Route::middleware(['super_admin', 'throttle:60,1'])->group(function () use ($index) {
-                $dashRoute            = Route::get('/', [CentralAdminController::class, 'index']);
-                $refreshStatsRoute    = Route::post('/stats/refresh', [CentralAdminController::class, 'refreshStats']);
-                $announcementRoute    = Route::put('/announcement', [CentralAdminController::class, 'updateAnnouncement']);
-                $storeInvoiceRoute    = Route::post('/invoices', [CentralAdminController::class, 'issueManualInvoice']);
-                $downloadInvoiceRoute = Route::get('/invoices/{invoice}/download', [CentralAdminController::class, 'downloadInvoice']);
-                $storeRoute           = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
-                $broadcastEmailRoute  = Route::post('/tenants/broadcast-email', [CentralAdminController::class, 'broadcastEmail']);
-                $updateRoute          = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
-                $impersonateRoute     = Route::post('/tenants/{id}/impersonate', [CentralAdminController::class, 'impersonateTenant']);
-                $extendRoute          = Route::post('/tenants/{id}/extend', [CentralAdminController::class, 'extendSubscription']);
-                $archiveRoute         = Route::put('/tenants/{tenant}/archive', [CentralAdminController::class, 'archiveTenant']);
-                $restoreRoute         = Route::put('/tenants/{id}/restore', [CentralAdminController::class, 'restoreTenant']);
-                $forceDeleteRoute     = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
-                $updateModuleRoute    = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
-                $updateEmailRoute     = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
-                $testEmailRoute       = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
-                $runRemindersRoute    = Route::post('/reminders/run', [CentralAdminController::class, 'runExpirationCheck']);
+                $dashRoute               = Route::get('/', [CentralAdminController::class, 'index']);
+                $refreshStatsRoute       = Route::post('/stats/refresh', [CentralAdminController::class, 'refreshStats']);
+                $announcementRoute       = Route::put('/announcement', [CentralAdminController::class, 'updateAnnouncement']);
+                $storeInvoiceRoute       = Route::post('/invoices', [CentralAdminController::class, 'issueManualInvoice']);
+                $downloadInvoiceRoute    = Route::get('/invoices/{invoice}/download', [CentralAdminController::class, 'downloadInvoice']);
+                $storeRoute              = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
+                $broadcastEmailRoute     = Route::post('/tenants/broadcast-email', [CentralAdminController::class, 'broadcastEmail']);
+                $updateRoute             = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
+                $impersonateRoute        = Route::post('/tenants/{id}/impersonate', [CentralAdminController::class, 'impersonateTenant']);
+                $extendRoute             = Route::post('/tenants/{id}/extend', [CentralAdminController::class, 'extendSubscription']);
+                $archiveRoute            = Route::put('/tenants/{tenant}/archive', [CentralAdminController::class, 'archiveTenant']);
+                $restoreRoute            = Route::put('/tenants/{id}/restore', [CentralAdminController::class, 'restoreTenant']);
+                $forceDeleteRoute        = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
+                $updateModuleRoute       = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
+                $updateEmailRoute        = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
+                $testEmailRoute          = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
+                $runRemindersRoute       = Route::post('/reminders/run', [CentralAdminController::class, 'runExpirationCheck']);
+
+                // Etap 9: System, Kolejki & CRON
+                $retryJobRoute           = Route::post('/system/jobs/{id}/retry', [CentralAdminController::class, 'retryFailedJob']);
+                $retryAllJobsRoute       = Route::post('/system/jobs/retry-all', [CentralAdminController::class, 'retryAllFailedJobs']);
+                $forgetJobRoute          = Route::delete('/system/jobs/{id}', [CentralAdminController::class, 'forgetFailedJob']);
+                $flushJobsRoute          = Route::delete('/system/jobs-flush', [CentralAdminController::class, 'flushFailedJobs']);
+                $purgeArchivedRoute      = Route::post('/system/purge-archived', [CentralAdminController::class, 'runPurgeArchived']);
+                $checkSubscriptionsRoute = Route::post('/system/check-subscriptions', [CentralAdminController::class, 'runCheckSubscriptions']);
+                $resetDemoRoute          = Route::post('/system/reset-demo', [CentralAdminController::class, 'runDemoReset']);
 
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
@@ -85,6 +94,13 @@ foreach ($centralDomains as $index => $domain) {
                     $updateEmailRoute->name('central.admin.email-templates.update');
                     $testEmailRoute->name('central.admin.email-templates.test');
                     $runRemindersRoute->name('central.admin.reminders.run');
+                    $retryJobRoute->name('central.admin.system.retry_job');
+                    $retryAllJobsRoute->name('central.admin.system.retry_all_jobs');
+                    $forgetJobRoute->name('central.admin.system.forget_job');
+                    $flushJobsRoute->name('central.admin.system.flush_jobs');
+                    $purgeArchivedRoute->name('central.admin.system.purge_archived');
+                    $checkSubscriptionsRoute->name('central.admin.system.check_subscriptions');
+                    $resetDemoRoute->name('central.admin.system.reset_demo');
                 }
             });
         });
