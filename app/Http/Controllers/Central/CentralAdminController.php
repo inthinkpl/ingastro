@@ -9,6 +9,7 @@ use App\Models\SystemModule;
 use App\Models\EmailTemplate;
 use App\Models\GlobalAnnouncement;
 use App\Models\SubscriptionInvoice;
+use App\Models\SubscriptionCoupon;
 use App\Models\SuperAdminAuditLog;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
@@ -34,7 +35,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami, komunikatami, audytem i stanem systemu
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami, kuponami, komunikatami, audytem i stanem systemu
      */
     public function index(Request $request)
     {
@@ -200,6 +201,36 @@ class CentralAdminController extends Controller
                 ];
             })
             ->values();
+
+        // Etap 10: Kody rabatowe i promocje subskrypcyjne
+        $coupons = collect();
+        try {
+            $coupons = SubscriptionCoupon::on('mysql')
+                ->orderByDesc('is_active')
+                ->orderByDesc('id')
+                ->get()
+                ->map(function ($coupon) {
+                    return [
+                        'id'                 => $coupon->id,
+                        'code'               => $coupon->code,
+                        'name'               => $coupon->name,
+                        'discount_type'      => $coupon->discount_type,
+                        'discount_value'     => (float) $coupon->discount_value,
+                        'duration_months'    => $coupon->duration_months,
+                        'max_uses'           => $coupon->max_uses,
+                        'used_count'         => (int) $coupon->used_count,
+                        'applicable_modules' => $coupon->applicable_modules ?? [],
+                        'valid_from'         => $coupon->valid_from ? $coupon->valid_from->format('Y-m-d') : '',
+                        'valid_until'        => $coupon->valid_until ? $coupon->valid_until->format('Y-m-d') : '',
+                        'is_active'          => (bool) $coupon->is_active,
+                        'is_currently_valid' => $coupon->isValid(),
+                        'created_at'         => $coupon->created_at ? $coupon->created_at->format('Y-m-d') : '—',
+                    ];
+                })
+                ->values();
+        } catch (\Throwable $e) {
+            // Tabela subscription_coupons może jeszcze nie istnieć przed migracją Etapu 10
+        }
 
         $reminderLogs = DB::connection('mysql')
             ->table('subscription_reminder_logs')
@@ -371,6 +402,7 @@ class CentralAdminController extends Controller
             'systemHealth'     => $systemHealth,
             'announcement'     => $announcement,
             'invoices'         => $invoices,
+            'coupons'          => $coupons,
             'currentTab'       => $status,
             'lastAggregatedAt' => $lastAggregatedAt ? \Illuminate\Support\Carbon::parse($lastAggregatedAt)->format('Y-m-d H:i') : null,
             'stats'            => [
@@ -386,6 +418,184 @@ class CentralAdminController extends Controller
                 'at_risk_tenants'      => $atRiskCount,
             ]
         ]);
+    }
+
+    /**
+     * Etap 10: Utworzenie nowego kodu rabatowego / promocji subskrypcyjnej
+     */
+    public function storeCoupon(Request $request)
+    {
+        $request->merge([
+            'code' => mb_strtoupper(trim((string) $request->input('code'))),
+        ]);
+
+        $validated = $request->validate([
+            'code'                 => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique('mysql.subscription_coupons', 'code')],
+            'name'                 => ['required', 'string', 'max:150'],
+            'discount_type'        => ['required', 'in:percent,fixed'],
+            'discount_value'       => ['required', 'numeric', 'min:0.01'],
+            'duration_months'      => ['nullable', 'integer', 'min:1', 'max:60'],
+            'max_uses'             => ['nullable', 'integer', 'min:1'],
+            'applicable_modules'   => ['nullable', 'array'],
+            'applicable_modules.*' => ['string', 'max:50'],
+            'valid_from'           => ['nullable', 'date'],
+            'valid_until'          => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'is_active'            => ['boolean'],
+        ]);
+
+        if ($validated['discount_type'] === 'percent' && (float) $validated['discount_value'] > 100) {
+            return redirect()->back()->withErrors(['discount_value' => 'Rabat procentowy nie może przekraczać 100%.']);
+        }
+
+        $coupon = SubscriptionCoupon::on('mysql')->create([
+            'code'               => $validated['code'],
+            'name'               => $validated['name'],
+            'discount_type'      => $validated['discount_type'],
+            'discount_value'     => $validated['discount_value'],
+            'duration_months'    => $validated['duration_months'] ?? null,
+            'max_uses'           => $validated['max_uses'] ?? null,
+            'used_count'         => 0,
+            'applicable_modules' => !empty($validated['applicable_modules']) ? array_values($validated['applicable_modules']) : null,
+            'valid_from'         => $validated['valid_from'] ?: null,
+            'valid_until'        => $validated['valid_until'] ?: null,
+            'is_active'          => $request->boolean('is_active', true),
+        ]);
+
+        $discountLabel = $coupon->discount_type === 'percent'
+            ? "{$coupon->discount_value}%"
+            : "{$coupon->discount_value} PLN";
+
+        SuperAdminAuditLog::record(
+            'coupon.created',
+            "Utworzono kod rabatowy {$coupon->code} ({$coupon->name}, zniżka: {$discountLabel})",
+            'coupon',
+            $coupon->code,
+            [
+                'code'            => $coupon->code,
+                'name'            => $coupon->name,
+                'discount_type'   => $coupon->discount_type,
+                'discount_value'  => (float) $coupon->discount_value,
+                'duration_months' => $coupon->duration_months,
+                'max_uses'        => $coupon->max_uses,
+                'valid_from'      => $validated['valid_from'] ?: null,
+                'valid_until'     => $validated['valid_until'] ?: null,
+            ]
+        );
+
+        return redirect()->back()->with('success', "Kod rabatowy {$coupon->code} został utworzony.");
+    }
+
+    /**
+     * Etap 10: Aktualizacja istniejącego kodu rabatowego
+     */
+    public function updateCoupon(Request $request, $id)
+    {
+        $coupon = SubscriptionCoupon::on('mysql')->findOrFail($id);
+
+        $request->merge([
+            'code' => mb_strtoupper(trim((string) $request->input('code'))),
+        ]);
+
+        $validated = $request->validate([
+            'code'                 => ['required', 'string', 'max:50', 'alpha_dash', Rule::unique('mysql.subscription_coupons', 'code')->ignore($coupon->id)],
+            'name'                 => ['required', 'string', 'max:150'],
+            'discount_type'        => ['required', 'in:percent,fixed'],
+            'discount_value'       => ['required', 'numeric', 'min:0.01'],
+            'duration_months'      => ['nullable', 'integer', 'min:1', 'max:60'],
+            'max_uses'             => ['nullable', 'integer', 'min:1'],
+            'applicable_modules'   => ['nullable', 'array'],
+            'applicable_modules.*' => ['string', 'max:50'],
+            'valid_from'           => ['nullable', 'date'],
+            'valid_until'          => ['nullable', 'date', 'after_or_equal:valid_from'],
+            'is_active'            => ['boolean'],
+        ]);
+
+        if ($validated['discount_type'] === 'percent' && (float) $validated['discount_value'] > 100) {
+            return redirect()->back()->withErrors(['discount_value' => 'Rabat procentowy nie może przekraczać 100%.']);
+        }
+
+        $before = [
+            'code'           => $coupon->code,
+            'discount_type'  => $coupon->discount_type,
+            'discount_value' => (float) $coupon->discount_value,
+            'max_uses'       => $coupon->max_uses,
+            'is_active'      => (bool) $coupon->is_active,
+        ];
+
+        $coupon->update([
+            'code'               => $validated['code'],
+            'name'               => $validated['name'],
+            'discount_type'      => $validated['discount_type'],
+            'discount_value'     => $validated['discount_value'],
+            'duration_months'    => $validated['duration_months'] ?? null,
+            'max_uses'           => $validated['max_uses'] ?? null,
+            'applicable_modules' => !empty($validated['applicable_modules']) ? array_values($validated['applicable_modules']) : null,
+            'valid_from'         => $validated['valid_from'] ?: null,
+            'valid_until'        => $validated['valid_until'] ?: null,
+            'is_active'          => $request->boolean('is_active', true),
+        ]);
+
+        SuperAdminAuditLog::record(
+            'coupon.updated',
+            "Zaktualizowano kod rabatowy {$coupon->code} ({$coupon->name})",
+            'coupon',
+            $coupon->code,
+            [
+                'before' => $before,
+                'after'  => [
+                    'code'           => $coupon->code,
+                    'discount_type'  => $coupon->discount_type,
+                    'discount_value' => (float) $coupon->discount_value,
+                    'max_uses'       => $coupon->max_uses,
+                    'is_active'      => (bool) $coupon->is_active,
+                ],
+            ]
+        );
+
+        return redirect()->back()->with('success', "Kod rabatowy {$coupon->code} został zaktualizowany.");
+    }
+
+    /**
+     * Etap 10: Szybkie włączenie / wyłączenie kodu rabatowego
+     */
+    public function toggleCoupon($id)
+    {
+        $coupon = SubscriptionCoupon::on('mysql')->findOrFail($id);
+        $newState = !$coupon->is_active;
+
+        $coupon->update(['is_active' => $newState]);
+
+        SuperAdminAuditLog::record(
+            'coupon.toggled',
+            ($newState ? 'Aktywowano' : 'Dezaktywowano') . " kod rabatowy {$coupon->code}",
+            'coupon',
+            $coupon->code,
+            ['is_active' => $newState]
+        );
+
+        return redirect()->back()->with('success', "Kod {$coupon->code} został " . ($newState ? 'aktywowany' : 'dezaktywowany') . '.');
+    }
+
+    /**
+     * Etap 10: Usunięcie kodu rabatowego
+     */
+    public function destroyCoupon($id)
+    {
+        $coupon = SubscriptionCoupon::on('mysql')->findOrFail($id);
+        $code = $coupon->code;
+        $usedCount = $coupon->used_count;
+
+        $coupon->delete();
+
+        SuperAdminAuditLog::record(
+            'coupon.deleted',
+            "Usunięto kod rabatowy {$code} (liczba wcześniejszych użyć: {$usedCount})",
+            'coupon',
+            $code,
+            ['used_count' => $usedCount]
+        );
+
+        return redirect()->back()->with('success', "Kod rabatowy {$code} został usunięty.");
     }
 
     /**

@@ -15,6 +15,7 @@ import AnnouncementTab from './Partials/AnnouncementTab.vue';
 import InvoicesTab from './Partials/InvoicesTab.vue';
 import AuditLogsTab from './Partials/AuditLogsTab.vue';
 import SystemHealthTab from './Partials/SystemHealthTab.vue';
+import CouponsTab from './Partials/CouponsTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -26,6 +27,7 @@ const props = defineProps({
     systemHealth: Object,
     announcement: Object,
     invoices: Array,
+    coupons: Array,
     stats: Object,
     lastAggregatedAt: String,
     currentTab: {
@@ -175,29 +177,33 @@ const formatCurrency = (val) => {
             </div>
 
             <!-- ZAKŁADKI NAWIGACJI GŁÓWNEJ -->
-            <div class="flex items-center space-x-2 border-b border-slate-200 pt-2 overflow-x-auto">
-                <button @click="activeTab = 'tenants'" :class="['px-5 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'tenants' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+            <div class="flex items-center space-x-1.5 border-b border-slate-200 pt-2 overflow-x-auto">
+                <button @click="activeTab = 'tenants'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'tenants' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Lokale & Telemetria
                 </button>
-                <button @click="activeTab = 'modules'" :class="['px-5 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'modules' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
-                    Moduły, Cennik & MRR
+                <button @click="activeTab = 'modules'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'modules' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    Moduły & MRR
                 </button>
-                <button @click="activeTab = 'invoices'" :class="['px-5 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-2', activeTab === 'invoices' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                <button @click="activeTab = 'coupons'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'coupons' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    <span>Kody Rabatowe</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ coupons?.length || 0 }}</span>
+                </button>
+                <button @click="activeTab = 'invoices'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'invoices' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     <span>Faktury VAT</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ invoices?.length || 0 }}</span>
                 </button>
-                <button @click="activeTab = 'emails'" :class="['px-5 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'emails' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
-                    Powiadomienia E-mail
+                <button @click="activeTab = 'emails'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'emails' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    Powiadomienia
                 </button>
-                <button @click="activeTab = 'announcement'" :class="['px-5 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-2', activeTab === 'announcement' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
-                    <span>Komunikat Globalny</span>
+                <button @click="activeTab = 'announcement'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'announcement' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    <span>Komunikat</span>
                     <span v-if="announcement?.is_active" class="h-2 w-2 rounded-full bg-emerald-500"></span>
                 </button>
-                <button @click="activeTab = 'audit'" :class="['px-5 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-2', activeTab === 'audit' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
-                    <span>Dziennik Audytu</span>
+                <button @click="activeTab = 'audit'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'audit' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    <span>Audyt</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ auditLogs?.length || 0 }}</span>
                 </button>
-                <button @click="activeTab = 'system'" :class="['px-5 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-2', activeTab === 'system' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                <button @click="activeTab = 'system'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'system' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     <span>System & Kolejki</span>
                     <span
                         v-if="(systemHealth?.failed_jobs_count || 0) > 0"
@@ -233,33 +239,40 @@ const formatCurrency = (val) => {
                 :total-mrr="stats.monthly_mrr"
             />
 
-            <!-- ZAKŁADKA 3: REJESTR FAKTUR VAT -->
+            <!-- ZAKŁADKA 3: KODY RABATOWE & PROMOCJE -->
+            <CouponsTab
+                v-if="activeTab === 'coupons'"
+                :coupons="coupons"
+                :modules="modules"
+            />
+
+            <!-- ZAKŁADKA 4: REJESTR FAKTUR VAT -->
             <InvoicesTab
                 v-if="activeTab === 'invoices'"
                 :invoices="invoices"
                 :tenants="tenants"
             />
 
-            <!-- ZAKŁADKA 4: POWIADOMIENIA E-MAIL -->
+            <!-- ZAKŁADKA 5: POWIADOMIENIA E-MAIL -->
             <EmailTemplatesTab
                 v-if="activeTab === 'emails'"
                 :email-templates="emailTemplates"
                 :reminder-logs="reminderLogs"
             />
 
-            <!-- ZAKŁADKA 5: KOMUNIKAT GLOBALNY -->
+            <!-- ZAKŁADKA 6: KOMUNIKAT GLOBALNY -->
             <AnnouncementTab
                 v-if="activeTab === 'announcement'"
                 :announcement="announcement"
             />
 
-            <!-- ZAKŁADKA 6: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 7: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 7: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 8: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"

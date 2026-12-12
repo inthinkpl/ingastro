@@ -76,6 +76,12 @@ foreach ($centralDomains as $index => $domain) {
                 $checkSubscriptionsRoute = Route::post('/system/check-subscriptions', [CentralAdminController::class, 'runCheckSubscriptions']);
                 $resetDemoRoute          = Route::post('/system/reset-demo', [CentralAdminController::class, 'runDemoReset']);
 
+                // Etap 10: Kody Rabatowe i Promocje Subskrypcyjne
+                $storeCouponRoute        = Route::post('/coupons', [CentralAdminController::class, 'storeCoupon']);
+                $updateCouponRoute       = Route::put('/coupons/{id}', [CentralAdminController::class, 'updateCoupon']);
+                $toggleCouponRoute       = Route::patch('/coupons/{id}/toggle', [CentralAdminController::class, 'toggleCoupon']);
+                $destroyCouponRoute      = Route::delete('/coupons/{id}', [CentralAdminController::class, 'destroyCoupon']);
+
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
                     $refreshStatsRoute->name('central.admin.stats.refresh');
@@ -101,6 +107,10 @@ foreach ($centralDomains as $index => $domain) {
                     $purgeArchivedRoute->name('central.admin.system.purge_archived');
                     $checkSubscriptionsRoute->name('central.admin.system.check_subscriptions');
                     $resetDemoRoute->name('central.admin.system.reset_demo');
+                    $storeCouponRoute->name('central.admin.coupons.store');
+                    $updateCouponRoute->name('central.admin.coupons.update');
+                    $toggleCouponRoute->name('central.admin.coupons.toggle');
+                    $destroyCouponRoute->name('central.admin.coupons.destroy');
                 }
             });
         });
