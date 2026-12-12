@@ -55,6 +55,7 @@ foreach ($centralDomains as $index => $domain) {
                 $storeInvoiceRoute    = Route::post('/invoices', [CentralAdminController::class, 'issueManualInvoice']);
                 $downloadInvoiceRoute = Route::get('/invoices/{invoice}/download', [CentralAdminController::class, 'downloadInvoice']);
                 $storeRoute           = Route::post('/tenants', [CentralAdminController::class, 'storeTenant']);
+                $broadcastEmailRoute  = Route::post('/tenants/broadcast-email', [CentralAdminController::class, 'broadcastEmail']);
                 $updateRoute          = Route::put('/tenants/{tenant}/subscription', [CentralAdminController::class, 'updateTenantSubscription']);
                 $impersonateRoute     = Route::post('/tenants/{id}/impersonate', [CentralAdminController::class, 'impersonateTenant']);
                 $extendRoute          = Route::post('/tenants/{id}/extend', [CentralAdminController::class, 'extendSubscription']);
@@ -64,6 +65,7 @@ foreach ($centralDomains as $index => $domain) {
                 $updateModuleRoute    = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
                 $updateEmailRoute     = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
                 $testEmailRoute       = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
+                $runRemindersRoute    = Route::post('/reminders/run', [CentralAdminController::class, 'runExpirationCheck']);
 
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
@@ -72,6 +74,7 @@ foreach ($centralDomains as $index => $domain) {
                     $storeInvoiceRoute->name('central.admin.invoices.store');
                     $downloadInvoiceRoute->name('central.admin.invoices.download');
                     $storeRoute->name('central.admin.tenants.store');
+                    $broadcastEmailRoute->name('central.admin.tenants.broadcast_email');
                     $updateRoute->name('central.admin.tenants.subscription.update');
                     $impersonateRoute->name('central.admin.tenants.impersonate');
                     $extendRoute->name('central.admin.tenants.extend');
@@ -81,6 +84,7 @@ foreach ($centralDomains as $index => $domain) {
                     $updateModuleRoute->name('central.admin.modules.update');
                     $updateEmailRoute->name('central.admin.email-templates.update');
                     $testEmailRoute->name('central.admin.email-templates.test');
+                    $runRemindersRoute->name('central.admin.reminders.run');
                 }
             });
         });

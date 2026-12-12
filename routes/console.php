@@ -25,3 +25,13 @@ Schedule::command('tenants:aggregate-stats')
     ->hourly()
     ->withoutOverlapping()
     ->runInBackground();
+
+// Codzienne sprawdzanie wygasających subskrypcji i wysyłka przypomnień (7, 3, 1 dzień przed końcem)
+Schedule::command('tenants:check-expiring-subscriptions')
+    ->dailyAt('09:00')
+    ->withoutOverlapping();
+
+// Nocna agregacja statystyk użycia wszystkich lokali dla Super Admin HQ
+Schedule::command('tenants:aggregate-stats')
+    ->dailyAt('02:00')
+    ->withoutOverlapping();    

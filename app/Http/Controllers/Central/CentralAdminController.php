@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
@@ -198,6 +199,25 @@ class CentralAdminController extends Controller
             })
             ->values();
 
+        $reminderLogs = DB::connection('mysql')
+            ->table('subscription_reminder_logs')
+            ->orderByDesc('created_at')
+            ->limit(100)
+            ->get()
+            ->map(function ($log) {
+                return [
+                    'id'              => $log->id,
+                    'tenant_id'       => $log->tenant_id,
+                    'reminder_type'   => $log->reminder_type,
+                    'target_end_date' => $log->target_end_date,
+                    'sent_to_email'   => $log->sent_to_email,
+                    'sent_at'         => $log->created_at
+                        ? \Illuminate\Support\Carbon::parse($log->created_at)->format('Y-m-d H:i')
+                        : '—',
+                ];
+            })
+            ->values();
+
         $allActiveTenants = Tenant::on('mysql')->active()->where('id', '!=', 'demo')->get();
         $paidTenants = $allActiveTenants->where('subscription_status', 'active');
 
@@ -244,6 +264,7 @@ class CentralAdminController extends Controller
             'modules'          => $modules,
             'moduleBreakdown'  => $moduleBreakdown,
             'emailTemplates'   => $emailTemplates,
+            'reminderLogs'     => $reminderLogs,
             'announcement'     => $announcement,
             'invoices'         => $invoices,
             'currentTab'       => $status,
@@ -264,6 +285,161 @@ class CentralAdminController extends Controller
     }
 
     /**
+     * Masowa wysyłka wiadomości e-mail (mailing) do wybranych lub posegmentowanych lokali
+     */
+    public function broadcastEmail(Request $request)
+    {
+        $validated = $request->validate([
+            'recipient_mode' => ['required', 'in:all_active,paid,trial,at_risk,selected'],
+            'selected_ids'   => ['nullable', 'array'],
+            'selected_ids.*' => ['string'],
+            'subject'        => ['required', 'string', 'max:255'],
+            'body'           => ['required', 'string', 'max:20000'],
+            'is_test'        => ['boolean'],
+            'test_email'     => ['nullable', 'required_if:is_test,true', 'email', 'max:255'],
+        ]);
+
+        $renderContent = function (string $template, array $vars): string {
+            foreach ($vars as $key => $value) {
+                $template = str_replace('{{' . $key . '}}', (string) $value, $template);
+            }
+            return $template;
+        };
+
+        $formatHtmlBody = function (string $rawBody): string {
+            if ($rawBody === strip_tags($rawBody)) {
+                return '<div style="font-family: sans-serif; font-size: 14px; line-height: 1.6; color: #1e293b;">'
+                    . nl2br(e($rawBody))
+                    . '</div>';
+            }
+            return $rawBody;
+        };
+
+        if ($request->boolean('is_test')) {
+            $sampleVars = [
+                'admin_name'      => 'Jan Kowalski (Test)',
+                'restaurant_name' => 'Przykładowa Restauracja',
+                'company_name'    => 'Restauracja Testowa Sp. z o.o.',
+                'nip'             => '1234567890',
+                'login_url'       => config('app.url') . '/login',
+                'expires_at'      => now()->addDays(14)->format('d.m.Y'),
+            ];
+
+            $finalSubject = '[TEST] ' . $renderContent($validated['subject'], $sampleVars);
+            $finalHtml    = $formatHtmlBody($renderContent($validated['body'], $sampleVars));
+
+            Mail::html($finalHtml, function ($message) use ($validated, $finalSubject) {
+                $message->to($validated['test_email'])->subject($finalSubject);
+            });
+
+            return redirect()->back()->with('success', "Wiadomość testowa została wysłana na adres {$validated['test_email']}.");
+        }
+
+        $query = Tenant::on('mysql')
+            ->with('domains')
+            ->active()
+            ->where('id', '!=', 'demo');
+
+        $mode = $validated['recipient_mode'];
+
+        if ($mode === 'paid') {
+            $query->where('subscription_status', 'active');
+        } elseif ($mode === 'trial') {
+            $query->whereIn('subscription_status', ['trialing', 'on_trial']);
+        } elseif ($mode === 'at_risk') {
+            $atRiskIds = TenantUsageStat::on('mysql')
+                ->where('health_score', '<', 40)
+                ->pluck('tenant_id')
+                ->toArray();
+            $query->whereIn('id', $atRiskIds);
+        } elseif ($mode === 'selected') {
+            $ids = $validated['selected_ids'] ?? [];
+            if (empty($ids)) {
+                return redirect()->back()->with('error', 'Nie zaznaczono żadnego lokalu do wysyłki.');
+            }
+            $query->whereIn('id', $ids);
+        }
+
+        $tenants = $query->get();
+        $scheme = parse_url(config('app.url'), PHP_URL_SCHEME) ?: 'https';
+
+        $sentCount = 0;
+        $skippedCount = 0;
+
+        foreach ($tenants as $tenant) {
+            $contact = [
+                'admin_name'      => 'Właściciel',
+                'restaurant_name' => $tenant->company_name ?: (string) $tenant->id,
+                'email'           => null,
+            ];
+
+            try {
+                $tenant->run(function () use (&$contact) {
+                    $admin = \App\Models\User::where('role', 'admin')->first();
+                    if ($admin) {
+                        $contact['admin_name'] = $admin->name;
+                        $contact['email']      = $admin->email;
+                    }
+                    $name = DB::table('system_settings')->where('key', 'restaurant_name')->value('value');
+                    if ($name) {
+                        $contact['restaurant_name'] = $name;
+                    }
+                });
+            } catch (\Throwable $e) {
+            }
+
+            if (empty($contact['email'])) {
+                $skippedCount++;
+                continue;
+            }
+
+            $domain = $tenant->domains->first()?->domain;
+            $expiresAt = $tenant->subscription_ends_at
+                ? \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)->format('d.m.Y')
+                : 'bezterminowo';
+
+            $vars = [
+                'admin_name'      => $contact['admin_name'],
+                'restaurant_name' => $contact['restaurant_name'],
+                'company_name'    => $tenant->company_name ?? $contact['restaurant_name'],
+                'nip'             => $tenant->nip ?? '—',
+                'login_url'       => $domain ? "{$scheme}://{$domain}/login" : config('app.url'),
+                'expires_at'      => $expiresAt,
+            ];
+
+            $finalSubject = $renderContent($validated['subject'], $vars);
+            $finalHtml    = $formatHtmlBody($renderContent($validated['body'], $vars));
+
+            try {
+                Mail::html($finalHtml, function ($message) use ($contact, $finalSubject) {
+                    $message->to($contact['email'], $contact['admin_name'])->subject($finalSubject);
+                });
+                $sentCount++;
+            } catch (\Throwable $e) {
+                $skippedCount++;
+            }
+        }
+
+        $msg = "Mailing zakończony: wysłano {$sentCount} wiadomości.";
+        if ($skippedCount > 0) {
+            $msg .= " Pominięto (brak e-maila lub błąd): {$skippedCount}.";
+        }
+
+        return redirect()->back()->with('success', $msg);
+    }
+
+    /**
+     * Ręczne uruchomienie sprawdzania wygasających subskrypcji i wysyłki przypomnień
+     */
+    public function runExpirationCheck()
+    {
+        Artisan::call('tenants:check-expiring-subscriptions');
+        $output = trim(Artisan::output());
+
+        return redirect()->back()->with('success', $output ?: 'Sprawdzanie wygasających subskrypcji zostało wykonane.');
+    }
+
+    /**
      * Pobranie pliku PDF wybranej faktury VAT z poziomu Super Admin HQ
      */
     public function downloadInvoice($invoiceId)
@@ -271,23 +447,41 @@ class CentralAdminController extends Controller
         $invoice = SubscriptionInvoice::on('mysql')->findOrFail($invoiceId);
         $safeFilename = str_replace(['/', '\\'], '_', $invoice->number ?? "faktura_{$invoice->id}") . '.pdf';
 
+        // 1. Sprawdzenie ścieżki zapisanej bezpośrednio w rekordzie faktury
         if (!empty($invoice->pdf_path)) {
+            $normalizedPath = ltrim($invoice->pdf_path, '/');
+
             if (file_exists($invoice->pdf_path)) {
                 return response()->download($invoice->pdf_path, $safeFilename);
             }
-            if (Storage::disk('local')->exists($invoice->pdf_path)) {
-                return Storage::disk('local')->download($invoice->pdf_path, $safeFilename);
+            if (file_exists(storage_path($normalizedPath))) {
+                return response()->download(storage_path($normalizedPath), $safeFilename);
             }
-            if (Storage::disk('public')->exists($invoice->pdf_path)) {
-                return Storage::disk('public')->download($invoice->pdf_path, $safeFilename);
+            if (file_exists(storage_path('app/' . $normalizedPath))) {
+                return response()->download(storage_path('app/' . $normalizedPath), $safeFilename);
+            }
+            if (Storage::disk('local')->exists($normalizedPath)) {
+                return Storage::disk('local')->download($normalizedPath, $safeFilename);
+            }
+            if (Storage::disk('public')->exists($normalizedPath)) {
+                return Storage::disk('public')->download($normalizedPath, $safeFilename);
             }
         }
 
-        $defaultStoragePath = storage_path("app/invoices/{$safeFilename}");
-        if (file_exists($defaultStoragePath)) {
-            return response()->download($defaultStoragePath, $safeFilename);
+        // 2. Sprawdzenie standardowych katalogów storage (Laravel 10 / 11 / 12)
+        $candidatePaths = [
+            storage_path("app/invoices/{$safeFilename}"),
+            storage_path("app/private/invoices/{$safeFilename}"),
+            storage_path("app/public/invoices/{$safeFilename}"),
+        ];
+
+        foreach ($candidatePaths as $path) {
+            if (file_exists($path)) {
+                return response()->download($path, $safeFilename);
+            }
         }
 
+        // 3. Wygenerowanie PDF w locie przez InvoiceService (jeśli istnieje metoda)
         if (method_exists(InvoiceService::class, 'generatePdfForInvoice')) {
             $generatedPath = InvoiceService::generatePdfForInvoice($invoice);
             if ($generatedPath && file_exists($generatedPath)) {
@@ -295,7 +489,23 @@ class CentralAdminController extends Controller
             }
         }
 
-        return redirect()->back()->with('error', "Plik PDF dla faktury {$invoice->number} nie został odnaleziony na serwerze.");
+        // 4. Fallback: wygenerowanie PDF bezpośrednio przez DomPDF z widoku faktury (jeśli widok istnieje)
+        if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            $tenant = Tenant::on('mysql')->find($invoice->tenant_id);
+            $viewName = collect(['pdf.subscription-invoice', 'pdf.invoice', 'invoices.pdf'])
+                ->first(fn ($v) => view()->exists($v));
+
+            if ($viewName) {
+                $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView($viewName, [
+                    'invoice' => $invoice,
+                    'tenant'  => $tenant,
+                ]);
+
+                return $pdf->download($safeFilename);
+            }
+        }
+
+        return redirect()->back()->with('error', "Nie znaleziono pliku PDF dla faktury {$invoice->number} (sprawdź pdf_path w tabeli subscription_invoices lub metodę generowania w InvoiceService).");
     }
 
     /**

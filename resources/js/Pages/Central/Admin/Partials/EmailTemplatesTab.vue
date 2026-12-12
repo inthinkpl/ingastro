@@ -1,13 +1,19 @@
 <script setup>
 import { ref } from 'vue';
-import { useForm } from '@inertiajs/vue3';
+import { useForm, router } from '@inertiajs/vue3';
 import { Edit2, XCircle, Send } from 'lucide-vue-next';
 
 defineProps({
     emailTemplates: Array,
+    reminderLogs: {
+        type: Array,
+        default: () => [],
+    },
 });
 
 const isEditEmailModalOpen = ref(false);
+const isRunningCheck = ref(false);
+
 const editEmailForm = useForm({
     id: '',
     subject: '',
@@ -45,6 +51,16 @@ const sendTestEmail = () => {
         }
     });
 };
+
+const runExpirationCheckNow = () => {
+    isRunningCheck.value = true;
+    router.post(route('central.admin.reminders.run'), {}, {
+        preserveScroll: true,
+        onFinish: () => {
+            isRunningCheck.value = false;
+        },
+    });
+};
 </script>
 
 <template>
@@ -78,6 +94,74 @@ const sendTestEmail = () => {
                     </tr>
                 </tbody>
             </table>
+        </div>
+
+        <!-- REJESTR AUTOMATYCZNYCH PRZYPOMNIEŃ SUBSKRYPCYJNYCH (CRON) -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-sm font-black uppercase tracking-wider text-slate-900">
+                        Logi automatycznych przypomnień subskrypcyjnych (Cron)
+                    </h3>
+                    <p class="text-xs text-slate-500">
+                        Historia wysyłek na 7, 3 i 1 dzień przed końcem ważności oraz po wygaśnięciu konta
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    @click="runExpirationCheckNow"
+                    :disabled="isRunningCheck"
+                    class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-black uppercase tracking-wider transition shadow-sm cursor-pointer shrink-0 disabled:opacity-50"
+                >
+                    {{ isRunningCheck ? 'Sprawdzanie...' : 'Uruchom sprawdzanie teraz' }}
+                </button>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50/60 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                            <th class="py-3 px-5">Data wysyłki</th>
+                            <th class="py-3 px-4">Lokal (Tenant)</th>
+                            <th class="py-3 px-4">Typ powiadomienia</th>
+                            <th class="py-3 px-4">Data wygaśnięcia</th>
+                            <th class="py-3 px-5">Adres odbiorcy</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-xs">
+                        <tr v-if="!reminderLogs || reminderLogs.length === 0">
+                            <td colspan="5" class="py-8 text-center text-slate-400 font-bold uppercase tracking-wider">
+                                Brak zarejestrowanych wysyłek przypomnień
+                            </td>
+                        </tr>
+
+                        <tr v-for="log in reminderLogs" :key="log.id" class="hover:bg-slate-50">
+                            <td class="py-3 px-5 font-mono text-slate-600 whitespace-nowrap">{{ log.sent_at }}</td>
+                            <td class="py-3 px-4 font-mono font-bold text-amber-600">{{ log.tenant_id }}</td>
+                            <td class="py-3 px-4">
+                                <span
+                                    :class="{
+                                        'bg-red-100 text-red-800': log.reminder_type === 'expired',
+                                        'bg-amber-100 text-amber-800': log.reminder_type === '1_day',
+                                        'bg-blue-100 text-blue-800': log.reminder_type === '3_days',
+                                        'bg-slate-100 text-slate-700': log.reminder_type === '7_days',
+                                    }"
+                                    class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase"
+                                >
+                                    {{
+                                        log.reminder_type === 'expired' ? 'Wygasła' :
+                                        log.reminder_type === '1_day' ? '1 dzień przed' :
+                                        log.reminder_type === '3_days' ? '3 dni przed' : '7 dni przed'
+                                    }}
+                                </span>
+                            </td>
+                            <td class="py-3 px-4 font-mono text-slate-700">{{ log.target_end_date }}</td>
+                            <td class="py-3 px-5 font-mono text-slate-600">{{ log.sent_to_email }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 

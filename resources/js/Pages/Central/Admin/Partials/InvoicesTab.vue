@@ -301,7 +301,8 @@ const exportCsv = () => {
 
                             <td class="py-3.5 px-5 text-right whitespace-nowrap">
                                 <a
-                                    :href="route('central.admin.invoices.download', inv.id)"
+                                    :href="route('central.admin.invoices.download', inv.id, false)"
+                                    target="_blank"
                                     class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500 text-white hover:text-slate-950 text-[11px] font-bold uppercase tracking-wider transition"
                                 >
                                     <Download class="w-3.5 h-3.5" />

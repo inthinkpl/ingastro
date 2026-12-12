@@ -7,6 +7,7 @@ import {
 } from 'lucide-vue-next';
 
 import TenantsTab from './Partials/TenantsTab.vue';
+import TenantsCrmTools from './Partials/TenantsCrmTools.vue';
 import TenantModals from './Partials/TenantModals.vue';
 import ModulesTab from './Partials/ModulesTab.vue';
 import EmailTemplatesTab from './Partials/EmailTemplatesTab.vue';
@@ -18,6 +19,7 @@ const props = defineProps({
     modules: Array,
     moduleBreakdown: Array,
     emailTemplates: Array,
+    reminderLogs: Array,
     announcement: Object,
     invoices: Array,
     stats: Object,
@@ -59,6 +61,23 @@ const formatCurrency = (val) => {
     <div class="min-h-screen bg-slate-50 text-slate-800 font-sans p-6 lg:p-10">
         <div class="max-w-7xl mx-auto space-y-6">
 
+            <!-- KOMUNIKATY FLASH (SUKCES / BŁĄD) -->
+            <div
+                v-if="$page.props.flash?.success"
+                class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold flex items-center space-x-2"
+            >
+                <CheckCircle2 class="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{{ $page.props.flash.success }}</span>
+            </div>
+
+            <div
+                v-if="$page.props.flash?.error"
+                class="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-800 text-xs font-bold flex items-center space-x-2"
+            >
+                <AlertTriangle class="w-4 h-4 text-red-600 shrink-0" />
+                <span>{{ $page.props.flash.error }}</span>
+            </div>
+            
             <!-- NAGŁÓWEK HQ -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div class="flex items-center space-x-3">
@@ -173,15 +192,21 @@ const formatCurrency = (val) => {
             </div>
 
             <!-- ZAKŁADKA 1: LOKALE & TELEMETRIA -->
-            <TenantsTab
-                v-if="activeTab === 'tenants'"
-                :tenants="tenants"
-                :modules="modules"
-                :stats="stats"
-                :current-tab="currentTab"
-                @open-create="isCreateTenantModalOpen = true"
-                @open-edit="(tenant) => editingTenant = tenant"
-            />
+            <div v-if="activeTab === 'tenants'" class="space-y-4">
+                <TenantsCrmTools
+                    :tenants="tenants"
+                    :current-tab="currentTab"
+                />
+
+                <TenantsTab
+                    :tenants="tenants"
+                    :modules="modules"
+                    :stats="stats"
+                    :current-tab="currentTab"
+                    @open-create="isCreateTenantModalOpen = true"
+                    @open-edit="(tenant) => editingTenant = tenant"
+                />
+            </div>
 
             <!-- ZAKŁADKA 2: MODUŁY, CENNIK & MRR -->
             <ModulesTab
@@ -202,6 +227,7 @@ const formatCurrency = (val) => {
             <EmailTemplatesTab
                 v-if="activeTab === 'emails'"
                 :email-templates="emailTemplates"
+                :reminder-logs="reminderLogs"
             />
 
             <!-- ZAKŁADKA 5: KOMUNIKAT GLOBALNY -->
