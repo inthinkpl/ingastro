@@ -11,6 +11,7 @@ import TenantModals from './Partials/TenantModals.vue';
 import ModulesTab from './Partials/ModulesTab.vue';
 import EmailTemplatesTab from './Partials/EmailTemplatesTab.vue';
 import AnnouncementTab from './Partials/AnnouncementTab.vue';
+import InvoicesTab from './Partials/InvoicesTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -18,6 +19,7 @@ const props = defineProps({
     moduleBreakdown: Array,
     emailTemplates: Array,
     announcement: Object,
+    invoices: Array,
     stats: Object,
     lastAggregatedAt: String,
     currentTab: {
@@ -157,6 +159,10 @@ const formatCurrency = (val) => {
                 <button @click="activeTab = 'modules'" :class="['px-6 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'modules' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Moduły, Cennik & MRR
                 </button>
+                <button @click="activeTab = 'invoices'" :class="['px-6 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-2', activeTab === 'invoices' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    <span>Faktury VAT</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ invoices?.length || 0 }}</span>
+                </button>
                 <button @click="activeTab = 'emails'" :class="['px-6 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'emails' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Powiadomienia E-mail
                 </button>
@@ -185,13 +191,20 @@ const formatCurrency = (val) => {
                 :total-mrr="stats.monthly_mrr"
             />
 
-            <!-- ZAKŁADKA 3: POWIADOMIENIA E-MAIL -->
+            <!-- ZAKŁADKA 3: REJESTR FAKTUR VAT -->
+            <InvoicesTab
+                v-if="activeTab === 'invoices'"
+                :invoices="invoices"
+                :tenants="tenants"
+            />
+
+            <!-- ZAKŁADKA 4: POWIADOMIENIA E-MAIL -->
             <EmailTemplatesTab
                 v-if="activeTab === 'emails'"
                 :email-templates="emailTemplates"
             />
 
-            <!-- ZAKŁADKA 4: KOMUNIKAT GLOBALNY -->
+            <!-- ZAKŁADKA 5: KOMUNIKAT GLOBALNY -->
             <AnnouncementTab
                 v-if="activeTab === 'announcement'"
                 :announcement="announcement"

@@ -8,6 +8,7 @@ use App\Models\TenantUsageStat;
 use App\Models\SystemModule;
 use App\Models\EmailTemplate;
 use App\Models\GlobalAnnouncement;
+use App\Models\SubscriptionInvoice;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
 use Illuminate\Http\Request;
@@ -17,6 +18,7 @@ use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 
 class CentralAdminController extends Controller
@@ -29,7 +31,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami i komunikatami
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami i komunikatami
      */
     public function index(Request $request)
     {
@@ -167,6 +169,35 @@ class CentralAdminController extends Controller
             ];
         });
 
+        $allTenantsMap = Tenant::on('mysql')->get()->keyBy('id');
+
+        $invoices = SubscriptionInvoice::on('mysql')
+            ->orderByDesc('created_at')
+            ->limit(250)
+            ->get()
+            ->map(function ($inv) use ($allTenantsMap) {
+                $t = $allTenantsMap->get((string) $inv->tenant_id);
+                $gross = (float) ($inv->amount_gross ?? $inv->amount ?? 0);
+                $net   = (float) ($inv->amount_net ?? round($gross / 1.23, 2));
+                $vat   = (float) ($inv->amount_vat ?? round($gross - $net, 2));
+
+                return [
+                    'id'           => $inv->id,
+                    'number'       => $inv->number ?? ('FV/' . $inv->id),
+                    'tenant_id'    => (string) $inv->tenant_id,
+                    'company_name' => $inv->company_name ?? $t?->company_name ?? $inv->tenant_id,
+                    'nip'          => $inv->nip ?? $t?->nip ?? '—',
+                    'description'  => $inv->description ?? $inv->title ?? 'Subskrypcja SaaS InGastro',
+                    'amount_net'   => $net,
+                    'amount_vat'   => $vat,
+                    'amount_gross' => $gross,
+                    'status'       => $inv->status ?? 'paid',
+                    'issued_at'    => ($inv->issued_at ?? $inv->created_at)?->format('Y-m-d'),
+                    'month_key'    => ($inv->issued_at ?? $inv->created_at)?->format('Y-m'),
+                ];
+            })
+            ->values();
+
         $allActiveTenants = Tenant::on('mysql')->active()->where('id', '!=', 'demo')->get();
         $paidTenants = $allActiveTenants->where('subscription_status', 'active');
 
@@ -214,6 +245,7 @@ class CentralAdminController extends Controller
             'moduleBreakdown'  => $moduleBreakdown,
             'emailTemplates'   => $emailTemplates,
             'announcement'     => $announcement,
+            'invoices'         => $invoices,
             'currentTab'       => $status,
             'lastAggregatedAt' => $lastAggregatedAt ? \Illuminate\Support\Carbon::parse($lastAggregatedAt)->format('Y-m-d H:i') : null,
             'stats'            => [
@@ -229,6 +261,100 @@ class CentralAdminController extends Controller
                 'at_risk_tenants'      => $atRiskCount,
             ]
         ]);
+    }
+
+    /**
+     * Pobranie pliku PDF wybranej faktury VAT z poziomu Super Admin HQ
+     */
+    public function downloadInvoice($invoiceId)
+    {
+        $invoice = SubscriptionInvoice::on('mysql')->findOrFail($invoiceId);
+        $safeFilename = str_replace(['/', '\\'], '_', $invoice->number ?? "faktura_{$invoice->id}") . '.pdf';
+
+        if (!empty($invoice->pdf_path)) {
+            if (file_exists($invoice->pdf_path)) {
+                return response()->download($invoice->pdf_path, $safeFilename);
+            }
+            if (Storage::disk('local')->exists($invoice->pdf_path)) {
+                return Storage::disk('local')->download($invoice->pdf_path, $safeFilename);
+            }
+            if (Storage::disk('public')->exists($invoice->pdf_path)) {
+                return Storage::disk('public')->download($invoice->pdf_path, $safeFilename);
+            }
+        }
+
+        $defaultStoragePath = storage_path("app/invoices/{$safeFilename}");
+        if (file_exists($defaultStoragePath)) {
+            return response()->download($defaultStoragePath, $safeFilename);
+        }
+
+        if (method_exists(InvoiceService::class, 'generatePdfForInvoice')) {
+            $generatedPath = InvoiceService::generatePdfForInvoice($invoice);
+            if ($generatedPath && file_exists($generatedPath)) {
+                return response()->download($generatedPath, $safeFilename);
+            }
+        }
+
+        return redirect()->back()->with('error', "Plik PDF dla faktury {$invoice->number} nie został odnaleziony na serwerze.");
+    }
+
+    /**
+     * Ręczne wystawienie faktury VAT dla wybranego lokalu z poziomu Super Admin HQ
+     */
+    public function issueManualInvoice(Request $request)
+    {
+        $validated = $request->validate([
+            'tenant_id'   => ['required', 'string', 'exists:mysql.tenants,id'],
+            'description' => ['required', 'string', 'max:255'],
+            'amount'      => ['nullable', 'numeric', 'min:0.01'],
+            'send_email'  => ['boolean'],
+        ]);
+
+        $tenant = Tenant::on('mysql')->findOrFail($validated['tenant_id']);
+
+        $result = InvoiceService::createInvoiceForTenant(
+            $tenant,
+            $validated['description'],
+            isset($validated['amount']) ? (float) $validated['amount'] : null
+        );
+
+        if ($request->boolean('send_email', true)) {
+            $adminEmail = null;
+            $adminName = 'Właściciel';
+            $restaurantName = $tenant->id;
+
+            try {
+                $tenant->run(function () use (&$adminEmail, &$adminName, &$restaurantName) {
+                    $admin = \App\Models\User::where('role', 'admin')->first();
+                    if ($admin) {
+                        $adminEmail = $admin->email;
+                        $adminName = $admin->name;
+                    }
+                    $name = DB::table('system_settings')->where('key', 'restaurant_name')->value('value');
+                    if ($name) {
+                        $restaurantName = $name;
+                    }
+                });
+            } catch (\Throwable $e) {
+            }
+
+            if ($adminEmail) {
+                $attachments = !empty($result['pdf_path']) && file_exists($result['pdf_path'])
+                    ? [$result['pdf_path']]
+                    : [];
+
+                SaaSMailer::send('invoice_generated', $adminEmail, [
+                    'admin_name'      => $adminName,
+                    'restaurant_name' => $restaurantName,
+                    'company_name'    => $tenant->company_name ?? $restaurantName,
+                    'nip'             => $tenant->nip ?? '—',
+                    'invoice_number'  => $result['invoice']->number,
+                    'invoice_amount'  => number_format((float) $result['invoice']->amount_gross, 2, ',', ' ') . ' PLN',
+                ], $attachments);
+            }
+        }
+
+        return redirect()->back()->with('success', "Faktura {$result['invoice']->number} została wystawiona dla lokalu {$tenant->id}.");
     }
 
     /**
