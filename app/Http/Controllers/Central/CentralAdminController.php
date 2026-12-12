@@ -9,6 +9,7 @@ use App\Models\SystemModule;
 use App\Models\EmailTemplate;
 use App\Models\GlobalAnnouncement;
 use App\Models\SubscriptionInvoice;
+use App\Models\SuperAdminAuditLog;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
 use Illuminate\Http\Request;
@@ -32,7 +33,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami i komunikatami
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami, komunikatami i audytem
      */
     public function index(Request $request)
     {
@@ -218,6 +219,30 @@ class CentralAdminController extends Controller
             })
             ->values();
 
+        $auditLogs = collect();
+        try {
+            $auditLogs = SuperAdminAuditLog::on('mysql')
+                ->orderByDesc('id')
+                ->limit(250)
+                ->get()
+                ->map(function ($log) {
+                    return [
+                        'id'          => $log->id,
+                        'admin_email' => $log->admin_email,
+                        'action'      => $log->action,
+                        'target_type' => $log->target_type,
+                        'target_id'   => $log->target_id,
+                        'summary'     => $log->summary,
+                        'changes'     => $log->changes,
+                        'ip_address'  => $log->ip_address,
+                        'created_at'  => $log->created_at ? $log->created_at->format('Y-m-d H:i:s') : '—',
+                    ];
+                })
+                ->values();
+        } catch (\Throwable $e) {
+            // Tabela może jeszcze nie istnieć przed uruchomieniem migracji Etapu 8
+        }
+
         $allActiveTenants = Tenant::on('mysql')->active()->where('id', '!=', 'demo')->get();
         $paidTenants = $allActiveTenants->where('subscription_status', 'active');
 
@@ -265,6 +290,7 @@ class CentralAdminController extends Controller
             'moduleBreakdown'  => $moduleBreakdown,
             'emailTemplates'   => $emailTemplates,
             'reminderLogs'     => $reminderLogs,
+            'auditLogs'        => $auditLogs,
             'announcement'     => $announcement,
             'invoices'         => $invoices,
             'currentTab'       => $status,
@@ -420,6 +446,20 @@ class CentralAdminController extends Controller
             }
         }
 
+        SuperAdminAuditLog::record(
+            'tenant.broadcast_email',
+            "Wysłano masowy mailing \"{$validated['subject']}\" (grupa: {$mode}, wysłano: {$sentCount}, pominięto: {$skippedCount})",
+            'mailing',
+            $mode,
+            [
+                'recipient_mode' => $mode,
+                'subject'        => $validated['subject'],
+                'sent_count'     => $sentCount,
+                'skipped_count'  => $skippedCount,
+                'selected_ids'   => $mode === 'selected' ? ($validated['selected_ids'] ?? []) : null,
+            ]
+        );
+
         $msg = "Mailing zakończony: wysłano {$sentCount} wiadomości.";
         if ($skippedCount > 0) {
             $msg .= " Pominięto (brak e-maila lub błąd): {$skippedCount}.";
@@ -435,6 +475,14 @@ class CentralAdminController extends Controller
     {
         Artisan::call('tenants:check-expiring-subscriptions');
         $output = trim(Artisan::output());
+
+        SuperAdminAuditLog::record(
+            'system.expiration_check',
+            'Ręcznie uruchomiono sprawdzanie wygasających subskrypcji i przypomnień',
+            'system',
+            'tenants:check-expiring-subscriptions',
+            ['output' => $output ?: 'OK']
+        );
 
         return redirect()->back()->with('success', $output ?: 'Sprawdzanie wygasających subskrypcji zostało wykonane.');
     }
@@ -528,6 +576,20 @@ class CentralAdminController extends Controller
             isset($validated['amount']) ? (float) $validated['amount'] : null
         );
 
+        SuperAdminAuditLog::record(
+            'invoice.manual_issued',
+            "Wystawiono ręcznie fakturę {$result['invoice']->number} dla lokalu {$tenant->id} ({$result['invoice']->amount_gross} PLN brutto)",
+            'invoice',
+            (string) $result['invoice']->id,
+            [
+                'tenant_id'      => (string) $tenant->id,
+                'invoice_number' => $result['invoice']->number,
+                'description'    => $validated['description'],
+                'amount_gross'   => (float) $result['invoice']->amount_gross,
+                'send_email'     => $request->boolean('send_email', true),
+            ]
+        );
+
         if ($request->boolean('send_email', true)) {
             $adminEmail = null;
             $adminName = 'Właściciel';
@@ -584,14 +646,36 @@ class CentralAdminController extends Controller
         ]);
 
         $record = GlobalAnnouncement::on('mysql')->latest('id')->first();
+        $oldState = $record ? [
+            'title'     => $record->title,
+            'type'      => $record->type,
+            'is_active' => (bool) $record->is_active,
+        ] : null;
 
         if ($record) {
             $record->update($validated);
         } else {
-            GlobalAnnouncement::on('mysql')->create($validated);
+            $record = GlobalAnnouncement::on('mysql')->create($validated);
         }
 
-        $statusMsg = $request->boolean('is_active')
+        $isActive = $request->boolean('is_active');
+
+        SuperAdminAuditLog::record(
+            'announcement.updated',
+            ($isActive ? 'Opublikowano' : 'Zapisano jako nieaktywny') . " globalny komunikat: \"{$validated['title']}\"",
+            'announcement',
+            (string) $record->id,
+            [
+                'before' => $oldState,
+                'after'  => [
+                    'title'     => $validated['title'],
+                    'type'      => $validated['type'],
+                    'is_active' => $isActive,
+                ],
+            ]
+        );
+
+        $statusMsg = $isActive
             ? 'Globalny komunikat został opublikowany we wszystkich lokalach.'
             : 'Globalny komunikat został zapisany jako nieaktywny.';
 
@@ -601,6 +685,13 @@ class CentralAdminController extends Controller
     public function refreshStats()
     {
         Artisan::call('tenants:aggregate-stats');
+
+        SuperAdminAuditLog::record(
+            'system.stats_refreshed',
+            'Ręcznie przeliczono statystyki telemetrii wszystkich lokali',
+            'system',
+            'tenants:aggregate-stats'
+        );
 
         return redirect()->back()->with('success', 'Statystyki użycia wszystkich lokali zostały zaktualizowane.');
     }
@@ -615,12 +706,24 @@ class CentralAdminController extends Controller
         }
 
         $token = Str::random(48);
+        $superAdminEmail = auth('super_admin')->user()?->email ?? 'super-admin';
 
         Cache::put("super_admin_impersonate:{$token}", [
             'tenant_id'   => (string) $tenant->id,
             'issued_at'   => now()->toDateTimeString(),
-            'super_admin' => auth('super_admin')->user()?->email ?? 'super-admin',
+            'super_admin' => $superAdminEmail,
         ], now()->addSeconds(60));
+
+        SuperAdminAuditLog::record(
+            'tenant.impersonated',
+            "Zalogowano jako Super Admin (impersonacja) do panelu lokalu {$tenant->id} ({$domain})",
+            'tenant',
+            (string) $tenant->id,
+            [
+                'domain'      => $domain,
+                'super_admin' => $superAdminEmail,
+            ]
+        );
 
         $scheme = $request->getScheme();
         $port = $request->getPort();
@@ -634,19 +737,37 @@ class CentralAdminController extends Controller
         $days = (int) $request->input('days', 7);
         $tenant = Tenant::on('mysql')->findOrFail($id);
 
+        $oldEndsAt = $tenant->subscription_ends_at
+            ? \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)->format('Y-m-d')
+            : null;
+        $oldStatus = $tenant->subscription_status;
+
         $baseDate = $tenant->subscription_ends_at && \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)->isFuture()
             ? \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)
             : now();
 
         $newEndsAt = $baseDate->addDays($days)->format('Y-m-d');
+        $newStatus = in_array($tenant->subscription_status, ['expired', 'cancelled'], true)
+            ? 'trialing'
+            : $tenant->subscription_status;
 
         $tenant->update([
             'archived_at'          => null,
             'subscription_ends_at' => $newEndsAt,
-            'subscription_status'  => in_array($tenant->subscription_status, ['expired', 'cancelled'], true)
-                ? 'trialing'
-                : $tenant->subscription_status,
+            'subscription_status'  => $newStatus,
         ]);
+
+        SuperAdminAuditLog::record(
+            'tenant.subscription_extended',
+            "Przedłużono ważność lokalu {$tenant->id} o {$days} dni (do {$newEndsAt})",
+            'tenant',
+            (string) $tenant->id,
+            [
+                'days_added' => $days,
+                'before'     => ['subscription_ends_at' => $oldEndsAt, 'subscription_status' => $oldStatus],
+                'after'      => ['subscription_ends_at' => $newEndsAt, 'subscription_status' => $newStatus],
+            ]
+        );
 
         return redirect()->back()->with('success', "Przedłużono ważność konta {$tenant->id} o {$days} dni (do {$newEndsAt}).");
     }
@@ -654,11 +775,23 @@ class CentralAdminController extends Controller
     public function archiveTenant($tenant)
     {
         $tenantModel = $tenant instanceof Tenant ? $tenant : Tenant::on('mysql')->findOrFail($tenant);
+        $oldStatus = $tenantModel->subscription_status;
 
         $tenantModel->update([
             'archived_at'         => now(),
             'subscription_status' => 'expired'
         ]);
+
+        SuperAdminAuditLog::record(
+            'tenant.archived',
+            "Przeniesiono lokal {$tenantModel->id} do archiwum (60 dni karencji)",
+            'tenant',
+            (string) $tenantModel->id,
+            [
+                'before' => ['subscription_status' => $oldStatus, 'archived_at' => null],
+                'after'  => ['subscription_status' => 'expired', 'archived_at' => now()->format('Y-m-d H:i')],
+            ]
+        );
 
         return redirect()->back()->with('success', "Tenant {$tenantModel->id} został przeniesiony do archiwum na 60 dni.");
     }
@@ -672,13 +805,37 @@ class CentralAdminController extends Controller
             'subscription_status' => 'active'
         ]);
 
+        SuperAdminAuditLog::record(
+            'tenant.restored',
+            "Przywrócono lokal {$tenant->id} z archiwum do statusu active",
+            'tenant',
+            (string) $tenant->id,
+            [
+                'before' => ['subscription_status' => 'expired'],
+                'after'  => ['subscription_status' => 'active'],
+            ]
+        );
+
         return redirect()->back()->with('success', "Tenant {$tenant->id} został pomyślnie przywrócony z archiwum.");
     }
 
     public function forceDeleteTenant($id)
     {
         $tenant = Tenant::on('mysql')->findOrFail($id);
-        $tenantId = $tenant->id;
+        $tenantId = (string) $tenant->id;
+        $companyName = $tenant->company_name;
+        $nip = $tenant->nip;
+
+        SuperAdminAuditLog::record(
+            'tenant.force_deleted',
+            "Trwale usunięto lokal {$tenantId} wraz z bazą danych i plikami",
+            'tenant',
+            $tenantId,
+            [
+                'company_name' => $companyName,
+                'nip'          => $nip,
+            ]
+        );
 
         $tenant->purgeCompletely();
 
@@ -775,6 +932,22 @@ class CentralAdminController extends Controller
             }
         });
 
+        SuperAdminAuditLog::record(
+            'tenant.created',
+            "Utworzono nowy lokal {$subdomain} ({$validated['restaurant_name']}, NIP: {$validated['nip']})",
+            'tenant',
+            $subdomain,
+            [
+                'domain'               => $fullDomain,
+                'restaurant_name'      => $validated['restaurant_name'],
+                'company_name'         => $validated['company_name'],
+                'nip'                  => $validated['nip'],
+                'admin_email'          => $validated['email'],
+                'enabled_features'     => array_values($features),
+                'subscription_ends_at' => $validated['subscription_ends_at'] ?: null,
+            ]
+        );
+
         if ($request->boolean('send_welcome_email')) {
             SaaSMailer::send('welcome_tenant', $validated['email'], [
                 'admin_name'      => $validated['admin_name'],
@@ -825,6 +998,16 @@ class CentralAdminController extends Controller
             $oldFeatures = json_decode($oldFeatures, true) ?? [];
         }
 
+        $beforeSnapshot = [
+            'subscription_status'  => $tenantModel->subscription_status,
+            'subscription_ends_at' => $tenantModel->subscription_ends_at
+                ? \Illuminate\Support\Carbon::parse($tenantModel->subscription_ends_at)->format('Y-m-d')
+                : null,
+            'enabled_features'     => array_values((array) $oldFeatures),
+            'company_name'         => $tenantModel->company_name,
+            'nip'                  => $tenantModel->nip,
+        ];
+
         if ($validated['subscription_status'] === 'trialing' && empty($validated['enabled_features'])) {
             $features = Tenant::getAllAvailableFeatureKeys();
         } else {
@@ -834,9 +1017,12 @@ class CentralAdminController extends Controller
             }
         }
 
+        $normalizedFeatures = array_values((array) $features);
+        $newEndsAt = $validated['subscription_ends_at'] ?: null;
+
         $tenantModel->update([
-            'enabled_features'     => array_values((array) $features),
-            'subscription_ends_at' => $validated['subscription_ends_at'] ?: null,
+            'enabled_features'     => $normalizedFeatures,
+            'subscription_ends_at' => $newEndsAt,
             'subscription_status'  => $validated['subscription_status'],
             'company_name'         => $validated['company_name'],
             'nip'                  => $validated['nip'],
@@ -872,6 +1058,25 @@ class CentralAdminController extends Controller
             }
         });
 
+        $afterSnapshot = [
+            'subscription_status'  => $validated['subscription_status'],
+            'subscription_ends_at' => $newEndsAt,
+            'enabled_features'     => $normalizedFeatures,
+            'company_name'         => $validated['company_name'],
+            'nip'                  => $validated['nip'],
+        ];
+
+        SuperAdminAuditLog::record(
+            'tenant.updated',
+            "Zaktualizowano subskrypcję i dane lokalu {$tenantModel->id} (status: {$validated['subscription_status']})",
+            'tenant',
+            (string) $tenantModel->id,
+            [
+                'before' => $beforeSnapshot,
+                'after'  => $afterSnapshot,
+            ]
+        );
+
         $sortedOld = collect($oldFeatures)->sort()->values()->all();
         $sortedNew = collect($features)->sort()->values()->all();
 
@@ -903,7 +1108,28 @@ class CentralAdminController extends Controller
             'description'   => ['nullable', 'string'],
         ]);
 
+        $before = [
+            'name'          => $module->name,
+            'price_monthly' => (float) $module->price_monthly,
+            'is_active'     => (bool) $module->is_active,
+        ];
+
         $module->update($validated);
+
+        SuperAdminAuditLog::record(
+            'module.updated',
+            "Zmieniono cennik/parametry modułu {$module->key} ({$module->price_monthly} PLN/mies.)",
+            'module',
+            (string) $module->key,
+            [
+                'before' => $before,
+                'after'  => [
+                    'name'          => $validated['name'],
+                    'price_monthly' => (float) $validated['price_monthly'],
+                    'is_active'     => (bool) $validated['is_active'],
+                ],
+            ]
+        );
 
         return redirect()->back()->with('success', "Cena i parametry modułu {$module->name} zostały pomyślnie zaktualizowane.");
     }
@@ -920,6 +1146,14 @@ class CentralAdminController extends Controller
 
         SystemModule::on('mysql')->create($validated);
 
+        SuperAdminAuditLog::record(
+            'module.created',
+            "Dodano nowy moduł systemowy {$validated['key']} ({$validated['name']})",
+            'module',
+            (string) $validated['key'],
+            $validated
+        );
+
         return redirect()->back()->with('success', 'Nowy moduł systemowy został dodany.');
     }
 
@@ -933,7 +1167,26 @@ class CentralAdminController extends Controller
             'is_active' => ['boolean'],
         ]);
 
+        $before = [
+            'subject'   => $template->subject,
+            'is_active' => (bool) $template->is_active,
+        ];
+
         $template->update($validated);
+
+        SuperAdminAuditLog::record(
+            'email_template.updated',
+            "Zaktualizowano szablon e-mail \"{$template->event_key}\"",
+            'email_template',
+            (string) $template->event_key,
+            [
+                'before' => $before,
+                'after'  => [
+                    'subject'   => $validated['subject'],
+                    'is_active' => (bool) ($validated['is_active'] ?? $template->is_active),
+                ],
+            ]
+        );
 
         return redirect()->back()->with('success', 'Szablon e-mail został zaktualizowany.');
     }

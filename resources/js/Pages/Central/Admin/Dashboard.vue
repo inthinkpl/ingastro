@@ -13,6 +13,7 @@ import ModulesTab from './Partials/ModulesTab.vue';
 import EmailTemplatesTab from './Partials/EmailTemplatesTab.vue';
 import AnnouncementTab from './Partials/AnnouncementTab.vue';
 import InvoicesTab from './Partials/InvoicesTab.vue';
+import AuditLogsTab from './Partials/AuditLogsTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -20,6 +21,7 @@ const props = defineProps({
     moduleBreakdown: Array,
     emailTemplates: Array,
     reminderLogs: Array,
+    auditLogs: Array,
     announcement: Object,
     invoices: Array,
     stats: Object,
@@ -189,6 +191,10 @@ const formatCurrency = (val) => {
                     <span>Komunikat Globalny</span>
                     <span v-if="announcement?.is_active" class="h-2 w-2 rounded-full bg-emerald-500"></span>
                 </button>
+                <button @click="activeTab = 'audit'" :class="['px-6 py-3 font-bold text-sm tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-2', activeTab === 'audit' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    <span>Dziennik Audytu</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ auditLogs?.length || 0 }}</span>
+                </button>
             </div>
 
             <!-- ZAKŁADKA 1: LOKALE & TELEMETRIA -->
@@ -234,6 +240,12 @@ const formatCurrency = (val) => {
             <AnnouncementTab
                 v-if="activeTab === 'announcement'"
                 :announcement="announcement"
+            />
+
+            <!-- ZAKŁADKA 6: DZIENNIK AUDYTU -->
+            <AuditLogsTab
+                v-if="activeTab === 'audit'"
+                :audit-logs="auditLogs"
             />
 
         </div>
