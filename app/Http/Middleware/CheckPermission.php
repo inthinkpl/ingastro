@@ -2,10 +2,11 @@
 
 namespace App\Http\Middleware;
 
+use App\Http\Controllers\Admin\UserController;
+use App\Models\RolePermission;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
-use App\Models\RolePermission;
 
 class CheckPermission
 {
@@ -21,6 +22,9 @@ class CheckPermission
         if ($user->role === 'admin') {
             return $next($request);
         }
+
+        // Jednorazowa inicjalizacja domyślnej macierzy uprawnień dla nowych lokali
+        UserController::seedDefaultPermissionsIfNeeded();
 
         // Sprawdzamy czy rola użytkownika posiada uprawnienie
         if (!RolePermission::hasPermission($user->role, $permission)) {

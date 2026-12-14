@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Central;
 
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Controller;
 use App\Models\Tenant;
 use App\Models\TenantUsageStat;
@@ -1627,6 +1628,8 @@ class CentralAdminController extends Controller
                     ['value' => $value, 'created_at' => now(), 'updated_at' => now()]
                 );
             }
+
+            UserController::seedDefaultPermissionsIfNeeded();
         });
 
         SuperAdminAuditLog::record(

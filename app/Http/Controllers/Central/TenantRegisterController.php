@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Central;
 
+use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Controller;
 use App\Models\Plan;
 use App\Models\Tenant;
@@ -99,6 +100,8 @@ class TenantRegisterController extends Controller
                 ['key' => 'restaurant_name'],
                 ['value' => $validated['restaurant_name'], 'created_at' => now(), 'updated_at' => now()]
             );
+
+            UserController::seedDefaultPermissionsIfNeeded();
         });
 
         // 4. Wysyłka powiadomienia powitalnego po samodzielnej rejestracji

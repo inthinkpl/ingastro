@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Controllers\Admin\RolePermissionController;
+use App\Http\Controllers\Admin\UserController;
 use App\Models\DiscountCode;
 use App\Models\NotificationSetting;
 use App\Models\PyszneIntegration;
@@ -62,6 +63,8 @@ class SettingsController extends Controller
      */
     public function edit(Request $request)
     {
+        UserController::seedDefaultPermissionsIfNeeded();
+
         $savedPermissions = RolePermission::all()->groupBy('role')->map(function ($group) {
             return $group->pluck('permission')->toArray();
         });

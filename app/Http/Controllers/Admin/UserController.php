@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\RolePermission;
+use App\Models\SystemSetting;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -44,10 +45,83 @@ class UserController extends Controller
     }
 
     /**
+     * Domyślna macierz uprawnień startowych dla ról w nowym lokalu.
+     */
+    public static function getDefaultRolePermissions(): array
+    {
+        return [
+            'manager' => [
+                'pos.access',
+                'kds.access',
+                'delivery.access',
+                'orders.view',
+                'dashboard.financial',
+                'products.manage',
+                'inventory.manage',
+                'loyalty.manage',
+                'promotions.manage',
+                'delivery_zones.manage',
+                'reconciliation.view',
+                'rcp.view',
+                'users.manage',
+                'locations.manage',
+                'integrations.manage',
+                'settings.general',
+            ],
+            'staff' => [
+                'pos.access',
+                'orders.view',
+            ],
+            'waiter' => [
+                'pos.access',
+                'orders.view',
+            ],
+            'chef' => [
+                'kds.access',
+                'orders.view',
+            ],
+            'driver' => [
+                'delivery.access',
+                'orders.view',
+            ],
+        ];
+    }
+
+    /**
+     * Wypełnia pustą tabelę role_permissions domyślnymi uprawnieniami (jednorazowo per lokal).
+     */
+    public static function seedDefaultPermissionsIfNeeded(): void
+    {
+        try {
+            if (RolePermission::count() > 0) {
+                return;
+            }
+
+            if (SystemSetting::get('role_permissions_seeded', '0') === '1') {
+                return;
+            }
+
+            foreach (self::getDefaultRolePermissions() as $role => $permissions) {
+                foreach ($permissions as $permissionKey) {
+                    RolePermission::firstOrCreate([
+                        'role'       => $role,
+                        'permission' => $permissionKey,
+                    ]);
+                }
+            }
+
+            SystemSetting::set('role_permissions_seeded', '1');
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
      * Wyświetla listę pracowników oraz aktualną macierz uprawnień ról.
      */
     public function index()
     {
+        self::seedDefaultPermissionsIfNeeded();
+
         $activeLocationId = session('active_location_id');
 
         // Pobieramy pracowników przypisanych do wybranego lokalu lub konta ogólne (np. admini bez location_id)
@@ -130,6 +204,8 @@ class UserController extends Controller
                 }
             }
         }
+
+        SystemSetting::set('role_permissions_seeded', '1');
 
         return redirect()->back()->with('success', 'Macierz uprawnień ról została pomyślnie zaktualizowana.');
     }
