@@ -4,7 +4,7 @@ import { router } from '@inertiajs/vue3';
 import {
     Database, HardDrive, Download, Trash2, Archive,
     Search, RefreshCw, Server, CheckCircle2, FolderArchive,
-    RotateCcw, AlertTriangle, X
+    RotateCcw, AlertTriangle, X, Upload, FileUp
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -24,8 +24,16 @@ const props = defineProps({
 
 const searchQuery = ref('');
 const processingKey = ref(null);
+
+// Stan modala odtwarzania bazy (Restore)
 const restoreModalBackup = ref(null);
 const confirmTenantInput = ref('');
+
+// Stan modala ręcznego wgrywania kopii (Upload)
+const isUploadModalOpen = ref(false);
+const uploadTenantId = ref('');
+const uploadFile = ref(null);
+const uploadClientError = ref('');
 
 const knownTenantIds = computed(() => {
     const ids = (props.databaseOps?.tenants || []).map((t) => String(t.tenant_id));
@@ -68,6 +76,74 @@ const backupAllTenants = () => {
             processingKey.value = null;
         },
     });
+};
+
+const openUploadModal = (preselectedTenantId = '') => {
+    uploadTenantId.value = preselectedTenantId || (props.databaseOps?.tenants?.[0]?.tenant_id ?? '');
+    uploadFile.value = null;
+    uploadClientError.value = '';
+    isUploadModalOpen.value = true;
+};
+
+const closeUploadModal = () => {
+    if (processingKey.value === 'upload-backup') return;
+    isUploadModalOpen.value = false;
+    uploadFile.value = null;
+    uploadClientError.value = '';
+};
+
+const handleFileChange = (event) => {
+    uploadClientError.value = '';
+    const file = event.target?.files?.[0] || null;
+    if (!file) {
+        uploadFile.value = null;
+        return;
+    }
+
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.sql.gz') && !lower.endsWith('.sql')) {
+        uploadClientError.value = 'Nieprawidłowy format pliku. Wybierz archiwum .sql.gz lub plik .sql.';
+        uploadFile.value = null;
+        event.target.value = '';
+        return;
+    }
+
+    uploadFile.value = file;
+};
+
+const submitUpload = () => {
+    uploadClientError.value = '';
+
+    if (!uploadTenantId.value) {
+        uploadClientError.value = 'Wybierz docelowy lokal z listy.';
+        return;
+    }
+
+    if (!uploadFile.value) {
+        uploadClientError.value = 'Wybierz plik kopii zapasowej (.sql.gz lub .sql) z dysku.';
+        return;
+    }
+
+    processingKey.value = 'upload-backup';
+    router.post(
+        route('central.admin.database.upload'),
+        {
+            tenant_id: uploadTenantId.value,
+            backup_file: uploadFile.value,
+        },
+        {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => {
+                isUploadModalOpen.value = false;
+                uploadFile.value = null;
+                uploadClientError.value = '';
+            },
+            onFinish: () => {
+                processingKey.value = null;
+            },
+        }
+    );
 };
 
 const openRestoreModal = (backup) => {
@@ -139,6 +215,11 @@ const formatMb = (val) => {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     });
+};
+
+const formatFileSize = (bytes) => {
+    if (!bytes) return '0.00 MB';
+    return `${(bytes / 1024 / 1024).toFixed(2)} MB`;
 };
 </script>
 
@@ -218,13 +299,13 @@ const formatMb = (val) => {
                         Operacje Bazodanowe & Kompresowane Kopie Zapasowe
                     </h2>
                     <p class="text-xs text-slate-500 mt-0.5">
-                        Generuj skompresowane w locie zrzuty <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">.sql.gz</code>, odtwarzaj wybrane punkty w czasie i synchronizuj schematy
+                        Generuj lub wgrywaj archiwa <code class="font-mono bg-slate-100 px-1.5 py-0.5 rounded">.sql.gz</code>, odtwarzaj wybrane punkty w czasie i synchronizuj schematy
                     </p>
                 </div>
             </div>
 
             <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-wrap">
-                <div class="relative min-w-[220px]">
+                <div class="relative min-w-[210px]">
                     <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                         v-model="searchQuery"
@@ -233,6 +314,16 @@ const formatMb = (val) => {
                         class="w-full pl-9 pr-3 py-2 text-xs border-slate-200 rounded-xl focus:ring-amber-500 focus:border-amber-500"
                     />
                 </div>
+
+                <button
+                    type="button"
+                    @click="openUploadModal()"
+                    :disabled="processingKey !== null"
+                    class="inline-flex items-center justify-center space-x-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50 shrink-0"
+                >
+                    <Upload class="w-4 h-4" />
+                    <span>Wgraj kopię (.sql.gz)</span>
+                </button>
 
                 <button
                     type="button"
@@ -330,15 +421,27 @@ const formatMb = (val) => {
                             </td>
 
                             <td class="py-3.5 px-5 text-right whitespace-nowrap">
-                                <button
-                                    type="button"
-                                    @click="createBackup(item.tenant_id)"
-                                    :disabled="processingKey !== null"
-                                    class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50"
-                                >
-                                    <Archive class="w-3.5 h-3.5" />
-                                    <span>{{ processingKey === `backup-${item.tenant_id}` ? 'Kompresowanie...' : 'Utwórz .sql.gz' }}</span>
-                                </button>
+                                <div class="inline-flex items-center space-x-2">
+                                    <button
+                                        type="button"
+                                        @click="openUploadModal(item.tenant_id)"
+                                        :disabled="processingKey !== null"
+                                        class="inline-flex items-center p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer disabled:opacity-50"
+                                        title="Wgraj plik kopii z dysku dla tego lokalu"
+                                    >
+                                        <Upload class="w-3.5 h-3.5" />
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        @click="createBackup(item.tenant_id)"
+                                        :disabled="processingKey !== null"
+                                        class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-[11px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50"
+                                    >
+                                        <Archive class="w-3.5 h-3.5" />
+                                        <span>{{ processingKey === `backup-${item.tenant_id}` ? 'Kompresowanie...' : 'Utwórz .sql.gz' }}</span>
+                                    </button>
+                                </div>
                             </td>
                         </tr>
                     </tbody>
@@ -348,22 +451,32 @@ const formatMb = (val) => {
 
         <!-- REPOZYTORIUM PLIKÓW KOPII ZAPASOWYCH (.SQL.GZ / .SQL) -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                     <h3 class="text-sm font-black uppercase tracking-wider text-slate-900">
                         Repozytorium archiwów GZIP (<code class="font-mono text-xs">storage/app/private/tenant-backups</code>)
                     </h3>
                     <p class="text-[11px] text-slate-500">
-                        Pobierz archiwum lokalnie lub przywróć wybraną kopię (przed nadpisaniem danych automatycznie tworzony jest aktualny backup bezpieczeństwa)
+                        Pobierz archiwum lokalnie, wgraj plik z dysku lub przywróć wybraną kopię (przed nadpisaniem danych automatycznie tworzony jest aktualny backup bezpieczeństwa)
                     </p>
                 </div>
+
+                <button
+                    type="button"
+                    @click="openUploadModal()"
+                    :disabled="processingKey !== null"
+                    class="inline-flex items-center space-x-1.5 px-3.5 py-2 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition cursor-pointer disabled:opacity-50 self-start sm:self-auto shrink-0"
+                >
+                    <Upload class="w-3.5 h-3.5" />
+                    <span>Wgraj plik z dysku</span>
+                </button>
             </div>
 
             <div v-if="!databaseOps.backups || databaseOps.backups.length === 0" class="p-12 text-center">
                 <CheckCircle2 class="w-10 h-10 text-slate-300 mx-auto mb-2.5" />
                 <p class="text-sm font-bold text-slate-700">Brak zapisanych plików kopii zapasowych</p>
                 <p class="text-xs text-slate-500 mt-1">
-                    Kliknij „Utwórz .sql.gz” przy wybranym lokalu lub „Backup wszystkich (.sql.gz)” powyżej, aby wygenerować pierwsze archiwum.
+                    Kliknij „Utwórz .sql.gz” przy wybranym lokalu lub „Wgraj kopię (.sql.gz)”, aby dodać archiwum do repozytorium.
                 </p>
             </div>
 
@@ -385,13 +498,19 @@ const formatMb = (val) => {
                             class="hover:bg-slate-50/80 transition"
                         >
                             <td class="py-3.5 px-5">
-                                <div class="flex items-center space-x-2">
+                                <div class="flex items-center space-x-2 flex-wrap gap-y-1">
                                     <span class="font-mono font-bold text-slate-900">{{ backup.filename }}</span>
                                     <span
                                         v-if="backup.is_compressed"
                                         class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-mono text-[10px] font-bold"
                                     >
                                         GZIP
+                                    </span>
+                                    <span
+                                        v-if="backup.is_uploaded"
+                                        class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 font-mono text-[10px] font-bold"
+                                    >
+                                        UPLOAD
                                     </span>
                                 </div>
                             </td>
@@ -446,6 +565,99 @@ const formatMb = (val) => {
                         </tr>
                     </tbody>
                 </table>
+            </div>
+        </div>
+
+        <!-- MODAL RĘCZNEGO WGRYWANIA KOPII ZAPASOWEJ (.SQL.GZ / .SQL) -->
+        <div
+            v-if="isUploadModalOpen"
+            class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-xs p-4"
+            @click.self="closeUploadModal"
+        >
+            <div class="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-lg w-full overflow-hidden">
+                <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between">
+                    <div class="flex items-center space-x-2.5">
+                        <FileUp class="w-5 h-5 text-emerald-400 shrink-0" />
+                        <h3 class="text-sm font-black uppercase tracking-wider">
+                            Wgraj kopię zapasową do repozytorium
+                        </h3>
+                    </div>
+                    <button
+                        type="button"
+                        @click="closeUploadModal"
+                        :disabled="processingKey === 'upload-backup'"
+                        class="text-slate-400 hover:text-white p-1 rounded-lg cursor-pointer disabled:opacity-50"
+                    >
+                        <X class="w-5 h-5" />
+                    </button>
+                </div>
+
+                <form @submit.prevent="submitUpload" class="p-6 space-y-4 text-xs text-slate-600">
+                    <div>
+                        <label class="block text-[11px] font-black uppercase tracking-wider text-slate-700 mb-1.5">
+                            1. Wybierz docelowy lokal (Tenant ID)
+                        </label>
+                        <select
+                            v-model="uploadTenantId"
+                            :disabled="processingKey === 'upload-backup'"
+                            class="w-full px-3.5 py-2.5 text-xs font-mono border-slate-300 rounded-xl focus:ring-emerald-500 focus:border-emerald-500"
+                        >
+                            <option value="" disabled>-- Wybierz lokal --</option>
+                            <option
+                                v-for="tenant in databaseOps.tenants"
+                                :key="tenant.tenant_id"
+                                :value="tenant.tenant_id"
+                            >
+                                {{ tenant.tenant_id }} — {{ tenant.company_name }} ({{ tenant.db_name }})
+                            </option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-[11px] font-black uppercase tracking-wider text-slate-700 mb-1.5">
+                            2. Wybierz plik archiwum (<code class="font-mono">.sql.gz</code> lub <code class="font-mono">.sql</code>)
+                        </label>
+                        <input
+                            type="file"
+                            accept=".sql,.gz,.sql.gz,application/gzip,application/sql,text/plain"
+                            :disabled="processingKey === 'upload-backup'"
+                            @change="handleFileChange"
+                            class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-black file:uppercase file:tracking-wider file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 border border-slate-300 rounded-xl p-1.5 cursor-pointer"
+                        />
+                        <div v-if="uploadFile" class="mt-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 font-mono text-[11px] text-slate-700 flex items-center justify-between">
+                            <span class="truncate pr-2">{{ uploadFile.name }}</span>
+                            <span class="font-bold text-slate-900 shrink-0">{{ formatFileSize(uploadFile.size) }}</span>
+                        </div>
+                    </div>
+
+                    <div v-if="uploadClientError" class="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[11px] font-bold">
+                        {{ uploadClientError }}
+                    </div>
+
+                    <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] leading-relaxed">
+                        Plik zostanie zweryfikowany pod kątem nagłówka GZIP i składni SQL, a następnie zapisany pod ustandaryzowaną nazwą <code class="font-mono font-bold">backup_{{ uploadTenantId || 'lokal' }}_..._upload.sql.gz</code>. Samo wgranie nie modyfikuje jeszcze aktywnej bazy danych.
+                    </div>
+
+                    <div class="pt-2 flex items-center justify-end space-x-2.5 border-t border-slate-200">
+                        <button
+                            type="button"
+                            @click="closeUploadModal"
+                            :disabled="processingKey === 'upload-backup'"
+                            class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                        >
+                            Anuluj
+                        </button>
+
+                        <button
+                            type="submit"
+                            :disabled="processingKey === 'upload-backup' || !uploadTenantId || !uploadFile"
+                            class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                            <Upload class="w-3.5 h-3.5" :class="{ 'animate-bounce': processingKey === 'upload-backup' }" />
+                            <span>{{ processingKey === 'upload-backup' ? 'Wgrywanie i weryfikacja...' : 'Zapisz w repozytorium' }}</span>
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
 

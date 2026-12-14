@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Tenant;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -61,12 +62,12 @@ class TenantDatabaseBackupService
     }
 
     /**
-     * Wyodrębnia identyfikator tenanta z nazwy pliku backupu
+     * Wyodrębnia identyfikator tenanta z nazwy pliku backupu (obsługuje też pliki z dopiskiem _upload)
      */
     public static function extractTenantIdFromFilename(string $filename): ?string
     {
         $safeName = basename($filename);
-        if (preg_match('/^backup_([a-zA-Z0-9_-]+)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.sql(\.gz)?$/', $safeName, $matches)) {
+        if (preg_match('/^backup_([a-zA-Z0-9_-]+)_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_[a-zA-Z0-9-]+)?\.sql(\.gz)?$/', $safeName, $matches)) {
             return $matches[1];
         }
 
@@ -99,6 +100,7 @@ class TenantDatabaseBackupService
                 'filename'      => $filename,
                 'tenant_id'     => $tenantId,
                 'is_compressed' => str_ends_with($filename, '.gz'),
+                'is_uploaded'   => (bool) preg_match('/_upload\.sql(\.gz)?$/', $filename),
                 'size_bytes'    => $sizeBytes,
                 'size_mb'       => round($sizeBytes / 1024 / 1024, 2),
                 'created_at'    => Carbon::createFromTimestamp($file->getMTime())->format('Y-m-d H:i:s'),
@@ -109,6 +111,113 @@ class TenantDatabaseBackupService
         usort($backups, fn ($a, $b) => $b['timestamp'] <=> $a['timestamp']);
 
         return $backups;
+    }
+
+    /**
+     * Waliduje i zapisuje w repozytorium ręcznie wgrany plik kopii (.sql.gz lub .sql) dla wybranego lokalu
+     */
+    public static function storeUploadedBackup(Tenant $tenant, UploadedFile $file): array
+    {
+        if (!$file->isValid()) {
+            throw new \RuntimeException('Przesyłanie pliku nie powiodło się. Sprawdź limity upload_max_filesize / post_max_size na serwerze.');
+        }
+
+        $originalName = strtolower((string) $file->getClientOriginalName());
+        $isGzip = str_ends_with($originalName, '.sql.gz');
+        $isSql = !$isGzip && str_ends_with($originalName, '.sql');
+
+        if (!$isGzip && !$isSql) {
+            throw new \RuntimeException('Nieprawidłowe rozszerzenie pliku. Dozwolone są wyłącznie pliki .sql.gz oraz .sql.');
+        }
+
+        $realPath = $file->getRealPath();
+        if (!$realPath || !File::exists($realPath) || File::size($realPath) === 0) {
+            throw new \RuntimeException('Przesłany plik kopii zapasowej jest pusty lub nieczytelny.');
+        }
+
+        self::validateUploadedSqlPayload($realPath, $isGzip);
+
+        $tenantId = preg_replace('/[^a-zA-Z0-9_-]/', '', (string) $tenant->id);
+        $timestamp = now()->format('Y-m-d_H-i-s');
+        $extension = $isGzip ? 'sql.gz' : 'sql';
+        $targetDir = self::getBackupDirectory();
+
+        $filename = "backup_{$tenantId}_{$timestamp}_upload.{$extension}";
+        $counter = 1;
+        while (File::exists($targetDir . DIRECTORY_SEPARATOR . $filename)) {
+            $filename = "backup_{$tenantId}_{$timestamp}_upload-{$counter}.{$extension}";
+            $counter++;
+        }
+
+        $file->move($targetDir, $filename);
+        $fullPath = $targetDir . DIRECTORY_SEPARATOR . $filename;
+        $sizeBytes = File::size($fullPath);
+
+        return [
+            'filename'      => $filename,
+            'path'          => $fullPath,
+            'tenant_id'     => $tenantId,
+            'is_compressed' => $isGzip,
+            'size_bytes'    => $sizeBytes,
+            'size_mb'       => round($sizeBytes / 1024 / 1024, 2),
+        ];
+    }
+
+    /**
+     * Weryfikuje strukturę nagłówka GZIP oraz początkową zawartość SQL wgrywanego pliku
+     */
+    private static function validateUploadedSqlPayload(string $path, bool $isGzip): void
+    {
+        if ($isGzip) {
+            $rawHandle = fopen($path, 'rb');
+            if ($rawHandle === false) {
+                throw new \RuntimeException('Nie można otworzyć przesłanego archiwum GZIP.');
+            }
+            $magic = fread($rawHandle, 2);
+            fclose($rawHandle);
+
+            if ($magic !== "\x1f\x8b") {
+                throw new \RuntimeException('Plik ma rozszerzenie .sql.gz, ale nie jest prawidłowym archiwum GZIP.');
+            }
+
+            if (!function_exists('gzopen')) {
+                throw new \RuntimeException('Rozszerzenie PHP zlib (gzopen) nie jest dostępne na serwerze.');
+            }
+
+            $gz = gzopen($path, 'rb');
+            if ($gz === false) {
+                throw new \RuntimeException('Nie można rozpakować przesłanego archiwum .sql.gz.');
+            }
+            $sample = (string) gzread($gz, 16384);
+            gzclose($gz);
+        } else {
+            $handle = fopen($path, 'rb');
+            if ($handle === false) {
+                throw new \RuntimeException('Nie można otworzyć przesłanego pliku .sql.');
+            }
+            $sample = (string) fread($handle, 16384);
+            fclose($handle);
+        }
+
+        // Usunięcie opcjonalnego UTF-8 BOM
+        $sample = preg_replace('/^\xEF\xBB\xBF/', '', $sample) ?? $sample;
+
+        if (trim($sample) === '' || str_contains($sample, "\0")) {
+            throw new \RuntimeException('Plik nie zawiera prawidłowego tekstu zrzutu SQL.');
+        }
+
+        if (preg_match('/<\?(php|=)/i', $sample)) {
+            throw new \RuntimeException('Plik zawiera niedozwolone znaczniki skryptowe i został odrzucony.');
+        }
+
+        $hasSqlSignature = (bool) preg_match(
+            '/\b(CREATE\s+TABLE|INSERT\s+INTO|DROP\s+TABLE|ALTER\s+TABLE|SET\s+NAMES|SET\s+FOREIGN_KEY_CHECKS|USE\s+`?)\b|^--|^\/\*!/im',
+            $sample
+        );
+
+        if (!$hasSqlSignature) {
+            throw new \RuntimeException('Zawartość pliku nie przypomina prawidłowego zrzutu bazy danych MySQL/MariaDB.');
+        }
     }
 
     /**
@@ -354,7 +463,6 @@ class TenantDatabaseBackupService
 
                         if (!$inSingleQuote && !$inDoubleQuote && !$inBacktick) {
                             if ($ch === '/' && $next === '*') {
-                                // Dyrektywy warunkowe MySQL /*!40101 ... */ zachowujemy, zwykłe komentarze pomijamy
                                 $third = ($i + 2 < $len) ? $line[$i + 2] : '';
                                 if ($third !== '!') {
                                     $inBlockComment = true;

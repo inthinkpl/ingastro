@@ -85,6 +85,7 @@ foreach ($centralDomains as $index => $domain) {
                 // Etap 11: Bazy Danych & Kopie Zapasowe SQL
                 $backupAllRoute          = Route::post('/database/backup-all', [CentralAdminController::class, 'backupAllTenants']);
                 $createBackupRoute       = Route::post('/database/backup/{tenantId}', [CentralAdminController::class, 'createTenantBackup']);
+                $uploadBackupRoute       = Route::post('/database/upload', [CentralAdminController::class, 'uploadTenantBackup']);
                 $restoreBackupRoute      = Route::post('/database/restore', [CentralAdminController::class, 'restoreTenantBackup']);
                 $downloadBackupRoute     = Route::get('/database/backups/{filename}/download', [CentralAdminController::class, 'downloadTenantBackup']);
                 $deleteBackupRoute       = Route::delete('/database/backups/{filename}', [CentralAdminController::class, 'deleteTenantBackup']);
@@ -121,6 +122,7 @@ foreach ($centralDomains as $index => $domain) {
                     $destroyCouponRoute->name('central.admin.coupons.destroy');
                     $backupAllRoute->name('central.admin.database.backup_all');
                     $createBackupRoute->name('central.admin.database.backup');
+                    $uploadBackupRoute->name('central.admin.database.upload');
                     $restoreBackupRoute->name('central.admin.database.restore');
                     $downloadBackupRoute->name('central.admin.database.download');
                     $deleteBackupRoute->name('central.admin.database.destroy');

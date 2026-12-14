@@ -530,6 +530,53 @@ class CentralAdminController extends Controller
     }
 
     /**
+     * Etap 11: Ręczne wgranie zewnętrznego pliku kopii zapasowej (.sql.gz lub .sql) do repozytorium
+     */
+    public function uploadTenantBackup(Request $request)
+    {
+        $validated = $request->validate([
+            'tenant_id'   => ['required', 'string', 'exists:mysql.tenants,id'],
+            'backup_file' => ['required', 'file', 'max:512000'],
+        ], [
+            'tenant_id.required'   => 'Wybierz docelowy lokal dla wgrywanej kopii zapasowej.',
+            'tenant_id.exists'     => 'Wybrany lokal nie istnieje.',
+            'backup_file.required' => 'Wybierz plik kopii zapasowej (.sql.gz lub .sql).',
+            'backup_file.file'     => 'Przesłany obiekt nie jest prawidłowym plikiem.',
+        ]);
+
+        $tenant = Tenant::on('mysql')->findOrFail($validated['tenant_id']);
+        $uploadedFile = $request->file('backup_file');
+        $originalFilename = $uploadedFile?->getClientOriginalName() ?? 'nieznany';
+
+        try {
+            $result = TenantDatabaseBackupService::storeUploadedBackup($tenant, $uploadedFile);
+
+            SuperAdminAuditLog::record(
+                'database.backup_uploaded',
+                "Wgrano ręcznie kopię zapasową {$result['filename']} dla lokalu {$tenant->id} ({$result['size_mb']} MB, plik źródłowy: {$originalFilename})",
+                'database',
+                (string) $tenant->id,
+                [
+                    'filename'      => $result['filename'],
+                    'original_name' => $originalFilename,
+                    'size_mb'       => $result['size_mb'],
+                    'is_compressed' => $result['is_compressed'],
+                ]
+            );
+
+            return redirect()->back()->with(
+                'success',
+                "Kopia zapasowa {$result['filename']} ({$result['size_mb']} MB) została zapisana w repozytorium dla lokalu {$tenant->id}."
+            );
+        } catch (\Throwable $e) {
+            return redirect()->back()->with(
+                'error',
+                "Błąd podczas wgrywania kopii zapasowej dla lokalu {$tenant->id}: " . $e->getMessage()
+            );
+        }
+    }
+
+    /**
      * Etap 11: Bezpieczne odtworzenie bazy danych wybranego lokalu z pliku .sql.gz lub .sql
      */
     public function restoreTenantBackup(Request $request)
