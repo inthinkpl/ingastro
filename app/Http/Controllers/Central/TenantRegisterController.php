@@ -72,7 +72,13 @@ class TenantRegisterController extends Controller
             'enabled_features'     => $trialFeatures,
         ]);
 
-        $tenant->createDomain(['domain' => $fullDomain]);
+        $tenant->createDomain([
+            'domain'     => $fullDomain,
+            'type'       => \App\Models\TenantDomain::TYPE_SUBDOMAIN,
+            'is_primary' => true,
+            'dns_status' => \App\Models\TenantDomain::DNS_VERIFIED,
+            'ssl_status' => \App\Models\TenantDomain::SSL_ACTIVE,
+        ]);
 
         // 2. Kopiowanie plików z wykorzystaniem kontekstu tenanta
         $sourcePath = storage_path('app/public/products');

@@ -6,11 +6,12 @@ import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { 
     MapPin, Ticket, Bell, CreditCard, ShieldCheck, Sparkles, 
     ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator,
-    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info, Receipt, MessageSquare
+    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info, Receipt, MessageSquare, Globe
 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
 import GeneralSettingsForm from './Partials/GeneralSettingsForm.vue';
+import CustomDomainSection from './Partials/CustomDomainSection.vue';
 import ThemeSettingsForm from './Partials/ThemeSettingsForm.vue';
 import StoreCmsForm from '@/Components/Admin/StoreCmsForm.vue';
 import DiscountCodesManager from './Partials/DiscountCodesManager.vue';
@@ -49,6 +50,16 @@ const props = defineProps({
     subscription: { type: Object, default: () => null },
     allModules: { type: Array, default: () => [] },
     pyszneIntegration: { type: Object, default: () => null },
+    customDomains: {
+        type: Object,
+        default: () => ({
+            has_feature: false,
+            domains: [],
+            cname_target: '',
+            server_ipv4: null,
+            max_domains: 3,
+        }),
+    },
     cmsSettings: { type: Object, default: () => ({}) },
     fiscalSettings: {
         type: Object,
@@ -110,7 +121,8 @@ const moduleIcons = {
     pyszne_integration: Share2,
     pyszne: Share2,
     multi_location: Building2,
-    qr_ordering: QrCode
+    qr_ordering: QrCode,
+    custom_domain: Globe,
 };
 
 const selectedModuleKeys = ref(props.subscription?.features || ['pos', 'shop', 'kds']);
@@ -183,7 +195,7 @@ const handleCheckoutModules = async () => {
             <!-- NAGŁÓWEK -->
             <header class="border-b border-slate-200 dark:border-slate-800 pb-4">
                 <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Ustawienia Globalne Systemu</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów lokalu, strony www, e-commerce, promocji, powiadomień, płatności i uprawnień.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów lokalu, własnej domeny, strony www, e-commerce, promocji, powiadomień, płatności i uprawnień.</p>
             </header>
 
             <!-- KOMUNIKATY FLASH -->
@@ -205,6 +217,17 @@ const handleCheckoutModules = async () => {
                 >
                     <MapPin class="w-4 h-4 text-amber-500" />
                     <span>Wizytówka & Zasady</span>
+                </button>
+
+                <!-- ZAKŁADKA WŁASNEJ DOMENY (CUSTOM DOMAIN) -->
+                <button 
+                    v-if="hasPermission('settings.general')"
+                    @click="activeTab = 'domains'"
+                    :class="activeTab === 'domains' ? 'bg-red-600 text-white font-bold border-red-500 shadow-lg shadow-red-600/30' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50'"
+                    class="px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold border transition-all flex items-center space-x-2 cursor-pointer"
+                >
+                    <Globe class="w-4 h-4 text-amber-500" />
+                    <span>Własna Domena</span>
                 </button>
 
                 <!-- ZAKŁADKA FISKALIZACJI -->
@@ -317,6 +340,13 @@ const handleCheckoutModules = async () => {
                     :payu-second-key="payuSecondKey"
                 />
 
+                <!-- ZARZĄDZANIE WŁASNĄ DOMENĄ (CUSTOM DOMAIN) -->
+                <CustomDomainSection
+                    v-if="activeTab === 'domains' && hasPermission('settings.general')"
+                    :custom-domains="customDomains"
+                    @open-subscription="activeTab = 'subscription'"
+                />
+
                 <!-- KONFIGURACJA FISKALIZACJI I PARAGONÓW -->
                 <form
                     v-if="activeTab === 'fiscal' && hasPermission('settings.general')"
@@ -412,7 +442,7 @@ const handleCheckoutModules = async () => {
                 </div>
 
                 <!-- KALKULATOR SUBSKRYPCJI MODUŁÓW -->
-                <div v-if="activeTab === 'subscription' && subscription" class="space-y-6">
+                <div v-if="activeTab === 'subscription' && subscription" id="subscription-modules" class="space-y-6">
                     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-lg dark:shadow-xl space-y-4 transition-colors">
                         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
                             <div>

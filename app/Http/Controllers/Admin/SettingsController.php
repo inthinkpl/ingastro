@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Controllers\Admin\CustomDomainController;
 use App\Http\Controllers\Admin\RolePermissionController;
 use App\Http\Controllers\Admin\UserController;
 use App\Models\DiscountCode;
@@ -158,6 +159,9 @@ class SettingsController extends Controller
             'allModules'            => $allModules,
             'pyszneIntegration'     => $pyszneIntegration,
 
+            // 🌐 Własne domeny i statusy DNS / SSL lokalu (Etap 14)
+            'customDomains'         => CustomDomainController::getSettingsPayload(),
+
             // 🖼️ Dane Mini-CMS strony www lokalu
             'cmsSettings'           => $this->getCmsSettings(),
 
@@ -202,7 +206,7 @@ class SettingsController extends Controller
             'payu_pos_id'              => 'nullable|required_if:payment_gateway,payu|string|max:100',
             'payu_client_id'           => 'nullable|required_if:payment_gateway,payu|string|max:100',
             'payu_client_secret'       => 'nullable|required_if:payment_gateway,payu|string|max:255',
-            'payu_second_key'          => 'nullable|required_if:payment_gateway,payu|string|max:255',
+            'payu_second_key'         => 'nullable|required_if:payment_gateway,payu|string|max:255',
         ]);
 
         $booleanKeys = [

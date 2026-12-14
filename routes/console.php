@@ -3,6 +3,7 @@
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
+use App\Console\Commands\VerifyTenantDomainsCommand;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
@@ -39,3 +40,10 @@ Schedule::command('tenants:purge-archived')
 Schedule::command('demo:reset')
     ->dailyAt('04:30')
     ->withoutOverlapping();
+
+// Codzienny nocny audyt rekordów DNS oraz ważności certyfikatów SSL lokali
+Schedule::command(VerifyTenantDomainsCommand::class)
+    ->dailyAt('03:30')
+    ->withoutOverlapping()
+    ->onOneServer()
+    ->runInBackground();    

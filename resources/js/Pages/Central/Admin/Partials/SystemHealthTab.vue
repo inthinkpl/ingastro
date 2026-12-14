@@ -4,7 +4,8 @@ import { router } from '@inertiajs/vue3';
 import {
     Server, Layers, AlertTriangle, CheckCircle2,
     RefreshCw, Trash2, RotateCcw, Clock, Play, Terminal,
-    ChevronDown, ChevronUp, Printer, LogIn, ShieldCheck, Sparkles
+    ChevronDown, ChevronUp, Printer, LogIn, ShieldCheck, Sparkles,
+    Globe, ShieldAlert, ExternalLink
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -20,6 +21,9 @@ const props = defineProps({
             failed_jobs_count: 0,
             failed_jobs: [],
             fiscal_alert_tenants: [],
+            domain_alerts: [],
+            domain_alerts_count: 0,
+            last_domain_audit_at: null,
             last_aggregated_at: null,
             last_reminder_at: null,
             last_demo_reset_at: null,
@@ -31,6 +35,7 @@ const props = defineProps({
 
 const expandedJobIds = ref([]);
 const processingAction = ref(null);
+const verifyingDomainId = ref(null);
 
 const toggleExpandJob = (id) => {
     const idx = expandedJobIds.value.indexOf(id);
@@ -51,6 +56,35 @@ const runCronTask = (taskKey, routeName, confirmMsg = null) => {
             processingAction.value = null;
         },
     });
+};
+
+const recheckSingleDomain = (domainId) => {
+    verifyingDomainId.value = domainId;
+    router.post(route('central.admin.domains.verify', domainId), {}, {
+        preserveScroll: true,
+        onFinish: () => {
+            verifyingDomainId.value = null;
+        },
+    });
+};
+
+const domainAlertBadge = (item) => {
+    if (item.ssl_status === 'error' || ['error', 'mismatch'].includes(item.dns_status)) {
+        return {
+            label: 'Krytyczny (DNS / SSL)',
+            classes: 'bg-red-100 text-red-700 border-red-200',
+        };
+    }
+    if (item.ssl_status === 'expiring') {
+        return {
+            label: `SSL wygasa za ${item.ssl_days_remaining ?? '?'} dni`,
+            classes: 'bg-amber-100 text-amber-800 border-amber-200',
+        };
+    }
+    return {
+        label: 'Oczekuje na propagację',
+        classes: 'bg-slate-100 text-slate-700 border-slate-200',
+    };
 };
 
 const retryJob = (id) => {
@@ -162,21 +196,21 @@ const impersonateTenant = (tenantId) => {
 
             <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex items-center space-x-3.5">
                 <div
-                    :class="(systemHealth.fiscal_alert_tenants?.length || 0) > 0 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'"
+                    :class="(systemHealth.fiscal_alert_tenants?.length || 0) > 0 || (systemHealth.domain_alerts_count || 0) > 0 ? 'bg-amber-50 text-amber-600' : 'bg-emerald-50 text-emerald-600'"
                     class="p-3 rounded-xl"
                 >
                     <Printer class="w-5 h-5" />
                 </div>
                 <div>
-                    <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Lokale z Błędami Fiskalnymi</div>
+                    <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Alerty Fiskalne / SSL</div>
                     <div
                         class="text-xl font-black font-mono mt-0.5"
-                        :class="(systemHealth.fiscal_alert_tenants?.length || 0) > 0 ? 'text-amber-600' : 'text-slate-900'"
+                        :class="(systemHealth.fiscal_alert_tenants?.length || 0) > 0 || (systemHealth.domain_alerts_count || 0) > 0 ? 'text-amber-600' : 'text-slate-900'"
                     >
-                        {{ systemHealth.fiscal_alert_tenants?.length || 0 }}
+                        {{ systemHealth.fiscal_alert_tenants?.length || 0 }} <span class="text-xs font-bold text-slate-400">fisk.</span> · {{ systemHealth.domain_alerts_count || 0 }} <span class="text-xs font-bold text-slate-400">SSL</span>
                     </div>
                     <div class="text-[11px] text-slate-400 mt-0.5">
-                        W ciągu ostatnich 24 godzin
+                        Błędy kas (24h) oraz certyfikaty SSL
                     </div>
                 </div>
             </div>
@@ -192,7 +226,7 @@ const impersonateTenant = (tenantId) => {
                             Harmonogram Zadań Systemowych (CRON)
                         </h3>
                         <p class="text-[11px] text-slate-500">
-                            Pełna lista zadań z <code class="font-mono">routes/console.php</code> utrzymujących telemetrię, subskrypcje, demo oraz archiwum
+                            Pełna lista zadań z <code class="font-mono">routes/console.php</code> utrzymujących telemetrię, subskrypcje, certyfikaty SSL, demo oraz archiwum
                         </p>
                     </div>
                 </div>
@@ -255,7 +289,36 @@ const impersonateTenant = (tenantId) => {
                     </button>
                 </div>
 
-                <!-- CRON 3: SPRAWDZANIE WYGASAJĄCYCH SUBSKRYPCJI (PRZYPOMNIENIA) -->
+                <!-- CRON 3: MONITORING CERTYFIKATÓW SSL I DELEGACJI DNS (ETAP 14) -->
+                <div class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <code class="text-xs font-mono font-bold bg-slate-900 text-amber-400 px-2.5 py-0.5 rounded-lg">
+                                tenants:verify-domains
+                            </code>
+                            <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
+                                codziennie 03:30
+                            </span>
+                            <span class="text-xs font-bold text-slate-800">Audyt rekordów DNS oraz ważności certyfikatów SSL</span>
+                        </div>
+                        <p class="text-xs text-slate-500">
+                            Ostatni audyt CRON:
+                            <span class="font-mono font-bold text-slate-700">{{ systemHealth.last_domain_audit_at || 'Brak zarejestrowanego uruchomienia' }}</span>
+                        </p>
+                    </div>
+
+                    <button
+                        type="button"
+                        @click="runCronTask('verify-domains', 'central.admin.system.verify_domains')"
+                        :disabled="processingAction === 'verify-domains'"
+                        class="inline-flex items-center space-x-1.5 px-4 py-2 rounded-xl bg-white hover:bg-amber-50 border border-slate-200 hover:border-amber-300 text-slate-700 hover:text-amber-700 text-xs font-bold uppercase tracking-wider transition cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                        <Globe class="w-3.5 h-3.5 text-amber-500" :class="{ 'animate-spin': processingAction === 'verify-domains' }" />
+                        <span>{{ processingAction === 'verify-domains' ? 'Skanowanie...' : 'Audyt SSL teraz' }}</span>
+                    </button>
+                </div>
+
+                <!-- CRON 4: SPRAWDZANIE WYGASAJĄCYCH SUBSKRYPCJI (PRZYPOMNIENIA) -->
                 <div class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition">
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
@@ -283,7 +346,7 @@ const impersonateTenant = (tenantId) => {
                     </button>
                 </div>
 
-                <!-- CRON 4: RESET LOKALU DEMONSTRACYJNEGO -->
+                <!-- CRON 5: RESET LOKALU DEMONSTRACYJNEGO -->
                 <div class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition">
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
@@ -318,7 +381,7 @@ const impersonateTenant = (tenantId) => {
                     </button>
                 </div>
 
-                <!-- CRON 5: CZYSZCZENIE ARCHIWUM -->
+                <!-- CRON 6: CZYSZCZENIE ARCHIWUM -->
                 <div class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition">
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
@@ -345,6 +408,91 @@ const impersonateTenant = (tenantId) => {
                         <span>{{ processingAction === 'purge' ? 'Wykonywanie...' : 'Wykonaj czystkę' }}</span>
                     </button>
                 </div>
+            </div>
+        </div>
+
+        <!-- ALERTY DOMEN & CERTYFIKATÓW SSL (ETAP 14) -->
+        <div
+            v-if="systemHealth.domain_alerts && systemHealth.domain_alerts.length > 0"
+            class="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden"
+        >
+            <div class="px-6 py-4 bg-amber-50 border-b border-amber-200 flex items-center justify-between">
+                <div class="flex items-center space-x-2.5">
+                    <ShieldAlert class="w-5 h-5 text-amber-600" />
+                    <div>
+                        <h3 class="text-sm font-black uppercase tracking-wider text-amber-950">
+                            Alerty certyfikatów SSL oraz delegacji DNS ({{ systemHealth.domain_alerts.length }})
+                        </h3>
+                        <p class="text-[11px] text-amber-800">
+                            Certyfikaty wygasające w ciągu 14 dni, błędy SSL lub niepropagowane rekordy DNS lokali
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-black uppercase tracking-wider text-slate-500">
+                            <th class="py-3 px-6">Domena</th>
+                            <th class="py-3 px-4">Lokal</th>
+                            <th class="py-3 px-4">Status Alertu</th>
+                            <th class="py-3 px-4">Ważność SSL & Diagnostyka</th>
+                            <th class="py-3 px-6 text-right">Akcja</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100 text-xs">
+                        <tr
+                            v-for="alert in systemHealth.domain_alerts"
+                            :key="alert.id"
+                            class="hover:bg-amber-50/40 transition"
+                        >
+                            <td class="py-3.5 px-6 font-mono font-bold text-slate-900">
+                                <a
+                                    :href="'https://' + alert.domain"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    class="inline-flex items-center space-x-1 hover:text-amber-600 transition"
+                                >
+                                    <span>{{ alert.domain }}</span>
+                                    <ExternalLink class="w-3.5 h-3.5 text-slate-400" />
+                                </a>
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <div class="font-bold text-slate-800">{{ alert.company_name }}</div>
+                                <div class="font-mono text-[11px] text-slate-500">{{ alert.tenant_id }}</div>
+                            </td>
+                            <td class="py-3.5 px-4">
+                                <span
+                                    class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border"
+                                    :class="domainAlertBadge(alert).classes"
+                                >
+                                    {{ domainAlertBadge(alert).label }}
+                                </span>
+                            </td>
+                            <td class="py-3.5 px-4 text-slate-600">
+                                <div v-if="alert.ssl_expires_at" class="font-mono text-[11px]">
+                                    Wygasa: <strong class="text-slate-900">{{ alert.ssl_expires_at }}</strong>
+                                    <span v-if="alert.ssl_issuer"> ({{ alert.ssl_issuer }})</span>
+                                </div>
+                                <div v-if="alert.last_error" class="text-red-600 mt-0.5 max-w-md">
+                                    {{ alert.last_error }}
+                                </div>
+                            </td>
+                            <td class="py-3.5 px-6 text-right whitespace-nowrap">
+                                <button
+                                    type="button"
+                                    @click="recheckSingleDomain(alert.id)"
+                                    :disabled="verifyingDomainId === alert.id"
+                                    class="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-amber-500 text-white hover:text-slate-950 text-[11px] font-black uppercase tracking-wider transition cursor-pointer disabled:opacity-50"
+                                >
+                                    <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': verifyingDomainId === alert.id }" />
+                                    <span>{{ verifyingDomainId === alert.id ? 'Test...' : 'Sprawdź DNS/SSL' }}</span>
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
             </div>
         </div>
 

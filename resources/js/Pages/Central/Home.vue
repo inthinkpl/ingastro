@@ -5,7 +5,7 @@ import {
     Utensils, ShoppingCart, ChefHat, Truck, PackageCheck, 
     Gift, Clock, CheckCircle2, ArrowRight, ShieldCheck, Sparkles, Zap, Calculator,
     Building2, Store, Coffee, Pizza, Flame, Check, Layers, Share2, QrCode,
-    TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X, BarChart3
+    TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X, BarChart3, Globe, Rocket
 } from 'lucide-vue-next';
 import CookieBanner from '@/Components/CookieBanner.vue';
 
@@ -24,6 +24,13 @@ const modules = ref([
         price: 79,
         icon: Utensils,
         desc: 'Własna strona internetowa i system zamówień online bez prowizji dla portali. Wbudowany Mini-CMS, kreator pizzy pół na pół i płatności online.'
+    },
+    {
+        key: 'custom_domain',
+        name: 'Własna Domena (White-Label URL)',
+        price: 29,
+        icon: Globe,
+        desc: 'Podłącz do 3 własnych domen lub subdomen (np. zamow.mojarestauracja.pl) z weryfikacją rekordów DNS, monitorem SSL i pełnym brandingiem lokalu.'
     },
     {
         key: 'qr_ordering',
@@ -113,6 +120,19 @@ const modulePreviews = [
         ],
         badge: 'E-Commerce & Strona WWW',
         image: 'https://images.unsplash.com/photo-1526304640581-d334cdbbf45e?auto=format&fit=crop&w=1200&q=80'
+    },
+    {
+        key: 'custom_domain',
+        title: 'Własna Domena (White-Label URL)',
+        tagline: 'Sprzedawaj pod własnym adresem internetowym zamiast subdomeny platformy',
+        description: 'Wzmocnij rozpoznawalność marki swojego lokalu i buduj pełne zaufanie klientów. Podłącz do 3 własnych domen lub subdomen (np. zamow.mojarestauracja.pl) w kilka minut za pomocą rekordu CNAME lub A, korzystając z wbudowanej weryfikacji DNS i monitoringu certyfikatu SSL.',
+        bullets: [
+            'Możliwość podpięcia do 3 własnych domen lub subdomen dla jednego lokalu',
+            'Automatyczna weryfikacja rekordów DNS (CNAME / A) oraz statusu certyfikatu SSL',
+            'Wbudowana ochrona Anti-Lockout zapobiegająca utracie dostępu do panelu'
+        ],
+        badge: 'Branding & White-Label',
+        image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80'
     },
     {
         key: 'qr_ordering',
@@ -268,7 +288,7 @@ const faqs = [
     },
     {
         question: 'Czy mogę dokupić lub wyłączyć pojedynczy moduł w trakcie działania lokalu?',
-        answer: 'Tak. W każdej chwili możesz rozszerzyć swój system np. o aplikację dla kurierów, magazyn BOM, integrację z Pyszne.pl czy obsługę wielu lokali.'
+        answer: 'Tak. W każdej chwili możesz rozszerzyć swój system np. o własną domenę, aplikację dla kurierów, magazyn BOM, integrację z Pyszne.pl czy obsługę wielu lokali.'
     },
     {
         question: 'Jak wygląda kwestia paragonów fiskalnych i NIP na paragonie?',
@@ -694,7 +714,7 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                         <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Szybkie modyfikatory dań i składników</li>
                         <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Zamawianie przy stoliku przez QR Menu</li>
                         <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Bony na ekrany KDS i integracja Pyszne.pl</li>
-                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Rozliczanie kurierów i drukarki fiskalne</li>
+                        <li class="flex items-center"><Check class="w-4 h-4 mr-2 text-slate-950 stroke-[3]" /> Własna domena WWW (White-Label URL)</li>
                     </ul>
                 </div>
 
@@ -783,9 +803,9 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                     <p class="text-slate-600 text-sm">Wybierz moduły potrzebne w Twoim lokalu i sprawdź miesięczną kwotę abonamentu:</p>
                 </div>
 
-                <!-- SIATKA MODUŁÓW -->
+<!-- SIATKA MODUŁÓW -->
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                   <div 
+                    <div 
                         v-for="mod in modules" 
                         :key="mod.key"
                         @click="toggleModule(mod.key)"
@@ -815,6 +835,37 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                                 </span>
                             </h3>
                             <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">{{ mod.desc }}</p>
+                        </div>
+                    </div>
+
+                    <!-- 👇 WSTAW TUTAJ (12. KAFELEK) 👇 -->
+                    <div class="p-5 rounded-2xl border-2 border-dashed border-slate-300 bg-gradient-to-br from-slate-50 via-white to-amber-50/50 flex flex-col justify-between space-y-3 relative select-none">
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between">
+                                <div class="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-600">
+                                    <Rocket class="w-5 h-5" />
+                                </div>
+                                <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-800 border border-amber-300/70">
+                                    <Sparkles class="w-3 h-3 text-amber-600" />
+                                    <span>Już wkrótce</span>
+                                </span>
+                            </div>
+
+                            <div>
+                                <h3 class="text-base font-bold text-slate-900">
+                                    Nowe moduły w przygotowaniu
+                                </h3>
+                                <p class="text-xs text-slate-600 mt-1.5 leading-relaxed">
+                                    Stale rozwijamy InGastro razem z właścicielami lokali. Wkrótce udostępnimy m.in. rezerwacje stolików online, integracje z kolejnymi portalami oraz asystenta analityki AI.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[11px] font-bold text-slate-500">
+                            <span>Masz pomysł na funkcję?</span>
+                            <a href="mailto:kontakt@ingastro.pl" class="text-amber-600 hover:text-amber-700 underline">
+                                Napisz do nas
+                            </a>
                         </div>
                     </div>
                 </div>
@@ -861,7 +912,7 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                     ]"
                 >
                     <component :is="modules.find(m => m.key === preview.key)?.icon || Utensils" class="w-4 h-4" />
-                    <span>{{ preview.title.split('&')[0].trim() }}</span>
+                    <span>{{ preview.title.split('&')[0].split('(')[0].trim() }}</span>
                 </button>
             </div>
 
@@ -1027,7 +1078,7 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                         <p class="font-bold text-slate-900">§ 1. Postanowienia ogólne i definicje</p>
                         <p>1. Niniejszy Regulamin określa zasady korzystania z aplikacji internetowej InGastro dostępnej w modelu SaaS (Software as a Service) pod adresem <strong>https://ingastro.pl</strong>, świadczonej przez <strong>Mariusz Niewiński Existcode, Józefowo 40 16-420 Raczki, NIP:9661789012</strong> (dalej: „Usługodawca”).</p>
                         <p>2. Usługi świadczone są wyłącznie na rzecz przedsiębiorców w rozumieniu art. 43¹ Kodeksu cywilnego prowadzących działalność gospodarczą (dalej: „Usługobiorca” lub „Kontrahent”).</p>
-                        <p>3. System obejmuje moduły chmurowe wspierające obsługę lokalu gastronomicznego, w tym w szczególności: POS, KDS, E-Commerce, QR Menu, dostawy, magazyn i receptury BOM, program lojalnościowy, RCP, integracje z portalami zamówień oraz obsługę wielu lokali.</p>
+                        <p>3. System obejmuje moduły chmurowe wspierające obsługę lokalu gastronomicznego, w tym w szczególności: POS, KDS, E-Commerce, własne domeny (White-Label URL), QR Menu, dostawy, magazyn i receptury BOM, program lojalnościowy, RCP, integracje z portalami zamówień oraz obsługę wielu lokali.</p>
 
                         <p class="font-bold text-slate-900">§ 2. Wymagania techniczne</p>
                         <p>1. Do korzystania z Systemu niezbędne jest urządzenie z dostępem do Internetu, aktualna przeglądarka internetowa z obsługą JavaScript, plików cookies oraz mechanizmu localStorage, a także aktywny adres e-mail.</p>
@@ -1044,7 +1095,7 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                         <p>3. W przypadku braku płatności w terminie Usługodawca może zawiesić dostęp do płatnych modułów po uprzednim wezwaniu drogą e-mailową z wyznaczeniem dodatkowego 7-dniowego terminu.</p>
 
                         <p class="font-bold text-slate-900">§ 5. Licencja i obowiązki Usługobiorcy</p>
-                        <p>1. Usługodawca udziela Usługobiorcy niewyłącznej, niezbywalnej licencji na korzystanie z Systemu na potrzeby własnej działalności gospodarczą na czas trwania umowy.</p>
+                        <p>1. Usługodawca udziela Usługobiorcy niewyłącznej, niezbywalnej licencji na korzystanie z Systemu na potrzeby własnej działalności gospodarczej na czas trwania umowy.</p>
                         <p>2. Usługobiorca ponosi wyłączną odpowiedzialność za treść publikowanej oferty gastronomicznej, ceny, wykaz alergenów (Rozporządzenie UE 1169/2011), własny regulamin sklepu dla klientów końcowych oraz prawidłowe stosowanie stawek VAT i obowiązków fiskalnych.</p>
 
                         <p class="font-bold text-slate-900">§ 6. Powierzenie przetwarzania danych (RODO)</p>
@@ -1058,7 +1109,7 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
 
                     <template v-else>
                         <p class="font-bold text-slate-900">1. Administrator Danych Osobowych</p>
-                        <p>Administratorem danych osobowych zbieranych za pośredwem serwisu i platformy InGastro SaaS jest <strong>Mariusz Niewiński Existcode, Józefowo 40 16-420 Raczki, NIP:9661789012</strong>, kontakt e-mail: <strong>kontakt@ingastro.pl</strong>.</p>
+                        <p>Administratorem danych osobowych zbieranych za pośrednictwem serwisu i platformy InGastro SaaS jest <strong>Mariusz Niewiński Existcode, Józefowo 40 16-420 Raczki, NIP:9661789012</strong>, kontakt e-mail: <strong>kontakt@ingastro.pl</strong>.</p>
 
                         <p class="font-bold text-slate-900">2. Cele i podstawy przetwarzania danych</p>
                         <p>• <strong>Założenie i obsługa Konta SaaS oraz realizacja umowy</strong> (dane firmy, NIP, adres e-mail, numer telefonu, dane użytkowników panelu) – art. 6 ust. 1 lit. b RODO.</p>

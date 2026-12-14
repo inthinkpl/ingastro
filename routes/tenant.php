@@ -20,6 +20,7 @@ use App\Http\Controllers\DiscountController;
 use App\Http\Controllers\Shop\LoyaltyShopController;
 
 // IMPORTY KONTROLERÓW PANELU ERP
+use App\Http\Controllers\Admin\CustomDomainController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\StoreAppearanceController;
 use App\Http\Controllers\Admin\UserController;
@@ -311,6 +312,25 @@ Route::middleware([
                 Route::post('/settings', [SettingsController::class, 'save'])->name('settings.save');
                 Route::put('/settings/notifications', [SettingsController::class, 'updateNotifications'])->name('settings.notifications.update');
                 Route::put('/settings/fiscal', [SettingsController::class, 'updateFiscal'])->name('settings.fiscal.update');
+
+                // 🌐 Samoobsługowe zarządzanie własną domeną (Custom Domain)
+                Route::prefix('settings/domains')
+                    ->name('settings.domains.')
+                    ->group(function () {
+                        Route::post('/', [CustomDomainController::class, 'store'])
+                            ->middleware('throttle:10,1')
+                            ->name('store');
+
+                        Route::post('/{domain}/verify', [CustomDomainController::class, 'verify'])
+                            ->middleware('throttle:10,1')
+                            ->name('verify');
+
+                        Route::post('/{domain}/primary', [CustomDomainController::class, 'setPrimary'])
+                            ->name('set_primary');
+
+                        Route::delete('/{domain}', [CustomDomainController::class, 'destroy'])
+                            ->name('destroy');
+                    });
 
                 // 📱 Konfiguracja Bramki SMS (Program Lojalnościowy OTP)
                 Route::put('/settings/sms', [SettingsController::class, 'updateSms'])->name('settings.sms.update');

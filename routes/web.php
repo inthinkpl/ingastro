@@ -75,6 +75,7 @@ foreach ($centralDomains as $index => $domain) {
                 $purgeArchivedRoute      = Route::post('/system/purge-archived', [CentralAdminController::class, 'runPurgeArchived']);
                 $checkSubscriptionsRoute = Route::post('/system/check-subscriptions', [CentralAdminController::class, 'runCheckSubscriptions']);
                 $resetDemoRoute          = Route::post('/system/reset-demo', [CentralAdminController::class, 'runDemoReset']);
+                $verifyDomainsCronRoute = Route::post('/system/verify-domains', [CentralAdminController::class, 'runDomainsAudit']);
 
                 // Etap 10: Kody Rabatowe i Promocje Subskrypcyjne
                 $storeCouponRoute        = Route::post('/coupons', [CentralAdminController::class, 'storeCoupon']);
@@ -159,6 +160,7 @@ foreach ($centralDomains as $index => $domain) {
                     $verifyDomainRoute->name('central.admin.domains.verify');
                     $primaryDomainRoute->name('central.admin.domains.primary');
                     $destroyDomainRoute->name('central.admin.domains.destroy');
+                    $verifyDomainsCronRoute->name('central.admin.system.verify_domains');
                 }
             });
         });

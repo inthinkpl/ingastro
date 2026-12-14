@@ -12,6 +12,7 @@ use App\Models\Promotion;
 use App\Models\RolePermission;
 use App\Models\SystemSetting;
 use App\Models\Tenant;
+use App\Models\TenantDomain;
 use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -32,18 +33,25 @@ class ResetDemoTenant extends Command
         $centralHost = parse_url(config('app.url'), PHP_URL_HOST) ?: 'ingastro.pl';
         $demoDomain = 'demo.' . preg_replace('/^www\./', '', $centralHost);
 
-        $allFeatures = [
-            'pos',
-            'shop',
-            'qr_ordering',
-            'kds',
-            'delivery',
-            'inventory_bom',
-            'loyalty',
-            'rcp',
-            'pyszne_integration',
-            'multi_location',
-        ];
+        $allFeatures = Tenant::getAllAvailableFeatureKeys();
+
+        if (empty($allFeatures)) {
+            $allFeatures = [
+                'pos',
+                'shop',
+                'qr_ordering',
+                'kds',
+                'delivery',
+                'inventory_bom',
+                'loyalty',
+                'rcp',
+                'pyszne_integration',
+                'multi_location',
+                'custom_domain',
+            ];
+        } elseif (!in_array('custom_domain', $allFeatures, true)) {
+            $allFeatures[] = 'custom_domain';
+        }
 
         $existingDomain = Domain::where('domain', $demoDomain)->first();
         $tenant = $existingDomain?->tenant ?? Tenant::find('demo');
@@ -55,7 +63,7 @@ class ResetDemoTenant extends Command
         // forceFill gwarantuje zapis statusu subskrypcji i modułów niezależnie od $fillable
         $tenant->forceFill([
             'name'                 => 'InGastro Demo Pizzeria & Bistro',
-            'enabled_features'     => $allFeatures,
+            'enabled_features'     => array_values(array_unique($allFeatures)),
             'subscription_status'  => 'active',
             'subscription_ends_at' => now()->addYears(10),
             'trial_ends_at'        => now()->addYears(10),
@@ -63,7 +71,13 @@ class ResetDemoTenant extends Command
         ])->save();
 
         if (!$existingDomain && !$tenant->domains()->where('domain', $demoDomain)->exists()) {
-            $tenant->domains()->create(['domain' => $demoDomain]);
+            $tenant->domains()->create([
+                'domain'     => $demoDomain,
+                'type'       => TenantDomain::TYPE_SUBDOMAIN,
+                'is_primary' => true,
+                'dns_status' => TenantDomain::DNS_VERIFIED,
+                'ssl_status' => TenantDomain::SSL_ACTIVE,
+            ]);
         }
 
         $createdStaffSummary = [];

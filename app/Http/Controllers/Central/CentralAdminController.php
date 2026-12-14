@@ -474,6 +474,43 @@ class CentralAdminController extends Controller
             ->sortByDesc('fiscal_errors_24h')
             ->values();
 
+        // Etap 14: Alerty z zadania CRON monitorującego certyfikaty SSL i delegację DNS lokali
+        $domainAuditCache = Cache::get('central_domains_audit_summary', []);
+        $lastDomainAuditAt = $domainAuditCache['ran_at'] ?? null;
+
+        $domainAlerts = collect();
+        try {
+            $domainAlerts = TenantDomain::on('mysql')
+                ->whereHas('tenant', fn ($q) => $q->whereNull('archived_at')->where('id', '!=', 'demo'))
+                ->where(function ($q) {
+                    $q->where('dns_status', '!=', TenantDomain::DNS_VERIFIED)
+                        ->orWhereNotIn('ssl_status', [TenantDomain::SSL_ACTIVE]);
+                })
+                ->orderByRaw("CASE WHEN ssl_status = 'error' OR dns_status IN ('error', 'mismatch') THEN 0 WHEN ssl_status = 'expiring' THEN 1 ELSE 2 END")
+                ->orderBy('ssl_expires_at')
+                ->get()
+                ->map(function (TenantDomain $dom) use ($allTenantsMap) {
+                    $t = $allTenantsMap->get((string) $dom->tenant_id);
+
+                    return [
+                        'id'                 => $dom->id,
+                        'tenant_id'          => (string) $dom->tenant_id,
+                        'company_name'       => $t?->company_name ?: (string) $dom->tenant_id,
+                        'domain'             => $dom->domain,
+                        'type'               => $dom->type ?? TenantDomain::TYPE_SUBDOMAIN,
+                        'dns_status'         => $dom->dns_status ?? TenantDomain::DNS_PENDING,
+                        'ssl_status'         => $dom->ssl_status ?? TenantDomain::SSL_PENDING,
+                        'ssl_issuer'         => $dom->ssl_issuer,
+                        'ssl_expires_at'     => $dom->ssl_expires_at ? $dom->ssl_expires_at->format('Y-m-d') : null,
+                        'ssl_days_remaining' => $dom->ssl_days_remaining,
+                        'dns_checked_at'     => $dom->dns_checked_at ? $dom->dns_checked_at->format('Y-m-d H:i') : null,
+                        'last_error'         => $dom->last_error,
+                    ];
+                })
+                ->values();
+        } catch (\Throwable $e) {
+        }
+
         $systemHealth = [
             'php_version'          => PHP_VERSION,
             'laravel_version'      => app()->version(),
@@ -484,6 +521,9 @@ class CentralAdminController extends Controller
             'failed_jobs_count'    => $failedJobs->count(),
             'failed_jobs'          => $failedJobs,
             'fiscal_alert_tenants' => $fiscalAlertTenants,
+            'domain_alerts'        => $domainAlerts,
+            'domain_alerts_count'  => $domainAlerts->count(),
+            'last_domain_audit_at' => $lastDomainAuditAt,
             'last_aggregated_at'   => $lastAggregatedAt ? \Illuminate\Support\Carbon::parse($lastAggregatedAt)->format('Y-m-d H:i') : null,
             'last_reminder_at'     => $lastReminderSentAt ? \Illuminate\Support\Carbon::parse($lastReminderSentAt)->format('Y-m-d H:i') : null,
             'last_demo_reset_at'   => $lastDemoResetAt,
@@ -560,6 +600,35 @@ class CentralAdminController extends Controller
                 'at_risk_tenants'      => $atRiskCount,
             ]
         ]);
+    }
+
+    /**
+     * Etap 14: Ręczne uruchomienie zadania CRON weryfikującego DNS i ważność certyfikatów SSL lokali
+     */
+    public function runDomainsAudit()
+    {
+        Artisan::call('tenants:verify-domains');
+        $output = trim(Artisan::output());
+
+        SuperAdminAuditLog::record(
+            'system.domains_audit_manual',
+            'Ręcznie uruchomiono audyt CRON DNS & SSL wszystkich aktywnych lokali (tenants:verify-domains)',
+            'system',
+            'tenants:verify-domains',
+            ['output' => Str::limit($output ?: 'OK', 1500)]
+        );
+
+        $summary = Cache::get('central_domains_audit_summary', []);
+        $stats = $summary['stats'] ?? null;
+
+        if ($stats) {
+            return redirect()->back()->with(
+                'success',
+                "Audyt DNS & SSL zakończony: sprawdzono {$stats['checked']} domen (OK: {$stats['healthy']}, wygasający SSL: {$stats['expiring_ssl']}, błędy SSL: {$stats['ssl_errors']}, problemy DNS: {$stats['dns_issues']})."
+            );
+        }
+
+        return redirect()->back()->with('success', 'Audyt DNS & SSL wszystkich aktywnych lokali został wykonany.');
     }
 
     /**
