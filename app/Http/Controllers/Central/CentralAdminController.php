@@ -13,6 +13,7 @@ use App\Models\SubscriptionCoupon;
 use App\Models\SuperAdminAuditLog;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
+use App\Services\TenantDatabaseBackupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -35,7 +36,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, fakturami, kuponami, komunikatami, audytem i stanem systemu
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, kuponami, fakturami, komunikatami, audytem, systemem i bazami danych
      */
     public function index(Request $request)
     {
@@ -173,7 +174,8 @@ class CentralAdminController extends Controller
             ];
         });
 
-        $allTenantsMap = Tenant::on('mysql')->get()->keyBy('id');
+        $allTenantsCollection = Tenant::on('mysql')->orderBy('id')->get();
+        $allTenantsMap = $allTenantsCollection->keyBy('id');
 
         $invoices = SubscriptionInvoice::on('mysql')
             ->orderByDesc('created_at')
@@ -231,6 +233,51 @@ class CentralAdminController extends Controller
         } catch (\Throwable $e) {
             // Tabela subscription_coupons może jeszcze nie istnieć przed migracją Etapu 10
         }
+
+        // Etap 11: Bazy danych tenantów, zajętość przestrzeni i kopie zapasowe SQL / SQL.GZ
+        $databaseBackups = TenantDatabaseBackupService::listBackups();
+        $backupsByTenant = collect($databaseBackups)->groupBy('tenant_id');
+
+        $centralDbName = (string) config('database.connections.mysql.database', 'ingastro');
+        $tenantDbNames = $allTenantsCollection
+            ->map(fn ($t) => $t->tenancy_db_name ?: ('tenant_' . $t->id))
+            ->push($centralDbName)
+            ->unique()
+            ->values()
+            ->toArray();
+
+        $dbSizeMap = TenantDatabaseBackupService::getDatabasesSizeMap($tenantDbNames);
+
+        $tenantDatabases = $allTenantsCollection->map(function ($t) use ($dbSizeMap, $usageStatsMap, $backupsByTenant) {
+            $tenantId = (string) $t->id;
+            $dbName = $t->tenancy_db_name ?: ('tenant_' . $tenantId);
+            $stat = $usageStatsMap->get($tenantId);
+            $tenantBackups = $backupsByTenant->get($tenantId, collect());
+            $latestBackup = $tenantBackups->first();
+
+            return [
+                'tenant_id'           => $tenantId,
+                'company_name'        => $t->company_name ?: $tenantId,
+                'subscription_status' => $t->subscription_status ?? 'active',
+                'is_archived'         => $t->archived_at !== null,
+                'db_name'             => $dbName,
+                'db_size_mb'          => (float) ($dbSizeMap[$dbName] ?? 0),
+                'storage_mb'          => (float) ($stat?->storage_mb ?? 0),
+                'orders_total'        => (int) ($stat?->orders_total ?? 0),
+                'backups_count'       => $tenantBackups->count(),
+                'last_backup_at'      => $latestBackup['created_at'] ?? null,
+            ];
+        })->values();
+
+        $databaseOps = [
+            'central_db_name'       => $centralDbName,
+            'central_db_size_mb'    => (float) ($dbSizeMap[$centralDbName] ?? 0),
+            'total_db_size_mb'      => round($tenantDatabases->sum('db_size_mb'), 2),
+            'total_storage_mb'      => round($tenantDatabases->sum('storage_mb'), 2),
+            'total_backups_size_mb' => round(collect($databaseBackups)->sum('size_mb'), 2),
+            'tenants'               => $tenantDatabases,
+            'backups'               => $databaseBackups,
+        ];
 
         $reminderLogs = DB::connection('mysql')
             ->table('subscription_reminder_logs')
@@ -400,6 +447,7 @@ class CentralAdminController extends Controller
             'reminderLogs'     => $reminderLogs,
             'auditLogs'        => $auditLogs,
             'systemHealth'     => $systemHealth,
+            'databaseOps'      => $databaseOps,
             'announcement'     => $announcement,
             'invoices'         => $invoices,
             'coupons'          => $coupons,
@@ -418,6 +466,189 @@ class CentralAdminController extends Controller
                 'at_risk_tenants'      => $atRiskCount,
             ]
         ]);
+    }
+
+    /**
+     * Etap 11: Ręczne uruchomienie pełnego backupu wszystkich baz tenantów z retencją 14 dni
+     */
+    public function backupAllTenants()
+    {
+        try {
+            $exitCode = Artisan::call('tenants:backup-all', ['--retention' => 14]);
+            $output = trim(Artisan::output());
+            $lines = array_values(array_filter(array_map('trim', explode("\n", $output))));
+            $summaryLine = !empty($lines) ? end($lines) : 'Pełny backup wszystkich baz tenantów został wykonany.';
+
+            SuperAdminAuditLog::record(
+                'database.manual_backup_all',
+                "Ręcznie uruchomiono pełny backup wszystkich baz tenantów (retencja 14 dni): {$summaryLine}",
+                'database',
+                'tenants:backup-all',
+                [
+                    'exit_code' => $exitCode,
+                    'output'    => Str::limit($output, 2000),
+                ]
+            );
+
+            if ($exitCode !== 0) {
+                return redirect()->back()->with('error', "Backup zakończył się z błędami: {$summaryLine}");
+            }
+
+            return redirect()->back()->with('success', $summaryLine);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Błąd podczas wykonywania pełnego backupu baz: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Etap 11: Utworzenie skompresowanej kopii zapasowej (.sql.gz / .sql) dla wybranej bazy tenanta
+     */
+    public function createTenantBackup($tenantId)
+    {
+        $tenant = Tenant::on('mysql')->findOrFail($tenantId);
+
+        try {
+            $result = TenantDatabaseBackupService::createBackupForTenant($tenant);
+
+            SuperAdminAuditLog::record(
+                'database.backup_created',
+                "Utworzono kopię zapasową {$result['filename']} dla lokalu {$tenant->id} ({$result['size_mb']} MB, metoda: {$result['method']})",
+                'database',
+                (string) $tenant->id,
+                [
+                    'filename' => $result['filename'],
+                    'db_name'  => $result['db_name'],
+                    'size_mb'  => $result['size_mb'],
+                    'method'   => $result['method'],
+                ]
+            );
+
+            return redirect()->back()->with('success', "Kopia zapasowa {$result['filename']} ({$result['size_mb']} MB) została utworzona.");
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', "Błąd podczas tworzenia kopii zapasowej dla lokalu {$tenant->id}: " . $e->getMessage());
+        }
+    }
+
+    /**
+     * Etap 11: Bezpieczne odtworzenie bazy danych wybranego lokalu z pliku .sql.gz lub .sql
+     */
+    public function restoreTenantBackup(Request $request)
+    {
+        $validated = $request->validate([
+            'tenant_id'         => ['required', 'string', 'exists:mysql.tenants,id'],
+            'filename'          => ['required', 'string', 'max:255'],
+            'confirm_tenant_id' => ['required', 'string', 'same:tenant_id'],
+        ], [
+            'confirm_tenant_id.same' => 'Wpisany identyfikator lokalu nie zgadza się z docelowym lokalem.',
+        ]);
+
+        $tenant = Tenant::on('mysql')->findOrFail($validated['tenant_id']);
+
+        try {
+            $result = TenantDatabaseBackupService::restoreBackupForTenant($tenant, $validated['filename']);
+
+            SuperAdminAuditLog::record(
+                'database.backup_restored',
+                "Odtworzono bazę lokalu {$tenant->id} z pliku {$result['restored_file']} (metoda: {$result['method']}, kopia bezpieczeństwa: {$result['pre_restore_backup']})",
+                'database',
+                (string) $tenant->id,
+                [
+                    'restored_file'       => $result['restored_file'],
+                    'db_name'             => $result['db_name'],
+                    'method'              => $result['method'],
+                    'pre_restore_backup'  => $result['pre_restore_backup'],
+                    'pre_restore_size_mb' => $result['pre_restore_size_mb'],
+                ]
+            );
+
+            try {
+                Artisan::call('tenants:aggregate-stats', ['--tenant' => (string) $tenant->id]);
+            } catch (\Throwable $e) {
+            }
+
+            return redirect()->back()->with(
+                'success',
+                "Baza lokalu {$tenant->id} została pomyślnie odtworzona z pliku {$result['restored_file']} (utworzono kopię bezpieczeństwa: {$result['pre_restore_backup']})."
+            );
+        } catch (\Throwable $e) {
+            return redirect()->back()->with(
+                'error',
+                "Błąd podczas odtwarzania bazy dla lokalu {$tenant->id}: " . $e->getMessage()
+            );
+        }
+    }
+
+    /**
+     * Etap 11: Pobranie wybranego pliku kopii zapasowej (.sql.gz lub .sql)
+     */
+    public function downloadTenantBackup($filename)
+    {
+        $path = TenantDatabaseBackupService::resolveBackupPath((string) $filename);
+
+        if (!$path) {
+            return redirect()->back()->with('error', 'Wybrany plik kopii zapasowej nie istnieje.');
+        }
+
+        $safeName = basename($path);
+        $contentType = str_ends_with($safeName, '.gz') ? 'application/gzip' : 'application/sql';
+
+        SuperAdminAuditLog::record(
+            'database.backup_downloaded',
+            "Pobrano plik kopii zapasowej {$safeName}",
+            'database',
+            $safeName
+        );
+
+        return response()->download($path, $safeName, [
+            'Content-Type' => $contentType,
+        ]);
+    }
+
+    /**
+     * Etap 11: Usunięcie pliku kopii zapasowej (.sql.gz lub .sql)
+     */
+    public function deleteTenantBackup($filename)
+    {
+        $path = TenantDatabaseBackupService::resolveBackupPath((string) $filename);
+
+        if (!$path) {
+            return redirect()->back()->with('error', 'Wybrany plik kopii zapasowej nie istnieje.');
+        }
+
+        $safeName = basename($path);
+        File::delete($path);
+
+        SuperAdminAuditLog::record(
+            'database.backup_deleted',
+            "Usunięto plik kopii zapasowej {$safeName}",
+            'database',
+            $safeName
+        );
+
+        return redirect()->back()->with('success', "Plik kopii zapasowej {$safeName} został usunięty.");
+    }
+
+    /**
+     * Etap 11: Uruchomienie migracji schematu baz danych wszystkich tenantów (tenants:migrate)
+     */
+    public function runTenantsMigrate()
+    {
+        try {
+            Artisan::call('tenants:migrate', ['--force' => true]);
+            $output = trim(Artisan::output());
+
+            SuperAdminAuditLog::record(
+                'database.tenants_migrated',
+                'Uruchomiono migracje schematu baz danych wszystkich lokali (tenants:migrate --force)',
+                'database',
+                'tenants:migrate',
+                ['output' => Str::limit($output ?: 'OK', 1500)]
+            );
+
+            return redirect()->back()->with('success', $output ?: 'Migracje wszystkich baz tenantów zostały pomyślnie wykonane.');
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Błąd podczas wykonywania migracji tenantów: ' . $e->getMessage());
+        }
     }
 
     /**

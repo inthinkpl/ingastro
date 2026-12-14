@@ -82,6 +82,14 @@ foreach ($centralDomains as $index => $domain) {
                 $toggleCouponRoute       = Route::patch('/coupons/{id}/toggle', [CentralAdminController::class, 'toggleCoupon']);
                 $destroyCouponRoute      = Route::delete('/coupons/{id}', [CentralAdminController::class, 'destroyCoupon']);
 
+                // Etap 11: Bazy Danych & Kopie Zapasowe SQL
+                $backupAllRoute          = Route::post('/database/backup-all', [CentralAdminController::class, 'backupAllTenants']);
+                $createBackupRoute       = Route::post('/database/backup/{tenantId}', [CentralAdminController::class, 'createTenantBackup']);
+                $restoreBackupRoute      = Route::post('/database/restore', [CentralAdminController::class, 'restoreTenantBackup']);
+                $downloadBackupRoute     = Route::get('/database/backups/{filename}/download', [CentralAdminController::class, 'downloadTenantBackup']);
+                $deleteBackupRoute       = Route::delete('/database/backups/{filename}', [CentralAdminController::class, 'deleteTenantBackup']);
+                $migrateTenantsRoute     = Route::post('/database/migrate', [CentralAdminController::class, 'runTenantsMigrate']);
+
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
                     $refreshStatsRoute->name('central.admin.stats.refresh');
@@ -111,6 +119,12 @@ foreach ($centralDomains as $index => $domain) {
                     $updateCouponRoute->name('central.admin.coupons.update');
                     $toggleCouponRoute->name('central.admin.coupons.toggle');
                     $destroyCouponRoute->name('central.admin.coupons.destroy');
+                    $backupAllRoute->name('central.admin.database.backup_all');
+                    $createBackupRoute->name('central.admin.database.backup');
+                    $restoreBackupRoute->name('central.admin.database.restore');
+                    $downloadBackupRoute->name('central.admin.database.download');
+                    $deleteBackupRoute->name('central.admin.database.destroy');
+                    $migrateTenantsRoute->name('central.admin.database.migrate');
                 }
             });
         });

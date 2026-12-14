@@ -1,33 +1,41 @@
 <?php
 
+use Illuminate\Foundation\Inspiring;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
 
-/*
-|--------------------------------------------------------------------------
-| CONSOLE ROUTES & SCHEDULER (Laravel 11)
-|--------------------------------------------------------------------------
-*/
+Artisan::command('inspire', function () {
+    $this->comment(Inspiring::quote());
+})->purpose('Display an inspiring quote');
 
-Schedule::command('tenants:purge-archived')->daily();
-
-Schedule::command('demo:reset')
-    ->everyThreeHours()
-    ->withoutOverlapping()
-    ->appendOutputTo(storage_path('logs/demo-reset.log'));
-
-// Uruchamianie weryfikacji subskrypcji codziennie o północy
-Schedule::command('app:check-subscriptions')
-    ->daily()
-    ->onOneServer()
-    ->runInBackground();
-
-// Agregacja statystyk użycia wszystkich lokali dla Super Admin HQ
+// Agregacja telemetrii i statystyk użycia lokali dla Super Admin HQ (co godzinę)
 Schedule::command('tenants:aggregate-stats')
     ->hourly()
     ->withoutOverlapping()
     ->runInBackground();
 
-// Codzienne sprawdzanie wygasających subskrypcji i wysyłka przypomnień (7, 3, 1 dzień przed końcem)
+// Nocna weryfikacja statusów subskrypcji i wygasających okresów próbnych
+Schedule::command('app:check-subscriptions')
+    ->dailyAt('01:30')
+    ->withoutOverlapping();
+
+// Wysyłka przypomnień e-mail o zbliżającym się wygaśnięciu subskrypcji
 Schedule::command('tenants:check-expiring-subscriptions')
-    ->dailyAt('09:00')
+    ->dailyAt('08:00')
+    ->withoutOverlapping();
+
+// Automatyczne kopie zapasowe SQL baz danych wszystkich lokali z retencją 14 dni
+Schedule::command('tenants:backup-all --retention=14')
+    ->dailyAt('03:15')
+    ->withoutOverlapping()
+    ->runInBackground();
+
+// Trwałe usuwanie lokali przebywających w archiwum dłużej niż 60 dni
+Schedule::command('tenants:purge-archived')
+    ->dailyAt('04:00')
+    ->withoutOverlapping();
+
+// Codzienny reset środowiska demonstracyjnego (demo)
+Schedule::command('demo:reset')
+    ->dailyAt('04:30')
     ->withoutOverlapping();

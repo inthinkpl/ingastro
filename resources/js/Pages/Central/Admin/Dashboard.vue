@@ -16,6 +16,7 @@ import InvoicesTab from './Partials/InvoicesTab.vue';
 import AuditLogsTab from './Partials/AuditLogsTab.vue';
 import SystemHealthTab from './Partials/SystemHealthTab.vue';
 import CouponsTab from './Partials/CouponsTab.vue';
+import DatabaseOpsTab from './Partials/DatabaseOpsTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -25,6 +26,7 @@ const props = defineProps({
     reminderLogs: Array,
     auditLogs: Array,
     systemHealth: Object,
+    databaseOps: Object,
     announcement: Object,
     invoices: Array,
     coupons: Array,
@@ -199,6 +201,10 @@ const formatCurrency = (val) => {
                     <span>Komunikat</span>
                     <span v-if="announcement?.is_active" class="h-2 w-2 rounded-full bg-emerald-500"></span>
                 </button>
+                <button @click="activeTab = 'database'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'database' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    <span>Bazy & Backupy</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ databaseOps?.backups?.length || 0 }}</span>
+                </button>
                 <button @click="activeTab = 'audit'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'audit' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     <span>Audyt</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ auditLogs?.length || 0 }}</span>
@@ -266,13 +272,19 @@ const formatCurrency = (val) => {
                 :announcement="announcement"
             />
 
-            <!-- ZAKŁADKA 7: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 7: BAZY DANYCH & KOPIE ZAPASOWE SQL -->
+            <DatabaseOpsTab
+                v-if="activeTab === 'database'"
+                :database-ops="databaseOps"
+            />
+
+            <!-- ZAKŁADKA 8: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 8: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 9: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"
