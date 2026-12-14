@@ -4,6 +4,7 @@ namespace App\Notifications;
 
 use App\Models\Order;
 use App\Models\NotificationSetting;
+use App\Models\Tenant;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Notification;
@@ -21,12 +22,16 @@ class OrderStatusPushNotification extends Notification implements ShouldQueue
 
     public function via($notifiable): array
     {
+        $this->ensureTenantContext();
+
         return [WebPushChannel::class];
     }
 
     public function toWebPush($notifiable, $notification)
     {
-        // 1. Pobranie szablonu z bazy danych
+        $this->ensureTenantContext();
+
+        // 1. Pobranie szablonu z bazy danych lokalu
         $setting = NotificationSetting::where('status_key', $this->statusKey)->first();
 
         $titleTemplate = $setting?->title_template ?? 'Ingastro';
@@ -52,7 +57,32 @@ class OrderStatusPushNotification extends Notification implements ShouldQueue
             ->icon('/images/icon-192.png')
             ->data(['actionUrl' => $targetUrl])
             ->options([
-                'TTL' => 3600, // Czas ważności powiadomienia (1 godzina)
+                'TTL' => 3600,
             ]);
+    }
+
+    private function ensureTenantContext(): void
+    {
+        config(['webpush.database_connection' => null]);
+
+        if (!function_exists('tenancy') || tenancy()->initialized) {
+            return;
+        }
+
+        $tenantId = $this->order->tenant_id ?? null;
+
+        if (!$tenantId) {
+            try {
+                $dbName = $this->order->getConnection()->getDatabaseName();
+                if ($dbName && str_starts_with($dbName, 'tenant_')) {
+                    $tenantId = substr($dbName, strlen('tenant_'));
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        if ($tenantId && ($tenant = Tenant::on('mysql')->find($tenantId))) {
+            tenancy()->initialize($tenant);
+        }
     }
 }

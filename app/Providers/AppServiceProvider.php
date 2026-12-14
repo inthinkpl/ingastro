@@ -26,6 +26,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        config(['webpush.database_connection' => null]);
+        
         // Wymuś HTTPS na środowisku produkcyjnym, aby uniknąć błędów Mixed Content
         if ($this->app->environment('production')) {
             URL::forceScheme('https');
