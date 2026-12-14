@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Controller;
 use App\Models\CentralSetting;
 use App\Models\Tenant;
+use App\Models\TenantDomain;
 use App\Models\TenantUsageStat;
 use App\Models\SystemModule;
 use App\Models\EmailTemplate;
@@ -13,6 +14,7 @@ use App\Models\GlobalAnnouncement;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionCoupon;
 use App\Models\SuperAdminAuditLog;
+use App\Services\DomainVerificationService;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
 use App\Services\KsefInvoiceService;
@@ -39,7 +41,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, kuponami, fakturami, KSeF, komunikatami, audytem, systemem i bazami danych
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, kuponami, fakturami, KSeF, domenami, komunikatami, audytem, systemem i bazami danych
      */
     public function index(Request $request)
     {
@@ -134,10 +136,13 @@ class CentralAdminController extends Controller
             }
 
             $stat = $usageStatsMap->get((string) $tenant->id);
+            $primaryDomain = $tenant->getPrimaryDomainName() ?? $tenant->domains->first()?->domain;
 
             return [
                 'id'                   => $tenant->id,
-                'domain'               => $tenant->domains->first()?->domain,
+                'domain'               => $primaryDomain,
+                'system_subdomain'     => $tenant->getSystemSubdomainName(),
+                'domains_count'        => $tenant->domains->count(),
                 'subscription_status'  => $subStatus,
                 'subscription_ends_at' => $endsAtCarbon ? $endsAtCarbon->format('Y-m-d') : '',
                 'days_to_expire'       => $daysToExpire,
@@ -177,8 +182,50 @@ class CentralAdminController extends Controller
             ];
         });
 
-        $allTenantsCollection = Tenant::on('mysql')->orderBy('id')->get();
+        $allTenantsCollection = Tenant::on('mysql')->with('domains')->orderBy('id')->get();
         $allTenantsMap = $allTenantsCollection->keyBy('id');
+
+        // Etap 13: Lista domen systemowych i własnych (Custom Domains) wraz ze stanem DNS & SSL
+        $domains = collect();
+        try {
+            $domains = TenantDomain::on('mysql')
+                ->orderBy('tenant_id')
+                ->orderByDesc('is_primary')
+                ->orderBy('id')
+                ->get()
+                ->map(function (TenantDomain $dom) use ($allTenantsMap) {
+                    $t = $allTenantsMap->get((string) $dom->tenant_id);
+                    $cnameTarget = $t ? $t->getSystemSubdomainName() : '';
+
+                    return [
+                        'id'                 => $dom->id,
+                        'tenant_id'          => (string) $dom->tenant_id,
+                        'company_name'       => $t?->company_name ?: (string) $dom->tenant_id,
+                        'domain'             => $dom->domain,
+                        'type'               => $dom->type ?? TenantDomain::TYPE_SUBDOMAIN,
+                        'is_primary'         => (bool) $dom->is_primary,
+                        'cname_target'       => $cnameTarget,
+                        'dns_status'         => $dom->dns_status ?? TenantDomain::DNS_PENDING,
+                        'dns_checked_at'     => $dom->dns_checked_at ? $dom->dns_checked_at->format('Y-m-d H:i') : null,
+                        'dns_records'        => $dom->dns_records ?? ['cname' => [], 'a' => [], 'aaaa' => []],
+                        'ssl_status'         => $dom->ssl_status ?? TenantDomain::SSL_PENDING,
+                        'ssl_issuer'         => $dom->ssl_issuer,
+                        'ssl_expires_at'     => $dom->ssl_expires_at ? $dom->ssl_expires_at->format('Y-m-d') : null,
+                        'ssl_days_remaining' => $dom->ssl_days_remaining,
+                        'last_error'         => $dom->last_error,
+                        'created_at'         => $dom->created_at ? $dom->created_at->format('Y-m-d') : '—',
+                    ];
+                })
+                ->values();
+        } catch (\Throwable $e) {
+            // Kolumny Etapu 13 mogą jeszcze nie istnieć przed uruchomieniem migracji
+        }
+
+        $centralHost = $this->getCentralHost();
+        $domainConfig = [
+            'central_host' => $centralHost,
+            'server_ipv4'  => gethostbyname($centralHost) !== $centralHost ? gethostbyname($centralHost) : null,
+        ];
 
         $invoices = SubscriptionInvoice::on('mysql')
             ->orderByDesc('created_at')
@@ -277,7 +324,6 @@ class CentralAdminController extends Controller
                 })
                 ->values();
         } catch (\Throwable $e) {
-            // Tabela subscription_coupons może jeszcze nie istnieć przed migracją Etapu 10
         }
 
         // Etap 11: Bazy danych tenantów, zajętość przestrzeni i kopie zapasowe SQL / SQL.GZ
@@ -365,7 +411,6 @@ class CentralAdminController extends Controller
                 })
                 ->values();
         } catch (\Throwable $e) {
-            // Tabela może jeszcze nie istnieć przed uruchomieniem migracji Etapu 8
         }
 
         // Etap 9: Telemetria kolejek (jobs / failed_jobs) oraz kondycji infrastruktury
@@ -487,6 +532,8 @@ class CentralAdminController extends Controller
 
         return Inertia::render('Central/Admin/Dashboard', [
             'tenants'          => $tenants,
+            'domains'          => $domains,
+            'domainConfig'     => $domainConfig,
             'modules'          => $modules,
             'moduleBreakdown'  => $moduleBreakdown,
             'emailTemplates'   => $emailTemplates,
@@ -513,6 +560,187 @@ class CentralAdminController extends Controller
                 'at_risk_tenants'      => $atRiskCount,
             ]
         ]);
+    }
+
+    /**
+     * Etap 13: Przypisanie nowej własnej domeny (Custom Domain) do wybranego lokalu i uruchomienie testu DNS/SSL
+     */
+    public function storeDomain(Request $request)
+    {
+        $normalized = DomainVerificationService::normalizeDomain((string) $request->input('domain', ''));
+        $request->merge(['domain' => $normalized]);
+
+        $validated = $request->validate([
+            'tenant_id'  => ['required', 'string', 'exists:mysql.tenants,id'],
+            'domain'     => [
+                'required',
+                'string',
+                'max:190',
+                'regex:/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/',
+                Rule::unique('mysql.domains', 'domain'),
+            ],
+            'is_primary' => ['boolean'],
+        ], [
+            'domain.regex'  => 'Podaj poprawną nazwę domeny (np. zamow.mojarestauracja.pl lub mojarestauracja.pl).',
+            'domain.unique' => 'Ta domena jest już przypisana do innego lokalu w systemie.',
+        ]);
+
+        if ($validated['tenant_id'] === 'demo') {
+            return redirect()->back()->with('error', 'Nie można przypisywać własnych domen do środowiska demonstracyjnego (demo).');
+        }
+
+        // Blokada dodawania domen centralnych jako domen własnych tenanta
+        foreach (config('tenancy.central_domains', ['localhost', '127.0.0.1']) as $centralHost) {
+            $centralHost = DomainVerificationService::normalizeDomain((string) $centralHost);
+            if ($centralHost !== '' && ($normalized === $centralHost || str_ends_with($normalized, '.' . $centralHost))) {
+                return redirect()->back()->withErrors([
+                    'domain' => "Domena {$normalized} należy do puli domen systemowych platformy ({$centralHost}).",
+                ]);
+            }
+        }
+
+        $tenant = Tenant::on('mysql')->findOrFail($validated['tenant_id']);
+        $makePrimary = $request->boolean('is_primary', false);
+
+        if ($makePrimary) {
+            TenantDomain::on('mysql')
+                ->where('tenant_id', (string) $tenant->id)
+                ->update(['is_primary' => false]);
+        }
+
+        $domainRecord = TenantDomain::on('mysql')->create([
+            'tenant_id'  => (string) $tenant->id,
+            'domain'     => $normalized,
+            'type'       => TenantDomain::TYPE_CUSTOM,
+            'is_primary' => $makePrimary,
+            'dns_status' => TenantDomain::DNS_PENDING,
+            'ssl_status' => TenantDomain::SSL_PENDING,
+        ]);
+
+        $verification = DomainVerificationService::verifyDomain($domainRecord);
+
+        SuperAdminAuditLog::record(
+            'domain.custom_added',
+            "Przypisano własną domenę {$normalized} do lokalu {$tenant->id} (DNS: {$verification['dns_status']}, SSL: {$verification['ssl_status']})",
+            'domain',
+            $normalized,
+            [
+                'tenant_id'  => (string) $tenant->id,
+                'domain'     => $normalized,
+                'is_primary' => $makePrimary,
+                'dns_status' => $verification['dns_status'],
+                'ssl_status' => $verification['ssl_status'],
+            ]
+        );
+
+        return redirect()->back()->with('success', "Domena {$normalized} została dodana. {$verification['message']}");
+    }
+
+    /**
+     * Etap 13: Diagnostyka rekordów DNS oraz certyfikatu SSL/TLS dla pojedynczej domeny
+     */
+    public function verifyDomain($domainId)
+    {
+        $domain = TenantDomain::on('mysql')->with('tenant')->findOrFail($domainId);
+        $result = DomainVerificationService::verifyDomain($domain);
+
+        SuperAdminAuditLog::record(
+            'domain.verified',
+            "Sprawdzono DNS & SSL dla domeny {$domain->domain} (DNS: {$result['dns_status']}, SSL: {$result['ssl_status']})",
+            'domain',
+            $domain->domain,
+            [
+                'tenant_id'  => (string) $domain->tenant_id,
+                'dns_status' => $result['dns_status'],
+                'ssl_status' => $result['ssl_status'],
+            ]
+        );
+
+        return redirect()->back()->with('success', $result['message']);
+    }
+
+    /**
+     * Etap 13: Zbiorcza weryfikacja DNS oraz SSL dla wszystkich domen na platformie
+     */
+    public function verifyAllDomains()
+    {
+        $summary = DomainVerificationService::verifyAllDomains();
+
+        SuperAdminAuditLog::record(
+            'domain.verified_all',
+            "Wykonano zbiorczy audyt DNS & SSL dla {$summary['checked']} domen (poprawne: {$summary['verified']}, wymagające uwagi: {$summary['issues']})",
+            'domain',
+            'all',
+            $summary
+        );
+
+        return redirect()->back()->with(
+            'success',
+            "Audyt DNS & SSL zakończony: sprawdzono {$summary['checked']} domen (aktywne: {$summary['verified']}, oczekujące/ostrzeżenia: {$summary['issues']})."
+        );
+    }
+
+    /**
+     * Etap 13: Ustawienie wybranej domeny jako domeny głównej (Primary) dla lokalu
+     */
+    public function setPrimaryDomain($domainId)
+    {
+        $domain = TenantDomain::on('mysql')->findOrFail($domainId);
+
+        TenantDomain::on('mysql')
+            ->where('tenant_id', (string) $domain->tenant_id)
+            ->update(['is_primary' => false]);
+
+        $domain->update(['is_primary' => true]);
+
+        SuperAdminAuditLog::record(
+            'domain.primary_set',
+            "Ustawiono domenę {$domain->domain} jako główną (Primary) dla lokalu {$domain->tenant_id}",
+            'domain',
+            $domain->domain,
+            ['tenant_id' => (string) $domain->tenant_id]
+        );
+
+        return redirect()->back()->with('success', "Domena {$domain->domain} jest teraz domeną główną lokalu {$domain->tenant_id}.");
+    }
+
+    /**
+     * Etap 13: Odpięcie własnej domeny (Custom Domain) od lokalu
+     */
+    public function destroyDomain($domainId)
+    {
+        $domain = TenantDomain::on('mysql')->findOrFail($domainId);
+
+        if ($domain->isSubdomain()) {
+            return redirect()->back()->with('error', 'Nie można usunąć podstawowej subdomeny systemowej lokalu.');
+        }
+
+        $tenantId = (string) $domain->tenant_id;
+        $hostname = $domain->domain;
+        $wasPrimary = (bool) $domain->is_primary;
+
+        $domain->delete();
+
+        if ($wasPrimary) {
+            $fallbackDomain = TenantDomain::on('mysql')
+                ->where('tenant_id', $tenantId)
+                ->orderBy('id')
+                ->first();
+
+            if ($fallbackDomain) {
+                $fallbackDomain->update(['is_primary' => true]);
+            }
+        }
+
+        SuperAdminAuditLog::record(
+            'domain.custom_deleted',
+            "Odpięto własną domenę {$hostname} od lokalu {$tenantId}",
+            'domain',
+            $hostname,
+            ['tenant_id' => $tenantId]
+        );
+
+        return redirect()->back()->with('success', "Własna domena {$hostname} została usunięta z lokalu {$tenantId}.");
     }
 
     /**
@@ -1486,7 +1714,7 @@ class CentralAdminController extends Controller
                 continue;
             }
 
-            $domain = $tenant->domains->first()?->domain;
+            $domain = $tenant->getPrimaryDomainName() ?? $tenant->domains->first()?->domain;
             $expiresAt = $tenant->subscription_ends_at
                 ? \Illuminate\Support\Carbon::parse($tenant->subscription_ends_at)->format('d.m.Y')
                 : 'bezterminowo';
@@ -1562,7 +1790,6 @@ class CentralAdminController extends Controller
         $invoice = SubscriptionInvoice::on('mysql')->findOrFail($invoiceId);
         $safeFilename = str_replace(['/', '\\'], '_', $invoice->number ?? "faktura_{$invoice->id}") . '.pdf';
 
-        // 1. Sprawdzenie ścieżki zapisanej bezpośrednio w rekordzie faktury
         if (!empty($invoice->pdf_path)) {
             $normalizedPath = ltrim($invoice->pdf_path, '/');
 
@@ -1583,7 +1810,6 @@ class CentralAdminController extends Controller
             }
         }
 
-        // 2. Sprawdzenie standardowych katalogów storage (Laravel 10 / 11 / 12)
         $candidatePaths = [
             storage_path("app/invoices/{$safeFilename}"),
             storage_path("app/private/invoices/{$safeFilename}"),
@@ -1596,7 +1822,6 @@ class CentralAdminController extends Controller
             }
         }
 
-        // 3. Wygenerowanie PDF w locie przez InvoiceService (jeśli istnieje metoda)
         if (method_exists(InvoiceService::class, 'generatePdfForInvoice')) {
             $generatedPath = InvoiceService::generatePdfForInvoice($invoice);
             if ($generatedPath && file_exists($generatedPath)) {
@@ -1604,7 +1829,6 @@ class CentralAdminController extends Controller
             }
         }
 
-        // 4. Fallback: wygenerowanie PDF bezpośrednio przez DomPDF z widoku faktury (jeśli widok istnieje)
         if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
             $tenant = Tenant::on('mysql')->find($invoice->tenant_id);
             $viewName = collect(['pdf.subscription-invoice', 'pdf.invoice', 'invoices.pdf'])
@@ -1767,7 +1991,7 @@ class CentralAdminController extends Controller
     public function impersonateTenant(Request $request, $id)
     {
         $tenant = Tenant::on('mysql')->with('domains')->findOrFail($id);
-        $domain = $tenant->domains->first()?->domain;
+        $domain = $tenant->getPrimaryDomainName() ?? $tenant->domains->first()?->domain;
 
         if (!$domain) {
             return redirect()->back()->with('error', "Lokal {$tenant->id} nie ma przypisanej domeny.");
@@ -1972,7 +2196,13 @@ class CentralAdminController extends Controller
             'city'                 => $validated['city'],
         ]);
 
-        $tenant->createDomain(['domain' => $fullDomain]);
+        $tenant->createDomain([
+            'domain'     => $fullDomain,
+            'type'       => TenantDomain::TYPE_SUBDOMAIN,
+            'is_primary' => true,
+            'dns_status' => TenantDomain::DNS_VERIFIED,
+            'ssl_status' => TenantDomain::SSL_ACTIVE,
+        ]);
 
         $tenant->run(function () use ($validated) {
             \App\Models\User::create([

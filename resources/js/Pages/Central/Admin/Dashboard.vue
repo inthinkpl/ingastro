@@ -9,6 +9,7 @@ import {
 import TenantsTab from './Partials/TenantsTab.vue';
 import TenantsCrmTools from './Partials/TenantsCrmTools.vue';
 import TenantModals from './Partials/TenantModals.vue';
+import DomainsTab from './Partials/DomainsTab.vue';
 import ModulesTab from './Partials/ModulesTab.vue';
 import EmailTemplatesTab from './Partials/EmailTemplatesTab.vue';
 import AnnouncementTab from './Partials/AnnouncementTab.vue';
@@ -20,6 +21,8 @@ import DatabaseOpsTab from './Partials/DatabaseOpsTab.vue';
 
 const props = defineProps({
     tenants: Array,
+    domains: Array,
+    domainConfig: Object,
     modules: Array,
     moduleBreakdown: Array,
     emailTemplates: Array,
@@ -48,6 +51,16 @@ const editingTenant = ref(null);
 const pendingKsefCount = computed(() => {
     return (props.invoices || []).filter(
         (inv) => inv.ksef_status === 'not_sent' || inv.ksef_status === 'error'
+    ).length;
+});
+
+const customDomainsCount = computed(() => {
+    return (props.domains || []).filter((d) => d.type === 'custom').length;
+});
+
+const domainIssuesCount = computed(() => {
+    return (props.domains || []).filter(
+        (d) => d.dns_status !== 'verified' || !['active', 'expiring'].includes(d.ssl_status)
     ).length;
 });
 
@@ -190,6 +203,17 @@ const formatCurrency = (val) => {
                 <button @click="activeTab = 'tenants'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'tenants' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Lokale & Telemetria
                 </button>
+                <button @click="activeTab = 'domains'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'domains' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    <span>Domeny & SSL</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ customDomainsCount }}</span>
+                    <span
+                        v-if="domainIssuesCount > 0"
+                        class="px-1.5 py-0.5 rounded-full text-[9px] bg-amber-500 text-slate-950 font-mono font-black"
+                        title="Domeny wymagające weryfikacji DNS lub SSL"
+                    >
+                        !{{ domainIssuesCount }}
+                    </span>
+                </button>
                 <button @click="activeTab = 'modules'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'modules' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Moduły & MRR
                 </button>
@@ -251,7 +275,15 @@ const formatCurrency = (val) => {
                 />
             </div>
 
-            <!-- ZAKŁADKA 2: MODUŁY, CENNIK & MRR -->
+            <!-- ZAKŁADKA 2: WŁASNE DOMENY LOKALI, TESTER DNS & SSL -->
+            <DomainsTab
+                v-if="activeTab === 'domains'"
+                :domains="domains"
+                :tenants="tenants"
+                :domain-config="domainConfig"
+            />
+
+            <!-- ZAKŁADKA 3: MODUŁY, CENNIK & MRR -->
             <ModulesTab
                 v-if="activeTab === 'modules'"
                 :modules="modules"
@@ -259,14 +291,14 @@ const formatCurrency = (val) => {
                 :total-mrr="stats.monthly_mrr"
             />
 
-            <!-- ZAKŁADKA 3: KODY RABATOWE & PROMOCJE -->
+            <!-- ZAKŁADKA 4: KODY RABATOWE & PROMOCJE -->
             <CouponsTab
                 v-if="activeTab === 'coupons'"
                 :coupons="coupons"
                 :modules="modules"
             />
 
-            <!-- ZAKŁADKA 4: REJESTR FAKTUR VAT & KSeF -->
+            <!-- ZAKŁADKA 5: REJESTR FAKTUR VAT & KSeF -->
             <InvoicesTab
                 v-if="activeTab === 'invoices'"
                 :invoices="invoices"
@@ -274,32 +306,32 @@ const formatCurrency = (val) => {
                 :ksef-config="ksefConfig"
             />
 
-            <!-- ZAKŁADKA 5: POWIADOMIENIA E-MAIL -->
+            <!-- ZAKŁADKA 6: POWIADOMIENIA E-MAIL -->
             <EmailTemplatesTab
                 v-if="activeTab === 'emails'"
                 :email-templates="emailTemplates"
                 :reminder-logs="reminderLogs"
             />
 
-            <!-- ZAKŁADKA 6: KOMUNIKAT GLOBALNY -->
+            <!-- ZAKŁADKA 7: KOMUNIKAT GLOBALNY -->
             <AnnouncementTab
                 v-if="activeTab === 'announcement'"
                 :announcement="announcement"
             />
 
-            <!-- ZAKŁADKA 7: BAZY DANYCH & KOPIE ZAPASOWE SQL -->
+            <!-- ZAKŁADKA 8: BAZY DANYCH & KOPIE ZAPASOWE SQL -->
             <DatabaseOpsTab
                 v-if="activeTab === 'database'"
                 :database-ops="databaseOps"
             />
 
-            <!-- ZAKŁADKA 8: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 9: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 9: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 10: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"

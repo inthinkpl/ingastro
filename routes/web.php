@@ -102,6 +102,13 @@ foreach ($centralDomains as $index => $domain) {
                 $exportInvoicesCsvRoute  = Route::get('/invoices/export/csv', [CentralAdminController::class, 'exportInvoicesCsv']);
                 $exportInvoicesJpkRoute  = Route::get('/invoices/export/jpk-fa', [CentralAdminController::class, 'exportInvoicesJpkFa']);
 
+                // Etap 13: Własne Domeny Lokali (Custom Domains), Tester DNS oraz Inspekcja SSL
+                $storeDomainRoute        = Route::post('/domains', [CentralAdminController::class, 'storeDomain']);
+                $verifyAllDomainsRoute   = Route::post('/domains/verify-all', [CentralAdminController::class, 'verifyAllDomains']);
+                $verifyDomainRoute       = Route::post('/domains/{domain}/verify', [CentralAdminController::class, 'verifyDomain']);
+                $primaryDomainRoute      = Route::patch('/domains/{domain}/primary', [CentralAdminController::class, 'setPrimaryDomain']);
+                $destroyDomainRoute      = Route::delete('/domains/{domain}', [CentralAdminController::class, 'destroyDomain']);
+
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
                     $refreshStatsRoute->name('central.admin.stats.refresh');
@@ -147,6 +154,11 @@ foreach ($centralDomains as $index => $domain) {
                     $ksefDownloadUpoRoute->name('central.admin.invoices.ksef.upo');
                     $exportInvoicesCsvRoute->name('central.admin.invoices.export.csv');
                     $exportInvoicesJpkRoute->name('central.admin.invoices.export.jpk_fa');
+                    $storeDomainRoute->name('central.admin.domains.store');
+                    $verifyAllDomainsRoute->name('central.admin.domains.verify_all');
+                    $verifyDomainRoute->name('central.admin.domains.verify');
+                    $primaryDomainRoute->name('central.admin.domains.primary');
+                    $destroyDomainRoute->name('central.admin.domains.destroy');
                 }
             });
         });

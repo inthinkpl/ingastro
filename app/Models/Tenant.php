@@ -50,6 +50,46 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         ];
     }
 
+/**
+     * Relacja do wszystkich domen tenanta (domena główna zawsze pierwsza).
+     */
+    public function domains()
+    {
+        return $this->hasMany(config('tenancy.domain_model', TenantDomain::class), 'tenant_id')
+            ->orderByDesc('is_primary')
+            ->orderBy('id');
+    }
+
+    /**
+     * Zwraca domenę główną lokalu (lub pierwszą dostępną).
+     */
+    public function getPrimaryDomainName(): ?string
+    {
+        $domains = $this->relationLoaded('domains') ? $this->domains : $this->domains()->get();
+
+        return $domains->firstWhere('is_primary', true)?->domain
+            ?? $domains->first()?->domain;
+    }
+
+    /**
+     * Zwraca systemową subdomenę tenanta (cel rekordu CNAME dla domen własnych).
+     */
+    public function getSystemSubdomainName(): string
+    {
+        $domains = $this->relationLoaded('domains') ? $this->domains : $this->domains()->get();
+        $systemDomain = $domains->firstWhere('type', TenantDomain::TYPE_SUBDOMAIN)?->domain;
+
+        if ($systemDomain) {
+            return $systemDomain;
+        }
+
+        $centralHost = config('tenancy.central_domains')[0]
+            ?? parse_url((string) config('app.url'), PHP_URL_HOST)
+            ?? 'ingastro.pl';
+
+        return "{$this->id}.{$centralHost}";
+    }
+
     /**
      * Scope filtrujący tylko aktywnych tenantów (niezarchiwizowanych)
      */
@@ -114,8 +154,8 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     public function invoices()
     {
         return $this->hasMany(SubscriptionInvoice::class, 'tenant_id')
-                    ->setConnection('mysql')
-                    ->orderBy('created_at', 'desc');
+            ->setConnection('mysql')
+            ->orderBy('created_at', 'desc');
     }
 
     /**
@@ -124,8 +164,8 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     public function subscriptions()
     {
         return $this->hasMany(Subscription::class, $this->getForeignKey())
-                    ->setConnection('mysql')
-                    ->orderBy('created_at', 'desc');
+            ->setConnection('mysql')
+            ->orderBy('created_at', 'desc');
     }
 
     /**
@@ -204,17 +244,14 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     {
         $status = $this->subscription_status ?? 'expired';
 
-        // 1. W trakcie aktywnego okresu próbnego (14 dni) odblokowujemy WSZYSTKIE moduły
         if ($this->isOnActiveTrial()) {
             return self::getAllAvailableFeatureKeys();
         }
 
-        // 2. Jeśli subskrypcja wygasła lub została anulowana
         if ($status !== 'active') {
             return [];
         }
 
-        // 3. Odczyt indywidualnie przypisanych modułów (z kolumny lub pola JSON data)
         $rawFeatures = $this->getAttribute('enabled_features')
             ?? $this->enabled_features
             ?? $this->getAttribute('modules')
@@ -241,7 +278,6 @@ class Tenant extends BaseTenant implements TenantWithDatabase
             return array_values($rawFeatures);
         }
 
-        // 4. Fallback do przypisanego planu w bazie centralnej
         $this->loadMissing('plan');
         if ($this->plan && $this->plan->features) {
             $planFeatures = is_array($this->plan->features)
@@ -263,9 +299,6 @@ class Tenant extends BaseTenant implements TenantWithDatabase
     }
 
     /**
-     * Zwraca URL do pliku ze storage tenanta
-     */
-/**
      * Zwraca URL do pliku ze storage tenanta (ignoruje gotowe linki http/https i duplikaty prefiksów).
      */
     public static function asset(string $path): string
