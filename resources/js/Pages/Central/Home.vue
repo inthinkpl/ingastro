@@ -5,9 +5,12 @@ import {
     Utensils, ShoppingCart, ChefHat, Truck, PackageCheck, 
     Gift, Clock, CheckCircle2, ArrowRight, ShieldCheck, Sparkles, Zap, Calculator,
     Building2, Store, Coffee, Pizza, Flame, Check, Layers, Share2, QrCode,
-    TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X, BarChart3, Globe, Rocket
+    TabletSmartphone, Receipt, Wifi, TrendingUp, HelpCircle, ChevronDown, Mail, X, BarChart3, Globe, Rocket, Menu
 } from 'lucide-vue-next';
 import CookieBanner from '@/Components/CookieBanner.vue';
+
+// Stan menu mobilnego (hamburger)
+const isMobileMenuOpen = ref(false);
 
 // Kompletna lista modułów w ofercie z cenami dla każdego typu gastronomii
 const modules = ref([
@@ -355,6 +358,7 @@ const calculatedTotal = computed(() => {
 });
 
 const scrollToSection = (id) => {
+    isMobileMenuOpen.value = false;
     const el = document.getElementById(id);
     if (el) {
         el.scrollIntoView({ behavior: 'smooth' });
@@ -363,6 +367,7 @@ const scrollToSection = (id) => {
 
 // Otwieranie interaktywnego konta demo w nowej karcie z odpowiednią rolą
 const openDemo = (path = '/dashboard', role = 'admin') => {
+    isMobileMenuOpen.value = false;
     const protocol = window.location.protocol;
     const cleanHost = window.location.host.replace(/^(www|demo)\./, '');
     const demoBase = `${protocol}//demo.${cleanHost}`;
@@ -386,13 +391,14 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
         <!-- PASEK NAWIGACJI -->
         <header class="bg-white/95 backdrop-blur-md border-b border-slate-200 sticky top-0 z-50 shadow-sm">
             <div class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-                <a href="#" class="flex items-center space-x-3 shrink-0">
+                <a href="#" @click="isMobileMenuOpen = false" class="flex items-center space-x-3 shrink-0">
                     <div class="p-2.5 bg-amber-500 rounded-xl text-slate-950 font-black shadow-md shadow-amber-500/20">
                         <Utensils class="w-6 h-6" />
                     </div>
                     <span class="text-2xl font-black text-slate-900 tracking-tight">InGastro <span class="text-amber-500">SaaS</span></span>
                 </a>
 
+                <!-- NAWIGACJA DESKTOP -->
                 <nav class="hidden lg:flex items-center space-x-7 text-xs font-bold uppercase tracking-wider text-slate-600">
                     <button type="button" @click="scrollToSection('dlaczego-ingastro')" class="hover:text-amber-600 transition cursor-pointer">
                         Kalkulator Oszczędności
@@ -411,17 +417,94 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                     </button>
                 </nav>
 
-                <div class="flex items-center gap-2.5">
+                <!-- PRZYCISKI CTA DESKTOP -->
+                <div class="hidden lg:flex items-center gap-2.5">
                     <button
                         type="button"
                         @click="openDemo('/dashboard', 'admin')"
-                        class="hidden sm:inline-flex px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition items-center space-x-2 cursor-pointer"
+                        class="inline-flex px-4 py-3 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition items-center space-x-2 cursor-pointer"
                     >
                         <Sparkles class="w-4 h-4 text-amber-400" />
                         <span>Zobacz Demo</span>
                     </button>
 
-                    <Link :href="route('central.register')" class="px-5 sm:px-6 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-md shadow-amber-500/20 flex items-center space-x-2">
+                    <Link :href="route('central.register')" class="px-6 py-3 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-md shadow-amber-500/20 flex items-center space-x-2">
+                        <span>Wypróbuj 14 dni za darmo</span>
+                        <ArrowRight class="w-4 h-4" />
+                    </Link>
+                </div>
+
+                <!-- PRZYCISK HAMBURGERA MOBILE -->
+                <button
+                    type="button"
+                    @click="isMobileMenuOpen = !isMobileMenuOpen"
+                    :aria-expanded="isMobileMenuOpen"
+                    aria-label="Otwórz lub zamknij menu nawigacji"
+                    class="lg:hidden p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-900 transition cursor-pointer"
+                >
+                    <X v-if="isMobileMenuOpen" class="w-6 h-6" />
+                    <Menu v-else class="w-6 h-6" />
+                </button>
+            </div>
+
+            <!-- ROZWIJANE MENU MOBILNE -->
+            <div
+                v-if="isMobileMenuOpen"
+                class="lg:hidden border-t border-slate-200 bg-white px-6 py-5 space-y-4 shadow-xl"
+            >
+                <nav class="flex flex-col space-y-1 text-xs font-bold uppercase tracking-wider text-slate-700">
+                    <button
+                        type="button"
+                        @click="scrollToSection('dlaczego-ingastro')"
+                        class="w-full text-left py-2.5 px-3 rounded-xl hover:bg-slate-100 hover:text-amber-600 transition cursor-pointer"
+                    >
+                        Kalkulator Oszczędności
+                    </button>
+                    <button
+                        type="button"
+                        @click="scrollToSection('sprzet')"
+                        class="w-full text-left py-2.5 px-3 rounded-xl hover:bg-slate-100 hover:text-amber-600 transition cursor-pointer"
+                    >
+                        Sprzęt & Fiskalizacja
+                    </button>
+                    <button
+                        type="button"
+                        @click="scrollToSection('kalkulator')"
+                        class="w-full text-left py-2.5 px-3 rounded-xl hover:bg-slate-100 hover:text-amber-600 transition cursor-pointer"
+                    >
+                        Cennik Modułów
+                    </button>
+                    <button
+                        type="button"
+                        @click="scrollToSection('moduly')"
+                        class="w-full text-left py-2.5 px-3 rounded-xl hover:bg-slate-100 hover:text-amber-600 transition cursor-pointer"
+                    >
+                        Moduły
+                    </button>
+                    <button
+                        type="button"
+                        @click="scrollToSection('faq')"
+                        class="w-full text-left py-2.5 px-3 rounded-xl hover:bg-slate-100 hover:text-amber-600 transition cursor-pointer"
+                    >
+                        FAQ
+                    </button>
+                </nav>
+
+                <div class="pt-3 border-t border-slate-200 flex flex-col gap-2.5">
+                    <button
+                        type="button"
+                        @click="openDemo('/dashboard', 'admin')"
+                        class="w-full px-4 py-3.5 bg-slate-900 hover:bg-slate-800 text-white font-black rounded-xl text-xs uppercase tracking-wider transition flex items-center justify-center space-x-2 cursor-pointer"
+                    >
+                        <Sparkles class="w-4 h-4 text-amber-400" />
+                        <span>Zobacz Demo</span>
+                    </button>
+
+                    <Link
+                        :href="route('central.register')"
+                        @click="isMobileMenuOpen = false"
+                        class="w-full px-5 py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 font-black rounded-xl text-xs uppercase tracking-wider transition shadow-md shadow-amber-500/20 flex items-center justify-center space-x-2"
+                    >
                         <span>Wypróbuj 14 dni za darmo</span>
                         <ArrowRight class="w-4 h-4" />
                     </Link>
@@ -803,7 +886,7 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                     <p class="text-slate-600 text-sm">Wybierz moduły potrzebne w Twoim lokalu i sprawdź miesięczną kwotę abonamentu:</p>
                 </div>
 
-<!-- SIATKA MODUŁÓW -->
+                <!-- SIATKA MODUŁÓW -->
                 <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                     <div 
                         v-for="mod in modules" 
@@ -838,7 +921,7 @@ const openDemo = (path = '/dashboard', role = 'admin') => {
                         </div>
                     </div>
 
-                    <!-- 👇 WSTAW TUTAJ (12. KAFELEK) 👇 -->
+                    <!-- 12. KAFELEK: NOWE MODUŁY W PRZYGOTOWANIU -->
                     <div class="p-5 rounded-2xl border-2 border-dashed border-slate-300 bg-gradient-to-br from-slate-50 via-white to-amber-50/50 flex flex-col justify-between space-y-3 relative select-none">
                         <div class="space-y-3">
                             <div class="flex items-center justify-between">
