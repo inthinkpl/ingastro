@@ -91,6 +91,17 @@ foreach ($centralDomains as $index => $domain) {
                 $deleteBackupRoute       = Route::delete('/database/backups/{filename}', [CentralAdminController::class, 'deleteTenantBackup']);
                 $migrateTenantsRoute     = Route::post('/database/migrate', [CentralAdminController::class, 'runTenantsMigrate']);
 
+                // Etap 12: KSeF FA(3), UPO, Konfiguracja Sprzedawcy/KSeF oraz Eksport Księgowy (CSV / JPK_FA)
+                $ksefSettingsUpdateRoute = Route::put('/invoices/ksef/settings', [CentralAdminController::class, 'updateKsefSettings']);
+                $ksefTestConnRoute       = Route::post('/invoices/ksef/test-connection', [CentralAdminController::class, 'testKsefConnection']);
+                $ksefSendSingleRoute     = Route::post('/invoices/{invoice}/ksef/send', [CentralAdminController::class, 'sendInvoiceToKsef']);
+                $ksefSendBatchRoute      = Route::post('/invoices/ksef/send-batch', [CentralAdminController::class, 'sendInvoicesBatchToKsef']);
+                $ksefCheckUpoRoute       = Route::post('/invoices/{invoice}/ksef/check-upo', [CentralAdminController::class, 'checkInvoiceKsefUpo']);
+                $ksefDownloadXmlRoute    = Route::get('/invoices/{invoice}/ksef/xml', [CentralAdminController::class, 'downloadInvoiceKsefXml']);
+                $ksefDownloadUpoRoute    = Route::get('/invoices/{invoice}/ksef/upo', [CentralAdminController::class, 'downloadInvoiceKsefUpo']);
+                $exportInvoicesCsvRoute  = Route::get('/invoices/export/csv', [CentralAdminController::class, 'exportInvoicesCsv']);
+                $exportInvoicesJpkRoute  = Route::get('/invoices/export/jpk-fa', [CentralAdminController::class, 'exportInvoicesJpkFa']);
+
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
                     $refreshStatsRoute->name('central.admin.stats.refresh');
@@ -127,6 +138,15 @@ foreach ($centralDomains as $index => $domain) {
                     $downloadBackupRoute->name('central.admin.database.download');
                     $deleteBackupRoute->name('central.admin.database.destroy');
                     $migrateTenantsRoute->name('central.admin.database.migrate');
+                    $ksefSettingsUpdateRoute->name('central.admin.invoices.ksef.settings.update');
+                    $ksefTestConnRoute->name('central.admin.invoices.ksef.test');
+                    $ksefSendSingleRoute->name('central.admin.invoices.ksef.send');
+                    $ksefSendBatchRoute->name('central.admin.invoices.ksef.send_batch');
+                    $ksefCheckUpoRoute->name('central.admin.invoices.ksef.check_upo');
+                    $ksefDownloadXmlRoute->name('central.admin.invoices.ksef.xml');
+                    $ksefDownloadUpoRoute->name('central.admin.invoices.ksef.upo');
+                    $exportInvoicesCsvRoute->name('central.admin.invoices.export.csv');
+                    $exportInvoicesJpkRoute->name('central.admin.invoices.export.jpk_fa');
                 }
             });
         });

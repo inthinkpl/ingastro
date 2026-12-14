@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import {
     CheckCircle2, TrendingUp, ShieldAlert, Building2,
@@ -29,6 +29,7 @@ const props = defineProps({
     databaseOps: Object,
     announcement: Object,
     invoices: Array,
+    ksefConfig: Object,
     coupons: Array,
     stats: Object,
     lastAggregatedAt: String,
@@ -43,6 +44,12 @@ const isRefreshingStats = ref(false);
 
 const isCreateTenantModalOpen = ref(false);
 const editingTenant = ref(null);
+
+const pendingKsefCount = computed(() => {
+    return (props.invoices || []).filter(
+        (inv) => inv.ksef_status === 'not_sent' || inv.ksef_status === 'error'
+    ).length;
+});
 
 const logoutSuperAdmin = () => {
     router.post(route('central.admin.logout'));
@@ -191,8 +198,15 @@ const formatCurrency = (val) => {
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ coupons?.length || 0 }}</span>
                 </button>
                 <button @click="activeTab = 'invoices'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'invoices' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
-                    <span>Faktury VAT</span>
+                    <span>Faktury VAT & KSeF</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ invoices?.length || 0 }}</span>
+                    <span
+                        v-if="pendingKsefCount > 0"
+                        class="px-1.5 py-0.5 rounded-full text-[9px] bg-amber-500 text-slate-950 font-mono font-black"
+                        title="Faktury oczekujące na wysyłkę do KSeF"
+                    >
+                        KSeF: {{ pendingKsefCount }}
+                    </span>
                 </button>
                 <button @click="activeTab = 'emails'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'emails' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Powiadomienia
@@ -252,11 +266,12 @@ const formatCurrency = (val) => {
                 :modules="modules"
             />
 
-            <!-- ZAKŁADKA 4: REJESTR FAKTUR VAT -->
+            <!-- ZAKŁADKA 4: REJESTR FAKTUR VAT & KSeF -->
             <InvoicesTab
                 v-if="activeTab === 'invoices'"
                 :invoices="invoices"
                 :tenants="tenants"
+                :ksef-config="ksefConfig"
             />
 
             <!-- ZAKŁADKA 5: POWIADOMIENIA E-MAIL -->

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Central;
 
 use App\Http\Controllers\Admin\UserController;
 use App\Http\Controllers\Controller;
+use App\Models\CentralSetting;
 use App\Models\Tenant;
 use App\Models\TenantUsageStat;
 use App\Models\SystemModule;
@@ -14,6 +15,7 @@ use App\Models\SubscriptionCoupon;
 use App\Models\SuperAdminAuditLog;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
+use App\Services\KsefInvoiceService;
 use App\Services\TenantDatabaseBackupService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -37,7 +39,7 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, kuponami, fakturami, komunikatami, audytem, systemem i bazami danych
+     * Główny dashboard Super Admina z podglądem lokali, analityką SaaS, modułami, kuponami, fakturami, KSeF, komunikatami, audytem, systemem i bazami danych
      */
     public function index(Request $request)
     {
@@ -184,26 +186,69 @@ class CentralAdminController extends Controller
             ->get()
             ->map(function ($inv) use ($allTenantsMap) {
                 $t = $allTenantsMap->get((string) $inv->tenant_id);
+                if ($t && !$inv->relationLoaded('tenant')) {
+                    $inv->setRelation('tenant', $t);
+                }
+
                 $gross = (float) ($inv->amount_gross ?? $inv->amount ?? 0);
                 $net   = (float) ($inv->amount_net ?? round($gross / 1.23, 2));
-                $vat   = (float) ($inv->amount_vat ?? round($gross - $net, 2));
+                $vat   = (float) ($inv->amount_vat > 0 ? $inv->amount_vat : round($gross - $net, 2));
+                $nip   = $inv->nip ?? $t?->nip ?? '';
 
                 return [
-                    'id'           => $inv->id,
-                    'number'       => $inv->number ?? ('FV/' . $inv->id),
-                    'tenant_id'    => (string) $inv->tenant_id,
-                    'company_name' => $inv->company_name ?? $t?->company_name ?? $inv->tenant_id,
-                    'nip'          => $inv->nip ?? $t?->nip ?? '—',
-                    'description'  => $inv->description ?? $inv->title ?? 'Subskrypcja SaaS InGastro',
-                    'amount_net'   => $net,
-                    'amount_vat'   => $vat,
-                    'amount_gross' => $gross,
-                    'status'       => $inv->status ?? 'paid',
-                    'issued_at'    => ($inv->issued_at ?? $inv->created_at)?->format('Y-m-d'),
-                    'month_key'    => ($inv->issued_at ?? $inv->created_at)?->format('Y-m'),
+                    'id'                    => $inv->id,
+                    'number'                => $inv->number ?? ('FV/' . $inv->id),
+                    'tenant_id'             => (string) $inv->tenant_id,
+                    'company_name'          => $inv->company_name ?? $t?->company_name ?? $inv->tenant_id,
+                    'nip'                   => $nip !== '' ? $nip : '—',
+                    'description'           => $inv->plan_name ?? $inv->description ?? $inv->title ?? 'Subskrypcja SaaS InGastro',
+                    'amount_net'            => $net,
+                    'amount_vat'            => $vat,
+                    'amount_gross'          => $gross,
+                    'status'                => $inv->status ?? 'paid',
+                    'issued_at'             => ($inv->issued_at ?? $inv->created_at)?->format('Y-m-d'),
+                    'month_key'             => ($inv->issued_at ?? $inv->created_at)?->format('Y-m'),
+                    'ksef_status'           => $inv->ksef_status ?? SubscriptionInvoice::KSEF_STATUS_NOT_SENT,
+                    'ksef_status_label'     => $inv->getKsefStatusLabel(),
+                    'ksef_reference_number' => $inv->ksef_reference_number,
+                    'ksef_sent_at'          => $inv->ksef_sent_at ? $inv->ksef_sent_at->format('Y-m-d H:i') : null,
+                    'ksef_upo_received_at'  => $inv->ksef_upo_received_at ? $inv->ksef_upo_received_at->format('Y-m-d H:i') : null,
+                    'ksef_error'            => $inv->ksef_error,
+                    'can_send_ksef'         => $inv->canSendToKsef(),
+                    'has_ksef_xml'          => !empty($inv->ksef_xml_path) || $inv->canSendToKsef() || $inv->isKsefAccepted(),
+                    'has_ksef_upo'          => !empty($inv->ksef_upo_path),
                 ];
             })
             ->values();
+
+        $runtimeKsef = CentralSetting::getKsefRuntimeConfig();
+        $sellerRuntime = $runtimeKsef['seller'];
+        $ksefRuntime = $runtimeKsef['ksef'];
+        $rawToken = (string) ($ksefRuntime['token'] ?? '');
+        $maskedToken = '';
+        if ($rawToken !== '') {
+            $maskedToken = mb_strlen($rawToken) >= 10
+                ? mb_substr($rawToken, 0, 6) . '••••••••' . mb_substr($rawToken, -4)
+                : '••••••••••••';
+        }
+
+        $ksefConfig = [
+            'enabled'             => (bool) ($ksefRuntime['enabled'] ?? true),
+            'env'                 => (string) ($ksefRuntime['env'] ?? 'test'),
+            'has_token'           => (bool) ($ksefRuntime['has_token'] ?? false),
+            'token_masked'        => $maskedToken,
+            'auto_send'           => (bool) ($ksefRuntime['auto_send'] ?? false),
+            'pkwiu'               => (string) ($ksefRuntime['pkwiu'] ?? '62.01.11.0'),
+            'vat_rate'            => (int) ($ksefRuntime['vat_rate'] ?? 23),
+            'seller_name'         => (string) ($sellerRuntime['name'] ?? ''),
+            'seller_nip'          => (string) ($sellerRuntime['nip'] ?? ''),
+            'seller_address'      => (string) ($sellerRuntime['address'] ?? ''),
+            'seller_postal_code'  => (string) ($sellerRuntime['postal_code'] ?? ''),
+            'seller_city'         => (string) ($sellerRuntime['city'] ?? ''),
+            'seller_country'      => (string) ($sellerRuntime['country_code'] ?? 'PL'),
+            'seller_bank_account' => (string) ($sellerRuntime['bank_account'] ?? ''),
+            'seller_email'        => (string) ($sellerRuntime['email'] ?? ''),
+        ];
 
         // Etap 10: Kody rabatowe i promocje subskrypcyjne
         $coupons = collect();
@@ -451,6 +496,7 @@ class CentralAdminController extends Controller
             'databaseOps'      => $databaseOps,
             'announcement'     => $announcement,
             'invoices'         => $invoices,
+            'ksefConfig'       => $ksefConfig,
             'coupons'          => $coupons,
             'currentTab'       => $status,
             'lastAggregatedAt' => $lastAggregatedAt ? \Illuminate\Support\Carbon::parse($lastAggregatedAt)->format('Y-m-d H:i') : null,
@@ -466,6 +512,329 @@ class CentralAdminController extends Controller
                 'fiscal_errors_24h'    => $totalFiscalErrors,
                 'at_risk_tenants'      => $atRiskCount,
             ]
+        ]);
+    }
+
+    /**
+     * Etap 12: Zapis ustawień Sprzedawcy (wystawcy faktur SaaS) oraz bramki KSeF FA(3) w bazie centralnej
+     */
+    public function updateKsefSettings(Request $request)
+    {
+        $request->merge([
+            'seller_nip'          => preg_replace('/\D+/', '', (string) $request->input('seller_nip', '')),
+            'seller_bank_account' => preg_replace('/\s+/', '', (string) $request->input('seller_bank_account', '')),
+            'seller_country'      => strtoupper(trim((string) $request->input('seller_country', 'PL'))),
+        ]);
+
+        $validated = $request->validate([
+            'seller_name'         => ['required', 'string', 'max:255'],
+            'seller_nip'          => ['required', 'string', 'regex:/^[0-9]{10}$/'],
+            'seller_address'      => ['required', 'string', 'max:255'],
+            'seller_postal_code'  => ['required', 'string', 'max:12'],
+            'seller_city'         => ['required', 'string', 'max:120'],
+            'seller_country'      => ['required', 'string', 'size:2'],
+            'seller_bank_account' => ['nullable', 'string', 'max:34'],
+            'seller_email'        => ['nullable', 'email', 'max:255'],
+            'ksef_enabled'        => ['boolean'],
+            'ksef_env'            => ['required', 'in:test,demo,prod'],
+            'ksef_token'          => ['nullable', 'string', 'max:1000'],
+            'clear_ksef_token'    => ['boolean'],
+            'ksef_auto_send'      => ['boolean'],
+            'ksef_pkwiu'          => ['nullable', 'string', 'max:30'],
+            'ksef_vat_rate'       => ['required', 'integer', 'in:0,5,8,23'],
+        ], [
+            'seller_nip.regex' => 'NIP sprzedawcy musi składać się z dokładnie 10 cyfr.',
+        ]);
+
+        if (
+            $validated['ksef_env'] === 'prod'
+            && !$request->boolean('clear_ksef_token')
+            && trim((string) ($validated['ksef_token'] ?? '')) === ''
+        ) {
+            $currentRuntime = CentralSetting::getKsefRuntimeConfig();
+            if (!($currentRuntime['ksef']['has_token'] ?? false)) {
+                return redirect()->back()->withErrors([
+                    'ksef_token' => 'Dla środowiska produkcyjnego (PROD) podanie tokena autoryzacyjnego KSeF jest wymagane.',
+                ]);
+            }
+        }
+
+        CentralSetting::saveKsefAndSellerSettings([
+            ...$validated,
+            'ksef_enabled'     => $request->boolean('ksef_enabled', true),
+            'ksef_auto_send'   => $request->boolean('ksef_auto_send', false),
+            'clear_ksef_token' => $request->boolean('clear_ksef_token', false),
+        ]);
+
+        SuperAdminAuditLog::record(
+            'invoice.ksef_settings_updated',
+            "Zaktualizowano dane wystawcy faktur ({$validated['seller_name']}, NIP: {$validated['seller_nip']}) oraz ustawienia KSeF (środowisko: {$validated['ksef_env']})",
+            'settings',
+            'ksef',
+            [
+                'seller_name'    => $validated['seller_name'],
+                'seller_nip'     => $validated['seller_nip'],
+                'ksef_enabled'   => $request->boolean('ksef_enabled', true),
+                'ksef_env'       => $validated['ksef_env'],
+                'ksef_auto_send' => $request->boolean('ksef_auto_send', false),
+                'token_changed'  => trim((string) ($validated['ksef_token'] ?? '')) !== '' || $request->boolean('clear_ksef_token'),
+            ]
+        );
+
+        return redirect()->back()->with('success', 'Dane sprzedawcy oraz ustawienia KSeF zostały zapisane.');
+    }
+
+    /**
+     * Etap 12: Test połączenia z bramką KSeF MF dla aktualnie zapisanych ustawień
+     */
+    public function testKsefConnection()
+    {
+        try {
+            $result = KsefInvoiceService::testConnection();
+
+            SuperAdminAuditLog::record(
+                'invoice.ksef_connection_tested',
+                "Przetestowano połączenie z KSeF ({$result['env']}, tryb: {$result['mode']}, czas: {$result['latency_ms']} ms) — wynik OK",
+                'settings',
+                'ksef_test',
+                [
+                    'env'        => $result['env'],
+                    'mode'       => $result['mode'],
+                    'seller_nip' => $result['seller_nip'],
+                    'latency_ms' => $result['latency_ms'],
+                ]
+            );
+
+            return redirect()->back()->with('success', $result['message']);
+        } catch (\Throwable $e) {
+            SuperAdminAuditLog::record(
+                'invoice.ksef_connection_failed',
+                "Nieudany test połączenia z KSeF: {$e->getMessage()}",
+                'settings',
+                'ksef_test',
+                ['error' => $e->getMessage()]
+            );
+
+            return redirect()->back()->with('error', 'Test połączenia z KSeF nie powiódł się: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Etap 12: Wysyłka pojedynczej faktury subskrypcyjnej do KSeF (FA(3))
+     */
+    public function sendInvoiceToKsef($invoiceId)
+    {
+        $invoice = SubscriptionInvoice::on('mysql')->with('tenant')->findOrFail($invoiceId);
+
+        try {
+            $result = KsefInvoiceService::sendInvoice($invoice);
+
+            SuperAdminAuditLog::record(
+                'invoice.ksef_sent',
+                "Wysłano fakturę {$invoice->number} do KSeF (status: {$result['status']}, nr KSeF: " . ($result['ksef_reference_number'] ?? '—') . ')',
+                'invoice',
+                (string) $invoice->id,
+                [
+                    'invoice_number'        => $invoice->number,
+                    'ksef_status'           => $result['status'],
+                    'ksef_reference_number' => $result['ksef_reference_number'] ?? null,
+                ]
+            );
+
+            return redirect()->back()->with('success', $result['message']);
+        } catch (\Throwable $e) {
+            SuperAdminAuditLog::record(
+                'invoice.ksef_error',
+                "Błąd wysyłki faktury {$invoice->number} do KSeF: {$e->getMessage()}",
+                'invoice',
+                (string) $invoice->id,
+                [
+                    'invoice_number' => $invoice->number,
+                    'error'          => $e->getMessage(),
+                ]
+            );
+
+            return redirect()->back()->with('error', "Błąd KSeF dla faktury {$invoice->number}: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * Etap 12: Zbiorcza wysyłka faktur do KSeF (wybrane ID lub wszystkie niewysłane z danego miesiąca)
+     */
+    public function sendInvoicesBatchToKsef(Request $request)
+    {
+        $validated = $request->validate([
+            'invoice_ids'   => ['nullable', 'array'],
+            'invoice_ids.*' => ['integer'],
+            'month'         => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $query = SubscriptionInvoice::on('mysql')
+            ->with('tenant')
+            ->whereIn('ksef_status', [
+                SubscriptionInvoice::KSEF_STATUS_NOT_SENT,
+                SubscriptionInvoice::KSEF_STATUS_ERROR,
+            ]);
+
+        if (!empty($validated['invoice_ids'])) {
+            $query->whereIn('id', $validated['invoice_ids']);
+        } elseif (!empty($validated['month'])) {
+            $start = \Illuminate\Support\Carbon::createFromFormat('Y-m', $validated['month'])->startOfMonth();
+            $end = $start->copy()->endOfMonth();
+            $query->where(function ($q) use ($start, $end) {
+                $q->whereBetween('issued_at', [$start, $end])
+                    ->orWhere(function ($sub) use ($start, $end) {
+                        $sub->whereNull('issued_at')->whereBetween('created_at', [$start, $end]);
+                    });
+            });
+        }
+
+        $invoices = $query->orderBy('id')->get();
+
+        if ($invoices->isEmpty()) {
+            return redirect()->back()->with('error', 'Brak kwalifikujących się faktur do wysyłki KSeF w wybranym zakresie.');
+        }
+
+        $summary = KsefInvoiceService::sendBatch($invoices);
+
+        SuperAdminAuditLog::record(
+            'invoice.ksef_batch_sent',
+            "Zbiorcza wysyłka faktur do KSeF: wysłano {$summary['sent']}, pominięto {$summary['skipped']}, błędów " . count($summary['errors']),
+            'invoice',
+            'batch',
+            [
+                'month'   => $validated['month'] ?? 'all',
+                'sent'    => $summary['sent'],
+                'skipped' => $summary['skipped'],
+                'errors'  => array_slice($summary['errors'], 0, 10),
+            ]
+        );
+
+        if (!empty($summary['errors']) && $summary['sent'] === 0) {
+            return redirect()->back()->with('error', 'Błąd wysyłki KSeF: ' . implode(' | ', array_slice($summary['errors'], 0, 3)));
+        }
+
+        $message = "Wysyłka zbiorcza KSeF zakończona: przyjęto {$summary['sent']} faktur.";
+        if ($summary['skipped'] > 0) {
+            $message .= " Pominięto (brak poprawnego NIP): {$summary['skipped']}.";
+        }
+        if (!empty($summary['errors'])) {
+            $message .= ' Błędy (' . count($summary['errors']) . '): ' . implode(' | ', array_slice($summary['errors'], 0, 2));
+        }
+
+        return redirect()->back()->with('success', $message);
+    }
+
+    /**
+     * Etap 12: Sprawdzenie statusu przetwarzania faktury w KSeF i pobranie UPO
+     */
+    public function checkInvoiceKsefUpo($invoiceId)
+    {
+        $invoice = SubscriptionInvoice::on('mysql')->with('tenant')->findOrFail($invoiceId);
+
+        try {
+            $result = KsefInvoiceService::checkStatusAndFetchUpo($invoice);
+
+            if ($result['status'] === 'accepted') {
+                SuperAdminAuditLog::record(
+                    'invoice.ksef_upo_fetched',
+                    "Pobrano UPO z KSeF dla faktury {$invoice->number} (nr KSeF: " . ($result['ksef_reference_number'] ?? '—') . ')',
+                    'invoice',
+                    (string) $invoice->id
+                );
+            }
+
+            return redirect()->back()->with('success', $result['message']);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', "Nie udało się pobrać statusu/UPO KSeF dla {$invoice->number}: {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * Etap 12: Pobranie struktury e-Faktury XML FA(3)
+     */
+    public function downloadInvoiceKsefXml($invoiceId)
+    {
+        $invoice = SubscriptionInvoice::on('mysql')->with('tenant')->findOrFail($invoiceId);
+
+        try {
+            $xmlPath = KsefInvoiceService::resolveOrGenerateXmlPath($invoice);
+            $safeFilename = str_replace(['/', '\\', ' '], '_', (string) $invoice->number) . '_FA3.xml';
+
+            return response()->download($xmlPath, $safeFilename, [
+                'Content-Type' => 'application/xml; charset=UTF-8',
+            ]);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', "Nie udało się wygenerować pliku XML FA(3): {$e->getMessage()}");
+        }
+    }
+
+    /**
+     * Etap 12: Pobranie Urzędowego Poświadczenia Odbioru (UPO XML) z KSeF
+     */
+    public function downloadInvoiceKsefUpo($invoiceId)
+    {
+        $invoice = SubscriptionInvoice::on('mysql')->findOrFail($invoiceId);
+        $upoPath = KsefInvoiceService::resolveUpoPath($invoice);
+
+        if (!$upoPath) {
+            return redirect()->back()->with('error', "Brak zapisanego pliku UPO dla faktury {$invoice->number}. Najpierw wyślij fakturę do KSeF lub odśwież jej status.");
+        }
+
+        $safeFilename = str_replace(['/', '\\', ' '], '_', (string) $invoice->number) . '_UPO.xml';
+
+        return response()->download($upoPath, $safeFilename, [
+            'Content-Type' => 'application/xml; charset=UTF-8',
+        ]);
+    }
+
+    /**
+     * Etap 12: Eksport rejestru sprzedaży VAT do pliku CSV dla wybranego miesiąca (YYYY-MM)
+     */
+    public function exportInvoicesCsv(Request $request)
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $month = $validated['month'] ?? now()->format('Y-m');
+        $export = KsefInvoiceService::exportCsv($month);
+
+        SuperAdminAuditLog::record(
+            'invoice.exported_csv',
+            "Wygenerowano eksport księgowy CSV rejestru sprzedaży za okres {$month} ({$export['filename']})",
+            'invoice',
+            $month
+        );
+
+        return response($export['content'], 200, [
+            'Content-Type'        => $export['mime'],
+            'Content-Disposition' => 'attachment; filename="' . $export['filename'] . '"',
+        ]);
+    }
+
+    /**
+     * Etap 12: Eksport pliku kontrolnego JPK_FA(4) XML dla wybranego miesiąca (YYYY-MM)
+     */
+    public function exportInvoicesJpkFa(Request $request)
+    {
+        $validated = $request->validate([
+            'month' => ['nullable', 'regex:/^\d{4}-\d{2}$/'],
+        ]);
+
+        $month = $validated['month'] ?? now()->format('Y-m');
+        $export = KsefInvoiceService::exportJpkFa($month);
+
+        SuperAdminAuditLog::record(
+            'invoice.exported_jpk_fa',
+            "Wygenerowano plik JPK_FA(4) XML za okres {$month} ({$export['filename']})",
+            'invoice',
+            $month
+        );
+
+        return response($export['content'], 200, [
+            'Content-Type'        => $export['mime'],
+            'Content-Disposition' => 'attachment; filename="' . $export['filename'] . '"',
         ]);
     }
 
@@ -1284,6 +1653,7 @@ class CentralAdminController extends Controller
                 'invoice_number' => $result['invoice']->number,
                 'description'    => $validated['description'],
                 'amount_gross'   => (float) $result['invoice']->amount_gross,
+                'ksef_status'    => $result['invoice']->ksef_status,
                 'send_email'     => $request->boolean('send_email', true),
             ]
         );
