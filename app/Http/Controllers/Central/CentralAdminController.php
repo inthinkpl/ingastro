@@ -603,32 +603,48 @@ class CentralAdminController extends Controller
     }
 
     /**
-     * Etap 14: Ręczne uruchomienie zadania CRON weryfikującego DNS i ważność certyfikatów SSL lokali
+     * Etap 14: Ręczne uruchomienie zadania weryfikującego DNS i ważność certyfikatów SSL lokali
      */
-    public function runDomainsAudit()
+    public function runDomainsAudit(Request $request)
     {
-        Artisan::call('tenants:verify-domains');
+        $singleDomain = $request->input('domain');
+        $params = $singleDomain ? ['--domain' => (string) $singleDomain] : [];
+
+        Artisan::call('domains:verify', $params);
         $output = trim(Artisan::output());
+
+        // Aktualizacja podsumowania dla kafelka System Health w Dashboardzie HQ
+        $activeDomains = TenantDomain::on('mysql')
+            ->whereHas('tenant', fn ($q) => $q->whereNull('archived_at')->where('id', '!=', 'demo'))
+            ->get();
+
+        $stats = [
+            'checked'      => $activeDomains->count(),
+            'healthy'      => $activeDomains->where('dns_status', TenantDomain::DNS_VERIFIED)->where('ssl_status', TenantDomain::SSL_ACTIVE)->count(),
+            'expiring_ssl' => $activeDomains->where('ssl_status', 'expiring')->count(),
+            'ssl_errors'   => $activeDomains->whereIn('ssl_status', ['error', TenantDomain::SSL_PENDING])->count(),
+            'dns_issues'   => $activeDomains->where('dns_status', '!=', TenantDomain::DNS_VERIFIED)->count(),
+        ];
+
+        Cache::put('central_domains_audit_summary', [
+            'ran_at' => now()->format('Y-m-d H:i'),
+            'stats'  => $stats,
+        ], now()->addDays(7));
 
         SuperAdminAuditLog::record(
             'system.domains_audit_manual',
-            'Ręcznie uruchomiono audyt CRON DNS & SSL wszystkich aktywnych lokali (tenants:verify-domains)',
+            $singleDomain
+                ? "Ręcznie uruchomiono weryfikację DNS & SSL dla domeny {$singleDomain}"
+                : 'Ręcznie uruchomiono audyt DNS & SSL wszystkich aktywnych lokali (domains:verify)',
             'system',
-            'tenants:verify-domains',
+            $singleDomain ?: 'domains:verify',
             ['output' => Str::limit($output ?: 'OK', 1500)]
         );
 
-        $summary = Cache::get('central_domains_audit_summary', []);
-        $stats = $summary['stats'] ?? null;
-
-        if ($stats) {
-            return redirect()->back()->with(
-                'success',
-                "Audyt DNS & SSL zakończony: sprawdzono {$stats['checked']} domen (OK: {$stats['healthy']}, wygasający SSL: {$stats['expiring_ssl']}, błędy SSL: {$stats['ssl_errors']}, problemy DNS: {$stats['dns_issues']})."
-            );
-        }
-
-        return redirect()->back()->with('success', 'Audyt DNS & SSL wszystkich aktywnych lokali został wykonany.');
+        return redirect()->back()->with(
+            'success',
+            "Audyt DNS & SSL zakończony: sprawdzono {$stats['checked']} domen (OK: {$stats['healthy']}, wygasający SSL: {$stats['expiring_ssl']}, błędy SSL: {$stats['ssl_errors']}, problemy DNS: {$stats['dns_issues']})."
+        );
     }
 
     /**

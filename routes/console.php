@@ -46,4 +46,15 @@ Schedule::command(VerifyTenantDomainsCommand::class)
     ->dailyAt('03:30')
     ->withoutOverlapping()
     ->onOneServer()
-    ->runInBackground();    
+    ->runInBackground();
+
+//cykliczne sprawdzanie statusów DNS i ważności SSL w Harmonogramie Laravela
+ Schedule::command('domains:verify')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();   
+
+ Schedule::command('tenants:verify-domains')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->runInBackground();   
