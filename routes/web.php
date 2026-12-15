@@ -4,8 +4,40 @@ use App\Http\Controllers\Central\TenantRegisterController;
 use App\Http\Controllers\Central\CentralAdminController;
 use App\Http\Controllers\Central\CentralSubscriptionController;
 use App\Http\Controllers\Central\SuperAdminAuthController;
+use App\Models\TenantDomain;
+use App\Services\DomainVerificationService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Inertia\Inertia;
+
+// Wewnętrzny endpoint autoryzujący On-Demand TLS dla serwera Caddy (poza Route::domain, odpowiada na 127.0.0.1:8000)
+Route::get('/internal/caddy-domain-check', function (Request $request) {
+    if (!in_array($request->ip(), ['127.0.0.1', '::1'], true)) {
+        abort(403);
+    }
+
+    $domain = DomainVerificationService::normalizeDomain((string) $request->query('domain', ''));
+    if ($domain === '') {
+        return response('Missing domain', 400);
+    }
+
+    // 1. Zezwól na domeny centralne (np. ingastro.pl) oraz wszystkie subdomeny (*.ingastro.pl)
+    foreach (config('tenancy.central_domains', ['ingastro.pl']) as $centralHost) {
+        $centralHost = DomainVerificationService::normalizeDomain((string) $centralHost);
+        if ($centralHost !== '' && ($domain === $centralHost || str_ends_with($domain, '.' . $centralHost))) {
+            return response('OK', 200);
+        }
+    }
+
+    // 2. Zezwól na własne domeny dodane przez właścicieli lokali w centralnej tabeli domains
+    $exists = TenantDomain::on('mysql')
+        ->where('domain', $domain)
+        ->exists();
+
+    return $exists
+        ? response('OK', 200)
+        : response('Domain not registered', 404);
+});
 
 $centralDomains = config('tenancy.central_domains', ['localhost', '127.0.0.1']);
 $adminPrefix = trim(config('app.super_admin_path', 'super-admin'), '/');

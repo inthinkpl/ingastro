@@ -11,10 +11,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // 🔓 Ustawienie dozwolonych hostów dla sesji i zapytań cross-origin (CORS)
-        $middleware->trustHosts(at: ['localhost', '127.0.0.1', '.*\.localhost', '.*\.ingastro\.pl']);
+        // 🌐 Zaufanie nagłówkom reverse proxy (Caddy: X-Forwarded-Proto, X-Forwarded-For)
+        // Usunięto sztywne trustHosts(), aby nie blokować ingastro.pl ani własnych domen tenantów
+        $middleware->trustProxies(at: '*');
 
-        // 🛡️ Włączamy obsługę domen stanowych (Sanctum / Inertia) dla subdomen .localhost
+        // 🛡️ Włączamy obsługę domen stanowych (Sanctum / Inertia)
         $middleware->statefulApi();
 
         // 💳 Wykluczenie webhooków Stripe, płatności oraz Pyszne.pl z weryfikacji CSRF
@@ -29,10 +30,10 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Rejestracja aliasów middleware dla ról, uprawnień, modułów, planów subskrypcji i archiwum
         $middleware->alias([
-            'role'               => \App\Http\Middleware\RoleMiddleware::class,
-            'permission'         => \App\Http\Middleware\CheckPermission::class,
-            'ecommerce.active'   => \App\Http\Middleware\EnsureEcommerceIsActive::class,
-            'feature'            => \App\Http\Middleware\EnsureFeatureEnabled::class,
+            'role'                => \App\Http\Middleware\RoleMiddleware::class,
+            'permission'          => \App\Http\Middleware\CheckPermission::class,
+            'ecommerce.active'    => \App\Http\Middleware\EnsureEcommerceIsActive::class,
+            'feature'             => \App\Http\Middleware\EnsureFeatureEnabled::class,
             'tenant.not_archived' => \App\Http\Middleware\CheckArchivedTenant::class,
             'super_admin'         => \App\Http\Middleware\EnsureSuperAdmin::class,
         ]);
