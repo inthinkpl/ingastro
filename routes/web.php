@@ -4,6 +4,8 @@ use App\Http\Controllers\Central\TenantRegisterController;
 use App\Http\Controllers\Central\CentralAdminController;
 use App\Http\Controllers\Central\CentralSubscriptionController;
 use App\Http\Controllers\Central\SuperAdminAuthController;
+use App\Http\Controllers\Central\SuperAdminTwoFactorController;
+use App\Http\Controllers\Central\SuperAdminTeamController;
 use App\Models\TenantDomain;
 use App\Services\DomainVerificationService;
 use Illuminate\Http\Request;
@@ -44,7 +46,7 @@ $adminPrefix = trim(config('app.super_admin_path', 'super-admin'), '/');
 
 foreach ($centralDomains as $index => $domain) {
     Route::domain($domain)->group(function () use ($index, $adminPrefix) {
-        
+
         // Strona Główna SaaS (Landing Page)
         $homeRoute = Route::get('/', function () {
             return Inertia::render('Central/Home');
@@ -80,7 +82,24 @@ foreach ($centralDomains as $index => $domain) {
                 $logout->name('central.admin.logout');
             }
 
-            Route::middleware(['super_admin', 'throttle:60,1'])->group(function () use ($index) {
+            // Etap 15: Konfiguracja i weryfikacja 2FA (po zalogowaniu hasłem, przed wejściem do HQ)
+            Route::middleware(['super_admin', 'throttle:20,1'])->group(function () use ($index) {
+                $setupGet      = Route::get('/2fa/setup', [SuperAdminTwoFactorController::class, 'showSetup']);
+                $setupPost     = Route::post('/2fa/setup', [SuperAdminTwoFactorController::class, 'confirmSetup']);
+                $challengeGet  = Route::get('/2fa/challenge', [SuperAdminTwoFactorController::class, 'showChallenge']);
+                $challengePost = Route::post('/2fa/challenge', [SuperAdminTwoFactorController::class, 'verifyChallenge']);
+
+                if ($index === 0) {
+                    $setupGet->name('central.admin.2fa.setup');
+                    $setupPost->name('central.admin.2fa.setup.confirm');
+                    $challengeGet->name('central.admin.2fa.challenge');
+                    $challengePost->name('central.admin.2fa.challenge.verify');
+                }
+            });
+
+            // Główny panel HQ (wymaga zalogowania + zweryfikowanego 2FA)
+            Route::middleware(['super_admin', 'super_admin_2fa', 'throttle:60,1'])->group(function () use ($index) {
+                // Trasy dostępne dla Owner oraz Support
                 $dashRoute               = Route::get('/', [CentralAdminController::class, 'index']);
                 $refreshStatsRoute       = Route::post('/stats/refresh', [CentralAdminController::class, 'refreshStats']);
                 $announcementRoute       = Route::put('/announcement', [CentralAdminController::class, 'updateAnnouncement']);
@@ -93,47 +112,22 @@ foreach ($centralDomains as $index => $domain) {
                 $extendRoute             = Route::post('/tenants/{id}/extend', [CentralAdminController::class, 'extendSubscription']);
                 $archiveRoute            = Route::put('/tenants/{tenant}/archive', [CentralAdminController::class, 'archiveTenant']);
                 $restoreRoute            = Route::put('/tenants/{id}/restore', [CentralAdminController::class, 'restoreTenant']);
-                $forceDeleteRoute        = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
-                $updateModuleRoute       = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
                 $updateEmailRoute        = Route::put('/email-templates/{id}', [CentralAdminController::class, 'updateEmailTemplate']);
                 $testEmailRoute          = Route::post('/email-templates/{id}/test', [CentralAdminController::class, 'sendTestEmail']);
                 $runRemindersRoute       = Route::post('/reminders/run', [CentralAdminController::class, 'runExpirationCheck']);
 
-                // Etap 9: System, Kolejki & CRON
+                // Etap 9: System, Kolejki & CRON (operacyjne)
                 $retryJobRoute           = Route::post('/system/jobs/{id}/retry', [CentralAdminController::class, 'retryFailedJob']);
                 $retryAllJobsRoute       = Route::post('/system/jobs/retry-all', [CentralAdminController::class, 'retryAllFailedJobs']);
                 $forgetJobRoute          = Route::delete('/system/jobs/{id}', [CentralAdminController::class, 'forgetFailedJob']);
                 $flushJobsRoute          = Route::delete('/system/jobs-flush', [CentralAdminController::class, 'flushFailedJobs']);
-                $purgeArchivedRoute      = Route::post('/system/purge-archived', [CentralAdminController::class, 'runPurgeArchived']);
                 $checkSubscriptionsRoute = Route::post('/system/check-subscriptions', [CentralAdminController::class, 'runCheckSubscriptions']);
                 $resetDemoRoute          = Route::post('/system/reset-demo', [CentralAdminController::class, 'runDemoReset']);
-                $verifyDomainsCronRoute = Route::post('/system/verify-domains', [CentralAdminController::class, 'runDomainsAudit']);
+                $verifyDomainsCronRoute  = Route::post('/system/verify-domains', [CentralAdminController::class, 'runDomainsAudit']);
 
-                // Etap 10: Kody Rabatowe i Promocje Subskrypcyjne
-                $storeCouponRoute        = Route::post('/coupons', [CentralAdminController::class, 'storeCoupon']);
-                $updateCouponRoute       = Route::put('/coupons/{id}', [CentralAdminController::class, 'updateCoupon']);
-                $toggleCouponRoute       = Route::patch('/coupons/{id}/toggle', [CentralAdminController::class, 'toggleCoupon']);
-                $destroyCouponRoute      = Route::delete('/coupons/{id}', [CentralAdminController::class, 'destroyCoupon']);
-
-                // Etap 11: Bazy Danych & Kopie Zapasowe SQL
-                $backupAllRoute          = Route::post('/database/backup-all', [CentralAdminController::class, 'backupAllTenants']);
-                $createBackupRoute       = Route::post('/database/backup/{tenantId}', [CentralAdminController::class, 'createTenantBackup']);
-                $uploadBackupRoute       = Route::post('/database/upload', [CentralAdminController::class, 'uploadTenantBackup']);
-                $restoreBackupRoute      = Route::post('/database/restore', [CentralAdminController::class, 'restoreTenantBackup']);
-                $downloadBackupRoute     = Route::get('/database/backups/{filename}/download', [CentralAdminController::class, 'downloadTenantBackup']);
-                $deleteBackupRoute       = Route::delete('/database/backups/{filename}', [CentralAdminController::class, 'deleteTenantBackup']);
-                $migrateTenantsRoute     = Route::post('/database/migrate', [CentralAdminController::class, 'runTenantsMigrate']);
-
-                // Etap 12: KSeF FA(3), UPO, Konfiguracja Sprzedawcy/KSeF oraz Eksport Księgowy (CSV / JPK_FA)
-                $ksefSettingsUpdateRoute = Route::put('/invoices/ksef/settings', [CentralAdminController::class, 'updateKsefSettings']);
-                $ksefTestConnRoute       = Route::post('/invoices/ksef/test-connection', [CentralAdminController::class, 'testKsefConnection']);
-                $ksefSendSingleRoute     = Route::post('/invoices/{invoice}/ksef/send', [CentralAdminController::class, 'sendInvoiceToKsef']);
-                $ksefSendBatchRoute      = Route::post('/invoices/ksef/send-batch', [CentralAdminController::class, 'sendInvoicesBatchToKsef']);
-                $ksefCheckUpoRoute       = Route::post('/invoices/{invoice}/ksef/check-upo', [CentralAdminController::class, 'checkInvoiceKsefUpo']);
+                // Etap 12: Podgląd/pobieranie XML i UPO (dostępne dla obu ról)
                 $ksefDownloadXmlRoute    = Route::get('/invoices/{invoice}/ksef/xml', [CentralAdminController::class, 'downloadInvoiceKsefXml']);
                 $ksefDownloadUpoRoute    = Route::get('/invoices/{invoice}/ksef/upo', [CentralAdminController::class, 'downloadInvoiceKsefUpo']);
-                $exportInvoicesCsvRoute  = Route::get('/invoices/export/csv', [CentralAdminController::class, 'exportInvoicesCsv']);
-                $exportInvoicesJpkRoute  = Route::get('/invoices/export/jpk-fa', [CentralAdminController::class, 'exportInvoicesJpkFa']);
 
                 // Etap 13: Własne Domeny Lokali (Custom Domains), Tester DNS oraz Inspekcja SSL
                 $storeDomainRoute        = Route::post('/domains', [CentralAdminController::class, 'storeDomain']);
@@ -155,8 +149,6 @@ foreach ($centralDomains as $index => $domain) {
                     $extendRoute->name('central.admin.tenants.extend');
                     $archiveRoute->name('central.admin.tenants.archive');
                     $restoreRoute->name('central.admin.tenants.restore');
-                    $forceDeleteRoute->name('central.admin.tenants.force_delete');
-                    $updateModuleRoute->name('central.admin.modules.update');
                     $updateEmailRoute->name('central.admin.email-templates.update');
                     $testEmailRoute->name('central.admin.email-templates.test');
                     $runRemindersRoute->name('central.admin.reminders.run');
@@ -164,36 +156,80 @@ foreach ($centralDomains as $index => $domain) {
                     $retryAllJobsRoute->name('central.admin.system.retry_all_jobs');
                     $forgetJobRoute->name('central.admin.system.forget_job');
                     $flushJobsRoute->name('central.admin.system.flush_jobs');
-                    $purgeArchivedRoute->name('central.admin.system.purge_archived');
                     $checkSubscriptionsRoute->name('central.admin.system.check_subscriptions');
                     $resetDemoRoute->name('central.admin.system.reset_demo');
-                    $storeCouponRoute->name('central.admin.coupons.store');
-                    $updateCouponRoute->name('central.admin.coupons.update');
-                    $toggleCouponRoute->name('central.admin.coupons.toggle');
-                    $destroyCouponRoute->name('central.admin.coupons.destroy');
-                    $backupAllRoute->name('central.admin.database.backup_all');
-                    $createBackupRoute->name('central.admin.database.backup');
-                    $uploadBackupRoute->name('central.admin.database.upload');
-                    $restoreBackupRoute->name('central.admin.database.restore');
-                    $downloadBackupRoute->name('central.admin.database.download');
-                    $deleteBackupRoute->name('central.admin.database.destroy');
-                    $migrateTenantsRoute->name('central.admin.database.migrate');
-                    $ksefSettingsUpdateRoute->name('central.admin.invoices.ksef.settings.update');
-                    $ksefTestConnRoute->name('central.admin.invoices.ksef.test');
-                    $ksefSendSingleRoute->name('central.admin.invoices.ksef.send');
-                    $ksefSendBatchRoute->name('central.admin.invoices.ksef.send_batch');
-                    $ksefCheckUpoRoute->name('central.admin.invoices.ksef.check_upo');
+                    $verifyDomainsCronRoute->name('central.admin.system.verify_domains');
                     $ksefDownloadXmlRoute->name('central.admin.invoices.ksef.xml');
                     $ksefDownloadUpoRoute->name('central.admin.invoices.ksef.upo');
-                    $exportInvoicesCsvRoute->name('central.admin.invoices.export.csv');
-                    $exportInvoicesJpkRoute->name('central.admin.invoices.export.jpk_fa');
                     $storeDomainRoute->name('central.admin.domains.store');
                     $verifyAllDomainsRoute->name('central.admin.domains.verify_all');
                     $verifyDomainRoute->name('central.admin.domains.verify');
                     $primaryDomainRoute->name('central.admin.domains.primary');
                     $destroyDomainRoute->name('central.admin.domains.destroy');
-                    $verifyDomainsCronRoute->name('central.admin.system.verify_domains');
                 }
+
+                // Etap 15: Strefa krytyczna — WYŁĄCZNIE dla roli `owner`
+                Route::middleware(['super_admin_role:owner'])->group(function () use ($index) {
+                    $forceDeleteRoute        = Route::delete('/tenants/{id}/force-delete', [CentralAdminController::class, 'forceDeleteTenant']);
+                    $updateModuleRoute       = Route::put('/modules/{module}', [CentralAdminController::class, 'updateModule']);
+                    $purgeArchivedRoute      = Route::post('/system/purge-archived', [CentralAdminController::class, 'runPurgeArchived']);
+
+                    // Etap 10: Kody Rabatowe i Promocje Subskrypcyjne
+                    $storeCouponRoute        = Route::post('/coupons', [CentralAdminController::class, 'storeCoupon']);
+                    $updateCouponRoute       = Route::put('/coupons/{id}', [CentralAdminController::class, 'updateCoupon']);
+                    $toggleCouponRoute       = Route::patch('/coupons/{id}/toggle', [CentralAdminController::class, 'toggleCoupon']);
+                    $destroyCouponRoute      = Route::delete('/coupons/{id}', [CentralAdminController::class, 'destroyCoupon']);
+
+                    // Etap 11: Bazy Danych & Kopie Zapasowe SQL
+                    $backupAllRoute          = Route::post('/database/backup-all', [CentralAdminController::class, 'backupAllTenants']);
+                    $createBackupRoute       = Route::post('/database/backup/{tenantId}', [CentralAdminController::class, 'createTenantBackup']);
+                    $uploadBackupRoute       = Route::post('/database/upload', [CentralAdminController::class, 'uploadTenantBackup']);
+                    $restoreBackupRoute      = Route::post('/database/restore', [CentralAdminController::class, 'restoreTenantBackup']);
+                    $downloadBackupRoute     = Route::get('/database/backups/{filename}/download', [CentralAdminController::class, 'downloadTenantBackup']);
+                    $deleteBackupRoute       = Route::delete('/database/backups/{filename}', [CentralAdminController::class, 'deleteTenantBackup']);
+                    $migrateTenantsRoute     = Route::post('/database/migrate', [CentralAdminController::class, 'runTenantsMigrate']);
+
+                    // Etap 12: Konfiguracja, wysyłka KSeF FA(3) oraz eksport księgowy
+                    $ksefSettingsUpdateRoute = Route::put('/invoices/ksef/settings', [CentralAdminController::class, 'updateKsefSettings']);
+                    $ksefTestConnRoute       = Route::post('/invoices/ksef/test-connection', [CentralAdminController::class, 'testKsefConnection']);
+                    $ksefSendSingleRoute     = Route::post('/invoices/{invoice}/ksef/send', [CentralAdminController::class, 'sendInvoiceToKsef']);
+                    $ksefSendBatchRoute      = Route::post('/invoices/ksef/send-batch', [CentralAdminController::class, 'sendInvoicesBatchToKsef']);
+                    $ksefCheckUpoRoute       = Route::post('/invoices/{invoice}/ksef/check-upo', [CentralAdminController::class, 'checkInvoiceKsefUpo']);
+                    $exportInvoicesCsvRoute  = Route::get('/invoices/export/csv', [CentralAdminController::class, 'exportInvoicesCsv']);
+                    $exportInvoicesJpkRoute  = Route::get('/invoices/export/jpk-fa', [CentralAdminController::class, 'exportInvoicesJpkFa']);
+
+                    // Etap 15: Zarządzanie zespołem HQ
+                    $teamStoreRoute          = Route::post('/team', [SuperAdminTeamController::class, 'store']);
+                    $teamUpdateRoute         = Route::put('/team/{id}', [SuperAdminTeamController::class, 'update']);
+                    $teamReset2faRoute       = Route::post('/team/{id}/reset-2fa', [SuperAdminTeamController::class, 'resetTwoFactor']);
+
+                    if ($index === 0) {
+                        $forceDeleteRoute->name('central.admin.tenants.force_delete');
+                        $updateModuleRoute->name('central.admin.modules.update');
+                        $purgeArchivedRoute->name('central.admin.system.purge_archived');
+                        $storeCouponRoute->name('central.admin.coupons.store');
+                        $updateCouponRoute->name('central.admin.coupons.update');
+                        $toggleCouponRoute->name('central.admin.coupons.toggle');
+                        $destroyCouponRoute->name('central.admin.coupons.destroy');
+                        $backupAllRoute->name('central.admin.database.backup_all');
+                        $createBackupRoute->name('central.admin.database.backup');
+                        $uploadBackupRoute->name('central.admin.database.upload');
+                        $restoreBackupRoute->name('central.admin.database.restore');
+                        $downloadBackupRoute->name('central.admin.database.download');
+                        $deleteBackupRoute->name('central.admin.database.destroy');
+                        $migrateTenantsRoute->name('central.admin.database.migrate');
+                        $ksefSettingsUpdateRoute->name('central.admin.invoices.ksef.settings.update');
+                        $ksefTestConnRoute->name('central.admin.invoices.ksef.test');
+                        $ksefSendSingleRoute->name('central.admin.invoices.ksef.send');
+                        $ksefSendBatchRoute->name('central.admin.invoices.ksef.send_batch');
+                        $ksefCheckUpoRoute->name('central.admin.invoices.ksef.check_upo');
+                        $exportInvoicesCsvRoute->name('central.admin.invoices.export.csv');
+                        $exportInvoicesJpkRoute->name('central.admin.invoices.export.jpk_fa');
+                        $teamStoreRoute->name('central.admin.team.store');
+                        $teamUpdateRoute->name('central.admin.team.update');
+                        $teamReset2faRoute->name('central.admin.team.reset_2fa');
+                    }
+                });
             });
         });
 

@@ -3,7 +3,7 @@ import { ref, computed } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import {
     CheckCircle2, TrendingUp, ShieldAlert, Building2,
-    LogOut, RefreshCw, AlertTriangle, ShoppingBag, MessageSquare
+    LogOut, RefreshCw, AlertTriangle, ShoppingBag, MessageSquare, KeyRound
 } from 'lucide-vue-next';
 
 import TenantsTab from './Partials/TenantsTab.vue';
@@ -18,6 +18,7 @@ import AuditLogsTab from './Partials/AuditLogsTab.vue';
 import SystemHealthTab from './Partials/SystemHealthTab.vue';
 import CouponsTab from './Partials/CouponsTab.vue';
 import DatabaseOpsTab from './Partials/DatabaseOpsTab.vue';
+import TeamTab from './Partials/TeamTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -39,6 +40,14 @@ const props = defineProps({
     currentTab: {
         type: String,
         default: 'active'
+    },
+    currentAdminRole: {
+        type: String,
+        default: 'support'
+    },
+    teamMembers: {
+        type: Array,
+        default: () => []
     }
 });
 
@@ -47,6 +56,8 @@ const isRefreshingStats = ref(false);
 
 const isCreateTenantModalOpen = ref(false);
 const editingTenant = ref(null);
+
+const isOwner = computed(() => props.currentAdminRole === 'owner');
 
 const pendingKsefCount = computed(() => {
     return (props.invoices || []).filter(
@@ -105,7 +116,27 @@ const formatCurrency = (val) => {
                 <AlertTriangle class="w-4 h-4 text-red-600 shrink-0" />
                 <span>{{ $page.props.flash.error }}</span>
             </div>
-            
+
+            <!-- JEDNORAZOWE KODY ZAPASOWE 2FA -->
+            <div
+                v-if="$page.props.flash?.recovery_codes?.length"
+                class="p-5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 space-y-3 shadow-sm"
+            >
+                <div class="flex items-center space-x-2 text-xs font-black uppercase tracking-wider">
+                    <KeyRound class="w-4 h-4 text-amber-600 shrink-0" />
+                    <span>Zapisz swoje jednorazowe kody zapasowe 2FA (nie pojawią się ponownie):</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-xs font-bold">
+                    <div
+                        v-for="code in $page.props.flash.recovery_codes"
+                        :key="code"
+                        class="px-3 py-2 rounded-xl bg-white border border-amber-200 text-center select-all"
+                    >
+                        {{ code }}
+                    </div>
+                </div>
+            </div>
+
             <!-- NAGŁÓWEK HQ -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div class="flex items-center space-x-3">
@@ -113,8 +144,16 @@ const formatCurrency = (val) => {
                         <ShieldAlert class="w-6 h-6" />
                     </div>
                     <div>
-                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
-                            Super Admin <span class="text-amber-500">HQ</span>
+                        <h1 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight flex items-center gap-2.5 flex-wrap">
+                            <span>Super Admin <span class="text-amber-500">HQ</span></span>
+                            <span
+                                class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider border"
+                                :class="isOwner
+                                    ? 'bg-amber-50 text-amber-800 border-amber-300'
+                                    : 'bg-slate-100 text-slate-600 border-slate-200'"
+                            >
+                                {{ isOwner ? 'Owner' : 'Support' }}
+                            </span>
                         </h1>
                         <p class="text-xs text-slate-500 font-mono">
                             Ostatnia agregacja telemetrii: {{ lastAggregatedAt || 'Brak danych (kliknij Odśwież)' }}
@@ -214,10 +253,18 @@ const formatCurrency = (val) => {
                         !{{ domainIssuesCount }}
                     </span>
                 </button>
-                <button @click="activeTab = 'modules'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'modules' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                <button
+                    v-if="isOwner"
+                    @click="activeTab = 'modules'"
+                    :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'modules' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
+                >
                     Moduły & MRR
                 </button>
-                <button @click="activeTab = 'coupons'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'coupons' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                <button
+                    v-if="isOwner"
+                    @click="activeTab = 'coupons'"
+                    :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'coupons' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
+                >
                     <span>Kody Rabatowe</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ coupons?.length || 0 }}</span>
                 </button>
@@ -239,9 +286,21 @@ const formatCurrency = (val) => {
                     <span>Komunikat</span>
                     <span v-if="announcement?.is_active" class="h-2 w-2 rounded-full bg-emerald-500"></span>
                 </button>
-                <button @click="activeTab = 'database'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'database' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                <button
+                    v-if="isOwner"
+                    @click="activeTab = 'database'"
+                    :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'database' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
+                >
                     <span>Bazy & Backupy</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ databaseOps?.backups?.length || 0 }}</span>
+                </button>
+                <button
+                    v-if="isOwner"
+                    @click="activeTab = 'team'"
+                    :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'team' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
+                >
+                    <span>Zespół & 2FA</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ teamMembers?.length || 0 }}</span>
                 </button>
                 <button @click="activeTab = 'audit'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'audit' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     <span>Audyt</span>
@@ -283,17 +342,17 @@ const formatCurrency = (val) => {
                 :domain-config="domainConfig"
             />
 
-            <!-- ZAKŁADKA 3: MODUŁY, CENNIK & MRR -->
+            <!-- ZAKŁADKA 3: MODUŁY, CENNIK & MRR (TYLKO OWNER) -->
             <ModulesTab
-                v-if="activeTab === 'modules'"
+                v-if="activeTab === 'modules' && isOwner"
                 :modules="modules"
                 :module-breakdown="moduleBreakdown"
                 :total-mrr="stats.monthly_mrr"
             />
 
-            <!-- ZAKŁADKA 4: KODY RABATOWE & PROMOCJE -->
+            <!-- ZAKŁADKA 4: KODY RABATOWE & PROMOCJE (TYLKO OWNER) -->
             <CouponsTab
-                v-if="activeTab === 'coupons'"
+                v-if="activeTab === 'coupons' && isOwner"
                 :coupons="coupons"
                 :modules="modules"
             />
@@ -319,19 +378,25 @@ const formatCurrency = (val) => {
                 :announcement="announcement"
             />
 
-            <!-- ZAKŁADKA 8: BAZY DANYCH & KOPIE ZAPASOWE SQL -->
+            <!-- ZAKŁADKA 8: BAZY DANYCH & KOPIE ZAPASOWE SQL (TYLKO OWNER) -->
             <DatabaseOpsTab
-                v-if="activeTab === 'database'"
+                v-if="activeTab === 'database' && isOwner"
                 :database-ops="databaseOps"
             />
 
-            <!-- ZAKŁADKA 9: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 9: ZESPÓŁ HQ & 2FA (TYLKO OWNER) -->
+            <TeamTab
+                v-if="activeTab === 'team' && isOwner"
+                :team-members="teamMembers"
+            />
+
+            <!-- ZAKŁADKA 10: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 10: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 11: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"

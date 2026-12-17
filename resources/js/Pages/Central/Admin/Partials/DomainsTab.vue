@@ -1,9 +1,10 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue';
 import { useForm, router } from '@inertiajs/vue3';
 import {
     Globe, ShieldCheck, ShieldAlert, RefreshCw, Plus, Trash2,
-    Star, Copy, Check, ExternalLink, Search, Info, AlertTriangle, Server
+    Star, Copy, Check, ExternalLink, Search, Info, AlertTriangle, Server,
+    ChevronDown, X, Building2
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -38,9 +39,62 @@ const addForm = useForm({
     is_primary: false,
 });
 
+// Stan wyszukiwarki lokali (Combobox)
+const tenantSearchQuery = ref('');
+const isTenantDropdownOpen = ref(false);
+const tenantPickerRef = ref(null);
+
 const selectedTenantObj = computed(() =>
     availableTenants.value.find((t) => t.id === addForm.tenant_id) || null
 );
+
+const filteredTenantsForPicker = computed(() => {
+    const q = tenantSearchQuery.value.toLowerCase().trim();
+    if (!q) return availableTenants.value.slice(0, 50);
+
+    return availableTenants.value
+        .filter((t) => {
+            return (
+                (t.restaurant_name || '').toLowerCase().includes(q) ||
+                (t.company_name || '').toLowerCase().includes(q) ||
+                (t.id || '').toLowerCase().includes(q) ||
+                (t.nip || '').toLowerCase().includes(q) ||
+                (t.email || '').toLowerCase().includes(q)
+            );
+        })
+        .slice(0, 50);
+});
+
+const openTenantDropdown = () => {
+    isTenantDropdownOpen.value = true;
+};
+
+const selectTenant = (tenant) => {
+    addForm.tenant_id = tenant.id;
+    tenantSearchQuery.value = '';
+    isTenantDropdownOpen.value = false;
+};
+
+const clearSelectedTenant = () => {
+    addForm.tenant_id = '';
+    tenantSearchQuery.value = '';
+    isTenantDropdownOpen.value = true;
+};
+
+const handleClickOutside = (event) => {
+    if (tenantPickerRef.value && !tenantPickerRef.value.contains(event.target)) {
+        isTenantDropdownOpen.value = false;
+        tenantSearchQuery.value = '';
+    }
+};
+
+onMounted(() => {
+    document.addEventListener('click', handleClickOutside);
+});
+
+onBeforeUnmount(() => {
+    document.removeEventListener('click', handleClickOutside);
+});
 
 const normalizedPreviewDomain = computed(() => {
     return (addForm.domain || '')
@@ -314,19 +368,104 @@ const sslLabel = (status) => {
             </div>
 
             <form @submit.prevent="submitAddDomain" class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
-                <div class="md:col-span-4">
+                <!-- SZYBKA WYSZUKIWARKA LOKALU (COMBOBOX) -->
+                <div ref="tenantPickerRef" class="md:col-span-4 relative">
                     <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
-                        Wybierz lokal
+                        Wybierz lokal ({{ availableTenants.length }})
                     </label>
-                    <select
-                        v-model="addForm.tenant_id"
-                        class="w-full rounded-xl border-slate-200 bg-slate-50 text-sm font-medium text-slate-800 focus:border-amber-500 focus:ring-amber-500"
-                        required
+
+                    <!-- Wybrany lokal (widok zamknięty) -->
+                    <div
+                        v-if="selectedTenantObj && !isTenantDropdownOpen"
+                        @click="openTenantDropdown"
+                        class="w-full rounded-xl border border-slate-200 bg-slate-50 hover:border-amber-400 px-3 py-2 text-sm flex items-center justify-between gap-2 cursor-pointer transition"
                     >
-                        <option v-for="t in availableTenants" :key="t.id" :value="t.id">
-                            {{ t.restaurant_name || t.company_name || t.id }} ({{ t.id }})
-                        </option>
-                    </select>
+                        <div class="min-w-0">
+                            <div class="font-bold text-slate-900 truncate">
+                                {{ selectedTenantObj.restaurant_name || selectedTenantObj.company_name || selectedTenantObj.id }}
+                            </div>
+                            <div class="text-[11px] font-mono text-slate-500 truncate">
+                                {{ selectedTenantObj.id }}
+                                <span v-if="selectedTenantObj.nip"> · NIP: {{ selectedTenantObj.nip }}</span>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center space-x-1 shrink-0">
+                            <button
+                                type="button"
+                                @click.stop="clearSelectedTenant"
+                                class="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70"
+                                title="Zmień lokal"
+                            >
+                                <X class="w-3.5 h-3.5" />
+                            </button>
+                            <ChevronDown class="w-4 h-4 text-slate-400" />
+                        </div>
+                    </div>
+
+                    <!-- Pole wyszukiwania (widok otwarty lub brak wyboru) -->
+                    <div v-else class="relative">
+                        <Search class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                            v-model="tenantSearchQuery"
+                            type="text"
+                            @focus="openTenantDropdown"
+                            @keydown.esc="isTenantDropdownOpen = false"
+                            placeholder="Szukaj po nazwie, firmie, ID, NIP..."
+                            class="w-full pl-9 pr-8 py-2 rounded-xl border-slate-200 bg-slate-50 text-sm text-slate-900 placeholder-slate-400 focus:border-amber-500 focus:ring-amber-500"
+                        />
+                        <button
+                            v-if="tenantSearchQuery"
+                            type="button"
+                            @click="tenantSearchQuery = ''"
+                            class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                        >
+                            <X class="w-3.5 h-3.5" />
+                        </button>
+                    </div>
+
+                    <!-- Rozwijana lista wyników -->
+                    <div
+                        v-if="isTenantDropdownOpen"
+                        class="absolute z-30 mt-1.5 w-full max-h-64 overflow-y-auto rounded-xl bg-white border border-slate-200 shadow-xl divide-y divide-slate-100"
+                    >
+                        <div
+                            v-if="filteredTenantsForPicker.length === 0"
+                            class="px-3.5 py-4 text-xs text-slate-400 text-center"
+                        >
+                            Brak lokali pasujących do „{{ tenantSearchQuery }}”.
+                        </div>
+
+                        <button
+                            v-for="t in filteredTenantsForPicker"
+                            :key="t.id"
+                            type="button"
+                            @click="selectTenant(t)"
+                            class="w-full px-3.5 py-2.5 text-left hover:bg-amber-50 transition flex items-start justify-between gap-2 cursor-pointer"
+                            :class="{ 'bg-amber-50/70': addForm.tenant_id === t.id }"
+                        >
+                            <div class="min-w-0">
+                                <div class="text-xs font-bold text-slate-900 truncate flex items-center space-x-1.5">
+                                    <Building2 class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                                    <span>{{ t.restaurant_name || t.company_name || t.id }}</span>
+                                </div>
+                                <div class="text-[11px] font-mono text-slate-500 truncate mt-0.5">
+                                    ID: {{ t.id }}
+                                    <span v-if="t.company_name && t.company_name !== t.restaurant_name"> · {{ t.company_name }}</span>
+                                    <span v-if="t.nip"> · NIP: {{ t.nip }}</span>
+                                </div>
+                            </div>
+
+                            <Check
+                                v-if="addForm.tenant_id === t.id"
+                                class="w-4 h-4 text-amber-600 shrink-0 mt-0.5"
+                            />
+                        </button>
+                    </div>
+
+                    <p v-if="addForm.errors.tenant_id" class="text-xs text-red-600 font-semibold mt-1">
+                        {{ addForm.errors.tenant_id }}
+                    </p>
                 </div>
 
                 <div class="md:col-span-5">

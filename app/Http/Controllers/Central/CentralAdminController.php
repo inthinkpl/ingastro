@@ -14,6 +14,7 @@ use App\Models\GlobalAnnouncement;
 use App\Models\SubscriptionInvoice;
 use App\Models\SubscriptionCoupon;
 use App\Models\SuperAdminAuditLog;
+use App\Models\SuperAdmin;
 use App\Services\DomainVerificationService;
 use App\Services\SaaSMailer;
 use App\Services\InvoiceService;
@@ -570,7 +571,28 @@ class CentralAdminController extends Controller
         $totalFiscalErrors = (int) $prodStats->sum('fiscal_errors_24h');
         $atRiskCount = $prodStats->where('health_score', '<', 40)->count();
 
+        $currentAdmin = auth('super_admin')->user();
+
+        $teamMembers = $currentAdmin?->isOwner()
+        ? SuperAdmin::on('mysql')
+        ->orderBy('role')
+        ->orderBy('id')
+        ->get(['id', 'name', 'email', 'role', 'is_active', 'two_factor_confirmed_at', 'last_login_at'])
+        ->map(fn ($m) => [
+            'id'            => $m->id,
+            'name'          => $m->name,
+            'email'         => $m->email,
+            'role'          => $m->role,
+            'is_active'     => (bool) $m->is_active,
+            'has_2fa'       => $m->two_factor_confirmed_at !== null,
+            'last_login_at' => $m->last_login_at?->format('Y-m-d H:i') ?? 'Nigdy',
+        ])
+        ->values()
+    : [];
+
         return Inertia::render('Central/Admin/Dashboard', [
+            'currentAdminRole' => $currentAdmin?->role ?? 'support',
+            'teamMembers'      => $teamMembers,
             'tenants'          => $tenants,
             'domains'          => $domains,
             'domainConfig'     => $domainConfig,

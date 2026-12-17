@@ -1,0 +1,24 @@
+Rutyna przy zmianie komputera:
+
+Przed odejściem od komputera A:
+
+Bash
+git add .
+git commit -m "Opis zmian"
+git push
+
+
+Po uruchomieniu komputera B:
+
+Bash
+git pull
+composer install      # jeśli doszły nowe paczki PHP
+npm install           # jeśli doszły nowe paczki JS
+php artisan migrate   # jeśli doszły nowe migracje centralne
+php artisan tenants:migrate # jeśli doszły migracje tenantów
+
+
+uruchomienie serwera dev lokalnie:
+php artisan serve --port=80
+npm run dev 
+php artisan reverb:start

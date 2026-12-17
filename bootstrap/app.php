@@ -36,6 +36,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'feature'             => \App\Http\Middleware\EnsureFeatureEnabled::class,
             'tenant.not_archived' => \App\Http\Middleware\CheckArchivedTenant::class,
             'super_admin'         => \App\Http\Middleware\EnsureSuperAdmin::class,
+            'super_admin_role' => \App\Http\Middleware\EnsureSuperAdminRole::class,
+            'super_admin_2fa'  => \App\Http\Middleware\EnsureSuperAdminTwoFactor::class,    
         ]);
 
         $middleware->web(append: [
