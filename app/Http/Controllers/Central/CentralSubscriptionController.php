@@ -20,17 +20,29 @@ class CentralSubscriptionController extends Controller
     public function checkoutStripe(Request $request)
     {
         $validModuleKeys = SystemModule::on('mysql')
-        ->where('is_active', true)
-        ->pluck('key')
-        ->toArray();
+            ->where('is_active', true)
+            ->pluck('key')
+            ->toArray();
 
-        $validated = $request->validate([
+        $request->validate([
             'modules'   => 'required|array|min:1',
-            'modules.*' => ['required', 'string', \Illuminate\Validation\Rule::in($validModuleKeys)],
+            'modules.*' => 'required|string',
         ]);
 
+        // Odfiltrowanie ewentualnych legacy kluczy (np. ecommerce, online_orders, inventory, promotions)
+        $selectedKeys = array_values(array_unique(array_intersect(
+            $request->input('modules', []),
+            $validModuleKeys
+        )));
+
+        if (empty($selectedKeys)) {
+            return response()->json([
+                'message' => 'Nie wybrano żadnego aktywnego modułu dostępnego do płatności.'
+            ], 422);
+        }
+
         // 🛡️ Weryfikacja zależności: QR Ordering wymaga aktywnego modułu Sklep Online (shop)
-        if (in_array('qr_ordering', $validated['modules'], true) && !in_array('shop', $validated['modules'], true)) {
+        if (in_array('qr_ordering', $selectedKeys, true) && !in_array('shop', $selectedKeys, true)) {
             return response()->json([
                 'message' => 'Moduł „Zamawianie przy stoliku (QR Menu)” wymaga jednoczesnego aktywowania modułu Sklep Online (E-Commerce).'
             ], 422);
@@ -50,7 +62,7 @@ class CentralSubscriptionController extends Controller
 
         // 🛡️ Pobranie wybranych aktywnych modułów z bazy centralnej (mysql)
         $selectedModules = SystemModule::on('mysql')
-            ->whereIn('key', $validated['modules'])
+            ->whereIn('key', $selectedKeys)
             ->where('is_active', true)
             ->get();
 
@@ -99,6 +111,8 @@ class CentralSubscriptionController extends Controller
                 ];
             }
 
+            $moduleKeysJson = json_encode($selectedModules->pluck('key')->toArray());
+
             // Utworzenie sesji Checkout w Stripe
             $session = \Stripe\Checkout\Session::create([
                 'customer'             => $tenant->stripe_customer_id,
@@ -109,14 +123,14 @@ class CentralSubscriptionController extends Controller
                     'trial_period_days' => 14,
                     'metadata'          => [
                         'tenant_id' => $tenant->id,
-                        'modules'   => json_encode($selectedModules->pluck('key')->toArray()),
+                        'modules'   => $moduleKeysJson,
                     ],
                 ],
                 'success_url'          => route('admin.settings.edit') . '?subscription=success',
                 'cancel_url'           => route('admin.settings.edit') . '?subscription=cancel',
                 'metadata'             => [
                     'tenant_id' => $tenant->id,
-                    'modules'   => json_encode($selectedModules->pluck('key')->toArray()),
+                    'modules'   => $moduleKeysJson,
                 ],
             ]);
 
@@ -230,7 +244,7 @@ class CentralSubscriptionController extends Controller
                 if ($tenant) {
                     $tenant->update([
                         'subscription_status'  => 'active',
-                        'archived_at'           => null,
+                        'archived_at'          => null,
                         'subscription_ends_at' => now()->addMonth(),
                     ]);
 
