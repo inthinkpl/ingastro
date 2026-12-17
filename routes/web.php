@@ -7,6 +7,7 @@ use App\Http\Controllers\Central\SuperAdminAuthController;
 use App\Http\Controllers\Central\SuperAdminTwoFactorController;
 use App\Http\Controllers\Central\SuperAdminTeamController;
 use App\Http\Controllers\Central\CentralAlertController;
+use App\Http\Controllers\Central\CentralTenantTemplateController;
 use App\Models\TenantDomain;
 use App\Services\DomainVerificationService;
 use Illuminate\Http\Request;
@@ -243,6 +244,15 @@ foreach ($centralDomains as $index => $domain) {
                         $alertDeleteRoute->name('central.admin.alerts.destroy');
                         $alertTestRoute->name('central.admin.alerts.test');
                         $alertRunRoute->name('central.admin.alerts.run');
+                    }
+
+                    // Etap 17: Szablony branżowe i klonowanie lokali
+                    $tplApplyRoute   = Route::post('/templates/apply', [CentralTenantTemplateController::class, 'applyTemplate']);
+                    $cloneTenantRoute = Route::post('/templates/clone', [CentralTenantTemplateController::class, 'cloneTenant']);
+
+                    if ($index === 0) {
+                        $tplApplyRoute->name('central.admin.templates.apply');
+                        $cloneTenantRoute->name('central.admin.templates.clone');
                     }
                 });
             });

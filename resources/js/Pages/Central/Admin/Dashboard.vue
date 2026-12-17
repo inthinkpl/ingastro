@@ -20,6 +20,7 @@ import CouponsTab from './Partials/CouponsTab.vue';
 import DatabaseOpsTab from './Partials/DatabaseOpsTab.vue';
 import TeamTab from './Partials/TeamTab.vue';
 import AlertsTab from './Partials/AlertsTab.vue';
+import IndustryTemplatesTab from './Partials/IndustryTemplatesTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -61,6 +62,10 @@ const props = defineProps({
     alertEventTypes: {
         type: Object,
         default: () => ({})
+    },
+    industryTemplates: {
+        type: Array,
+        default: () => []
     }
 });
 
@@ -268,6 +273,14 @@ const formatCurrency = (val) => {
                 </button>
                 <button
                     v-if="isOwner"
+                    @click="activeTab = 'templates'"
+                    :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'templates' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
+                >
+                    <span>Szablony & Klon</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ industryTemplates?.length || 0 }}</span>
+                </button>
+                <button
+                    v-if="isOwner"
                     @click="activeTab = 'modules'"
                     :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'modules' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
                 >
@@ -363,7 +376,14 @@ const formatCurrency = (val) => {
                 :domain-config="domainConfig"
             />
 
-            <!-- ZAKŁADKA 3: MODUŁY, CENNIK & MRR (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 3: SZABLONY BRANŻOWE & KLONOWANIE LOKALI (TYLKO OWNER) -->
+            <IndustryTemplatesTab
+                v-if="activeTab === 'templates' && isOwner"
+                :industry-templates="industryTemplates"
+                :tenants="tenants"
+            />
+
+            <!-- ZAKŁADKA 4: MODUŁY, CENNIK & MRR (TYLKO OWNER) -->
             <ModulesTab
                 v-if="activeTab === 'modules' && isOwner"
                 :modules="modules"
@@ -371,14 +391,14 @@ const formatCurrency = (val) => {
                 :total-mrr="stats.monthly_mrr"
             />
 
-            <!-- ZAKŁADKA 4: KODY RABATOWE & PROMOCJE (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 5: KODY RABATOWE & PROMOCJE (TYLKO OWNER) -->
             <CouponsTab
                 v-if="activeTab === 'coupons' && isOwner"
                 :coupons="coupons"
                 :modules="modules"
             />
 
-            <!-- ZAKŁADKA 5: REJESTR FAKTUR VAT & KSeF -->
+            <!-- ZAKŁADKA 6: REJESTR FAKTUR VAT & KSeF -->
             <InvoicesTab
                 v-if="activeTab === 'invoices'"
                 :invoices="invoices"
@@ -386,32 +406,32 @@ const formatCurrency = (val) => {
                 :ksef-config="ksefConfig"
             />
 
-            <!-- ZAKŁADKA 6: POWIADOMIENIA E-MAIL -->
+            <!-- ZAKŁADKA 7: POWIADOMIENIA E-MAIL -->
             <EmailTemplatesTab
                 v-if="activeTab === 'emails'"
                 :email-templates="emailTemplates"
                 :reminder-logs="reminderLogs"
             />
 
-            <!-- ZAKŁADKA 7: KOMUNIKAT GLOBALNY -->
+            <!-- ZAKŁADKA 8: KOMUNIKAT GLOBALNY -->
             <AnnouncementTab
                 v-if="activeTab === 'announcement'"
                 :announcement="announcement"
             />
 
-            <!-- ZAKŁADKA 8: BAZY DANYCH & KOPIE ZAPASOWE SQL (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 9: BAZY DANYCH & KOPIE ZAPASOWE SQL (TYLKO OWNER) -->
             <DatabaseOpsTab
                 v-if="activeTab === 'database' && isOwner"
                 :database-ops="databaseOps"
             />
 
-            <!-- ZAKŁADKA 9: ZESPÓŁ HQ & 2FA (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 10: ZESPÓŁ HQ & 2FA (TYLKO OWNER) -->
             <TeamTab
                 v-if="activeTab === 'team' && isOwner"
                 :team-members="teamMembers"
             />
 
-            <!-- ZAKŁADKA 10: CENTRUM ALERTÓW OPERACYJNYCH HQ (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 11: CENTRUM ALERTÓW OPERACYJNYCH HQ (TYLKO OWNER) -->
             <AlertsTab
                 v-if="activeTab === 'alerts' && isOwner"
                 :alert-recipients="alertRecipients"
@@ -419,13 +439,13 @@ const formatCurrency = (val) => {
                 :alert-event-types="alertEventTypes"
             />
 
-            <!-- ZAKŁADKA 11: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 12: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 12: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 13: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"

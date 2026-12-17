@@ -591,6 +591,7 @@ class CentralAdminController extends Controller
     : [];
 
         return Inertia::render('Central/Admin/Dashboard', [
+            'industryTemplates' => \App\Services\TenantIndustryTemplateService::getTemplatesCatalog(),
             'currentAdminRole' => $currentAdmin?->role ?? 'support',
             'teamMembers'      => $teamMembers,
             'alertRecipients' => \App\Models\AlertRecipient::on('mysql')->orderBy('id')->get()->map(fn ($r) => [
