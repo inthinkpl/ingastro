@@ -19,6 +19,7 @@ import SystemHealthTab from './Partials/SystemHealthTab.vue';
 import CouponsTab from './Partials/CouponsTab.vue';
 import DatabaseOpsTab from './Partials/DatabaseOpsTab.vue';
 import TeamTab from './Partials/TeamTab.vue';
+import AlertsTab from './Partials/AlertsTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -48,6 +49,18 @@ const props = defineProps({
     teamMembers: {
         type: Array,
         default: () => []
+    },
+    alertRecipients: {
+        type: Array,
+        default: () => []
+    },
+    alertLogs: {
+        type: Array,
+        default: () => []
+    },
+    alertEventTypes: {
+        type: Object,
+        default: () => ({})
     }
 });
 
@@ -302,6 +315,14 @@ const formatCurrency = (val) => {
                     <span>Zespół & 2FA</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ teamMembers?.length || 0 }}</span>
                 </button>
+                <button
+                    v-if="isOwner"
+                    @click="activeTab = 'alerts'"
+                    :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'alerts' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
+                >
+                    <span>Alerty</span>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ alertRecipients?.length || 0 }}</span>
+                </button>
                 <button @click="activeTab = 'audit'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'audit' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     <span>Audyt</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ auditLogs?.length || 0 }}</span>
@@ -390,13 +411,21 @@ const formatCurrency = (val) => {
                 :team-members="teamMembers"
             />
 
-            <!-- ZAKŁADKA 10: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 10: CENTRUM ALERTÓW OPERACYJNYCH HQ (TYLKO OWNER) -->
+            <AlertsTab
+                v-if="activeTab === 'alerts' && isOwner"
+                :alert-recipients="alertRecipients"
+                :alert-logs="alertLogs"
+                :alert-event-types="alertEventTypes"
+            />
+
+            <!-- ZAKŁADKA 11: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 11: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 12: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"

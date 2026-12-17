@@ -6,6 +6,7 @@ use App\Http\Controllers\Central\CentralSubscriptionController;
 use App\Http\Controllers\Central\SuperAdminAuthController;
 use App\Http\Controllers\Central\SuperAdminTwoFactorController;
 use App\Http\Controllers\Central\SuperAdminTeamController;
+use App\Http\Controllers\Central\CentralAlertController;
 use App\Models\TenantDomain;
 use App\Services\DomainVerificationService;
 use Illuminate\Http\Request;
@@ -228,6 +229,20 @@ foreach ($centralDomains as $index => $domain) {
                         $teamStoreRoute->name('central.admin.team.store');
                         $teamUpdateRoute->name('central.admin.team.update');
                         $teamReset2faRoute->name('central.admin.team.reset_2fa');
+                    }
+                    // Etap 16: Centrum Alertów Operacyjnych HQ
+                    $alertStoreRoute  = Route::post('/alerts/recipients', [CentralAlertController::class, 'store']);
+                    $alertUpdateRoute = Route::put('/alerts/recipients/{id}', [CentralAlertController::class, 'update']);
+                    $alertDeleteRoute = Route::delete('/alerts/recipients/{id}', [CentralAlertController::class, 'destroy']);
+                    $alertTestRoute   = Route::post('/alerts/recipients/{id}/test', [CentralAlertController::class, 'test']);
+                    $alertRunRoute    = Route::post('/alerts/run', [CentralAlertController::class, 'runNow']);
+
+                    if ($index === 0) {
+                        $alertStoreRoute->name('central.admin.alerts.store');
+                        $alertUpdateRoute->name('central.admin.alerts.update');
+                        $alertDeleteRoute->name('central.admin.alerts.destroy');
+                        $alertTestRoute->name('central.admin.alerts.test');
+                        $alertRunRoute->name('central.admin.alerts.run');
                     }
                 });
             });

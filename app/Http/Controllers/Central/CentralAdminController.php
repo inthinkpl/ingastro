@@ -593,6 +593,23 @@ class CentralAdminController extends Controller
         return Inertia::render('Central/Admin/Dashboard', [
             'currentAdminRole' => $currentAdmin?->role ?? 'support',
             'teamMembers'      => $teamMembers,
+            'alertRecipients' => \App\Models\AlertRecipient::on('mysql')->orderBy('id')->get()->map(fn ($r) => [
+                    'id'                => $r->id,
+                    'name'              => $r->name,
+                    'email'             => $r->email,
+                    'subscribed_events' => $r->subscribed_events ?? [],
+                    'is_active'         => (bool) $r->is_active,
+                    'last_notified_at'  => $r->last_notified_at?->format('Y-m-d H:i') ?? 'Nigdy',
+                ])->values(),
+                'alertLogs' => \App\Models\AlertLog::on('mysql')->orderByDesc('sent_at')->limit(50)->get()->map(fn ($l) => [
+                    'id'              => $l->id,
+                    'event_type'      => $l->event_type,
+                    'severity'        => $l->severity,
+                    'recipient_email' => $l->recipient_email,
+                    'subject'         => $l->subject,
+                    'sent_at'         => $l->sent_at?->format('Y-m-d H:i') ?? '—',
+                ])->values(),
+                'alertEventTypes' => \App\Models\AlertRecipient::EVENT_TYPES,
             'tenants'          => $tenants,
             'domains'          => $domains,
             'domainConfig'     => $domainConfig,

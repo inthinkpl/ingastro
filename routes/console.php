@@ -57,4 +57,7 @@ Schedule::command(VerifyTenantDomainsCommand::class)
  Schedule::command('tenants:verify-domains')
     ->everyFifteenMinutes()
     ->withoutOverlapping()
-    ->runInBackground();   
+    ->runInBackground();
+
+ // harmonogram wysylania powiadomien email o bledach
+ Schedule::command('alerts:check-operational')->everyFifteenMinutes()->withoutOverlapping();   
