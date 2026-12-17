@@ -19,9 +19,14 @@ class CentralSubscriptionController extends Controller
      */
     public function checkoutStripe(Request $request)
     {
+        $validModuleKeys = SystemModule::on('mysql')
+        ->where('is_active', true)
+        ->pluck('key')
+        ->toArray();
+
         $validated = $request->validate([
             'modules'   => 'required|array|min:1',
-            'modules.*' => 'required|string|exists:mysql.system_modules,key',
+            'modules.*' => ['required', 'string', \Illuminate\Validation\Rule::in($validModuleKeys)],
         ]);
 
         // 🛡️ Weryfikacja zależności: QR Ordering wymaga aktywnego modułu Sklep Online (shop)
