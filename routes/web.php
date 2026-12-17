@@ -3,6 +3,7 @@
 use App\Http\Controllers\Central\TenantRegisterController;
 use App\Http\Controllers\Central\CentralAdminController;
 use App\Http\Controllers\Central\CentralSubscriptionController;
+use App\Http\Controllers\Central\CentralStripeBillingController;
 use App\Http\Controllers\Central\SuperAdminAuthController;
 use App\Http\Controllers\Central\SuperAdminTwoFactorController;
 use App\Http\Controllers\Central\SuperAdminTeamController;
@@ -68,8 +69,13 @@ foreach ($centralDomains as $index => $domain) {
             ->middleware(['auth']);
         if ($index === 0) $checkoutRoute->name('subscription.checkout');
 
-        // Webhook Stripe
-        $webhookRoute = Route::post('/stripe/webhook', [CentralSubscriptionController::class, 'handleStripeWebhook']);
+        // Etap 18: Portal zarządzania płatnościami (Stripe Customer Portal) dla zalogowanego lokalu
+        $portalRoute = Route::post('/subscription/portal', [CentralStripeBillingController::class, 'customerPortal'])
+            ->middleware(['auth']);
+        if ($index === 0) $portalRoute->name('subscription.portal');
+
+        // Etap 18: Idempotentny webhook Stripe (wyłączony z CSRF w bootstrap/app.php)
+        $webhookRoute = Route::post('/stripe/webhook', [CentralStripeBillingController::class, 'webhook']);
         if ($index === 0) $webhookRoute->name('central.webhooks.stripe');
 
         // Panel Centralny Super Admina (ukryty prefix + osobny guard super_admin)
@@ -205,6 +211,23 @@ foreach ($centralDomains as $index => $domain) {
                     $teamUpdateRoute         = Route::put('/team/{id}', [SuperAdminTeamController::class, 'update']);
                     $teamReset2faRoute       = Route::post('/team/{id}/reset-2fa', [SuperAdminTeamController::class, 'resetTwoFactor']);
 
+                    // Etap 16: Centrum Alertów Operacyjnych HQ
+                    $alertStoreRoute         = Route::post('/alerts/recipients', [CentralAlertController::class, 'store']);
+                    $alertUpdateRoute        = Route::put('/alerts/recipients/{id}', [CentralAlertController::class, 'update']);
+                    $alertDeleteRoute        = Route::delete('/alerts/recipients/{id}', [CentralAlertController::class, 'destroy']);
+                    $alertTestRoute          = Route::post('/alerts/recipients/{id}/test', [CentralAlertController::class, 'test']);
+                    $alertRunRoute           = Route::post('/alerts/run', [CentralAlertController::class, 'runNow']);
+
+                    // Etap 17: Szablony branżowe i klonowanie lokali
+                    $tplApplyRoute           = Route::post('/templates/apply', [CentralTenantTemplateController::class, 'applyTemplate']);
+                    $cloneTenantRoute        = Route::post('/templates/clone', [CentralTenantTemplateController::class, 'cloneTenant']);
+
+                    // Etap 18: Stripe Billing, Dunning, konfiguracja i test połączenia
+                    $graceExtendRoute        = Route::post('/tenants/{tenantId}/grace-period', [CentralStripeBillingController::class, 'extendGracePeriod']);
+                    $stripeSettingsRoute     = Route::put('/billing/stripe/settings', [CentralStripeBillingController::class, 'updateSettings']);
+                    $stripeTestRoute         = Route::post('/billing/stripe/test', [CentralStripeBillingController::class, 'testConnection']);
+                    $dunningRunRoute         = Route::post('/billing/dunning/run', [CentralStripeBillingController::class, 'runDunningNow']);
+
                     if ($index === 0) {
                         $forceDeleteRoute->name('central.admin.tenants.force_delete');
                         $updateModuleRoute->name('central.admin.modules.update');
@@ -230,29 +253,17 @@ foreach ($centralDomains as $index => $domain) {
                         $teamStoreRoute->name('central.admin.team.store');
                         $teamUpdateRoute->name('central.admin.team.update');
                         $teamReset2faRoute->name('central.admin.team.reset_2fa');
-                    }
-                    // Etap 16: Centrum Alertów Operacyjnych HQ
-                    $alertStoreRoute  = Route::post('/alerts/recipients', [CentralAlertController::class, 'store']);
-                    $alertUpdateRoute = Route::put('/alerts/recipients/{id}', [CentralAlertController::class, 'update']);
-                    $alertDeleteRoute = Route::delete('/alerts/recipients/{id}', [CentralAlertController::class, 'destroy']);
-                    $alertTestRoute   = Route::post('/alerts/recipients/{id}/test', [CentralAlertController::class, 'test']);
-                    $alertRunRoute    = Route::post('/alerts/run', [CentralAlertController::class, 'runNow']);
-
-                    if ($index === 0) {
                         $alertStoreRoute->name('central.admin.alerts.store');
                         $alertUpdateRoute->name('central.admin.alerts.update');
                         $alertDeleteRoute->name('central.admin.alerts.destroy');
                         $alertTestRoute->name('central.admin.alerts.test');
                         $alertRunRoute->name('central.admin.alerts.run');
-                    }
-
-                    // Etap 17: Szablony branżowe i klonowanie lokali
-                    $tplApplyRoute   = Route::post('/templates/apply', [CentralTenantTemplateController::class, 'applyTemplate']);
-                    $cloneTenantRoute = Route::post('/templates/clone', [CentralTenantTemplateController::class, 'cloneTenant']);
-
-                    if ($index === 0) {
                         $tplApplyRoute->name('central.admin.templates.apply');
                         $cloneTenantRoute->name('central.admin.templates.clone');
+                        $graceExtendRoute->name('central.admin.tenants.grace_extend');
+                        $stripeSettingsRoute->name('central.admin.billing.stripe.settings');
+                        $stripeTestRoute->name('central.admin.billing.stripe.test');
+                        $dunningRunRoute->name('central.admin.billing.dunning.run');
                     }
                 });
             });

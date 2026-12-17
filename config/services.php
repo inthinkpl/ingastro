@@ -36,9 +36,10 @@ return [
     ],
 
     'stripe' => [
-    'key' => env('STRIPE_KEY'),
-    'secret' => env('STRIPE_SECRET'),
-    'webhook_secret' => env('STRIPE_WEBHOOK_SECRET'),
+        'secret'            => env('STRIPE_SECRET'),
+        'webhook_secret'    => env('STRIPE_WEBHOOK_SECRET'),
+        'grace_period_days' => env('STRIPE_GRACE_PERIOD_DAYS', 7),
+        'auto_ksef_queue'   => env('STRIPE_AUTO_KSEF_QUEUE', false),
     ],
 
 ];

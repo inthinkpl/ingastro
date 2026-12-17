@@ -21,6 +21,7 @@ import DatabaseOpsTab from './Partials/DatabaseOpsTab.vue';
 import TeamTab from './Partials/TeamTab.vue';
 import AlertsTab from './Partials/AlertsTab.vue';
 import IndustryTemplatesTab from './Partials/IndustryTemplatesTab.vue';
+import BillingTab from './Partials/BillingTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -64,6 +65,18 @@ const props = defineProps({
         default: () => ({})
     },
     industryTemplates: {
+        type: Array,
+        default: () => []
+    },
+    stripeConfig: {
+        type: Object,
+        default: () => ({})
+    },
+    stripeWebhookEvents: {
+        type: Array,
+        default: () => []
+    },
+    dunningTenants: {
         type: Array,
         default: () => []
     }
@@ -294,6 +307,20 @@ const formatCurrency = (val) => {
                     <span>Kody Rabatowe</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ coupons?.length || 0 }}</span>
                 </button>
+                <button
+                    v-if="isOwner"
+                    @click="activeTab = 'billing'"
+                    :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'billing' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']"
+                >
+                    <span>Stripe & Dunning</span>
+                    <span
+                        v-if="dunningTenants?.length"
+                        class="px-1.5 py-0.5 rounded-full text-[9px] bg-amber-500 text-slate-950 font-mono font-black"
+                        title="Lokale z zaległą płatnością lub zawieszone"
+                    >
+                        {{ dunningTenants.length }}
+                    </span>
+                </button>
                 <button @click="activeTab = 'invoices'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'invoices' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     <span>Faktury VAT & KSeF</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ invoices?.length || 0 }}</span>
@@ -398,7 +425,15 @@ const formatCurrency = (val) => {
                 :modules="modules"
             />
 
-            <!-- ZAKŁADKA 6: REJESTR FAKTUR VAT & KSeF -->
+            <!-- ZAKŁADKA 6: STRIPE BILLING, WEBHOOKI & DUNNING (TYLKO OWNER) -->
+            <BillingTab
+                v-if="activeTab === 'billing' && isOwner"
+                :stripe-config="stripeConfig"
+                :stripe-webhook-events="stripeWebhookEvents"
+                :dunning-tenants="dunningTenants"
+            />
+
+            <!-- ZAKŁADKA 7: REJESTR FAKTUR VAT & KSeF -->
             <InvoicesTab
                 v-if="activeTab === 'invoices'"
                 :invoices="invoices"
@@ -406,32 +441,32 @@ const formatCurrency = (val) => {
                 :ksef-config="ksefConfig"
             />
 
-            <!-- ZAKŁADKA 7: POWIADOMIENIA E-MAIL -->
+            <!-- ZAKŁADKA 8: POWIADOMIENIA E-MAIL -->
             <EmailTemplatesTab
                 v-if="activeTab === 'emails'"
                 :email-templates="emailTemplates"
                 :reminder-logs="reminderLogs"
             />
 
-            <!-- ZAKŁADKA 8: KOMUNIKAT GLOBALNY -->
+            <!-- ZAKŁADKA 9: KOMUNIKAT GLOBALNY -->
             <AnnouncementTab
                 v-if="activeTab === 'announcement'"
                 :announcement="announcement"
             />
 
-            <!-- ZAKŁADKA 9: BAZY DANYCH & KOPIE ZAPASOWE SQL (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 10: BAZY DANYCH & KOPIE ZAPASOWE SQL (TYLKO OWNER) -->
             <DatabaseOpsTab
                 v-if="activeTab === 'database' && isOwner"
                 :database-ops="databaseOps"
             />
 
-            <!-- ZAKŁADKA 10: ZESPÓŁ HQ & 2FA (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 11: ZESPÓŁ HQ & 2FA (TYLKO OWNER) -->
             <TeamTab
                 v-if="activeTab === 'team' && isOwner"
                 :team-members="teamMembers"
             />
 
-            <!-- ZAKŁADKA 11: CENTRUM ALERTÓW OPERACYJNYCH HQ (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 12: CENTRUM ALERTÓW OPERACYJNYCH HQ (TYLKO OWNER) -->
             <AlertsTab
                 v-if="activeTab === 'alerts' && isOwner"
                 :alert-recipients="alertRecipients"
@@ -439,13 +474,13 @@ const formatCurrency = (val) => {
                 :alert-event-types="alertEventTypes"
             />
 
-            <!-- ZAKŁADKA 12: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 13: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 13: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 14: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"

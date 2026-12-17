@@ -61,3 +61,16 @@ Schedule::command(VerifyTenantDomainsCommand::class)
 
  // harmonogram wysylania powiadomien email o bledach
  Schedule::command('alerts:check-operational')->everyFifteenMinutes()->withoutOverlapping();   
+
+ Schedule::command('billing:process-dunning')->dailyAt('02:00')->withoutOverlapping();
+
+
+  // Cotygodniowe czyszczenie historii webhooków Stripe starszych niż 90 dni
+ Schedule::call(function () {
+    if (\Illuminate\Support\Facades\Schema::connection('mysql')->hasTable('stripe_webhook_events')) {
+        \Illuminate\Support\Facades\DB::connection('mysql')
+            ->table('stripe_webhook_events')
+            ->where('processed_at', '<', now()->subDays(90))
+            ->delete();
+    }
+ })->weekly()->sundays()->at('04:15')->name('stripe:prune-webhook-events')->withoutOverlapping();

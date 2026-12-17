@@ -591,6 +591,54 @@ class CentralAdminController extends Controller
     : [];
 
         return Inertia::render('Central/Admin/Dashboard', [
+            // Etap 18: Stripe Billing, Webhooki & Dunning
+            'stripeConfig' => [
+                'secret_configured'  => ! empty(config('services.stripe.secret')),
+                'secret_masked'      => config('services.stripe.secret')
+                    ? substr((string) config('services.stripe.secret'), 0, 8) . '••••' . substr((string) config('services.stripe.secret'), -4)
+                    : null,
+                'mode'               => str_starts_with((string) config('services.stripe.secret'), 'sk_live_')
+                    ? 'live'
+                    : (! empty(config('services.stripe.secret')) ? 'test' : 'none'),
+                'webhook_configured' => ! empty(config('services.stripe.webhook_secret')),
+                'webhook_url'        => url('/stripe/webhook'),
+                'grace_period_days'  => (int) config('services.stripe.grace_period_days', 7),
+                'auto_ksef_queue'    => (bool) config('services.stripe.auto_ksef_queue', false),
+            ],
+            'stripeWebhookEvents' => \Illuminate\Support\Facades\Schema::connection('mysql')->hasTable('stripe_webhook_events')
+                ? \Illuminate\Support\Facades\DB::connection('mysql')
+                    ->table('stripe_webhook_events')
+                    ->orderByDesc('processed_at')
+                    ->limit(50)
+                    ->get()
+                    ->map(fn ($e) => [
+                        'id'              => $e->id,
+                        'stripe_event_id' => $e->stripe_event_id,
+                        'event_type'      => $e->event_type,
+                        'tenant_id'       => $e->tenant_id,
+                        'status'          => $e->status,
+                        'error_message'   => $e->error_message,
+                        'processed_at'    => $e->processed_at
+                            ? \Illuminate\Support\Carbon::parse($e->processed_at)->format('Y-m-d H:i')
+                            : '—',
+                    ])->values()
+                : [],
+            'dunningTenants' => \App\Models\Tenant::on('mysql')
+                ->whereIn('subscription_status', ['past_due', 'suspended'])
+                ->orderBy('grace_period_ends_at')
+                ->get()
+                ->map(fn ($t) => [
+                    'id'                   => $t->id,
+                    'company_name'         => $t->company_name ?: (string) $t->id,
+                    'subscription_status'  => $t->subscription_status,
+                    'dunning_attempts'     => (int) ($t->dunning_attempts ?? 0),
+                    'grace_period_ends_at' => $t->grace_period_ends_at
+                        ? \Illuminate\Support\Carbon::parse($t->grace_period_ends_at)->format('Y-m-d H:i')
+                        : null,
+                    'last_payment_error'   => $t->last_payment_error,
+                ])->values(),
+
+
             'industryTemplates' => \App\Services\TenantIndustryTemplateService::getTemplatesCatalog(),
             'currentAdminRole' => $currentAdmin?->role ?? 'support',
             'teamMembers'      => $teamMembers,

@@ -102,6 +102,10 @@ class CentralSubscriptionController extends Controller
                 'mode'                 => 'subscription',
                 'subscription_data'    => [
                     'trial_period_days' => 14,
+                    'metadata'          => [
+                        'tenant_id' => $tenant->id,
+                        'modules'   => json_encode($selectedModules->pluck('key')->toArray()),
+                    ],
                 ],
                 'success_url'          => route('admin.settings.edit') . '?subscription=success',
                 'cancel_url'           => route('admin.settings.edit') . '?subscription=cancel',
