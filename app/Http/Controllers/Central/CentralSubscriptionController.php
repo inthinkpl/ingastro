@@ -126,7 +126,7 @@ class CentralSubscriptionController extends Controller
                         'modules'   => $moduleKeysJson,
                     ],
                 ],
-                'success_url'          => route('admin.settings.edit') . '?subscription=success',
+                'success_url' => route('subscription.success') . '?session_id={CHECKOUT_SESSION_ID}',
                 'cancel_url'           => route('admin.settings.edit') . '?subscription=cancel',
                 'metadata'             => [
                     'tenant_id' => $tenant->id,

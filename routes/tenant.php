@@ -18,6 +18,7 @@ use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\DiscountController;
 use App\Http\Controllers\Shop\LoyaltyShopController;
+use App\Http\Controllers\SubscriptionController;
 
 // IMPORTY KONTROLERÓW PANELU ERP
 use App\Http\Controllers\Admin\CustomDomainController;
@@ -260,7 +261,14 @@ Route::middleware([
          * ─── 💳 INICJALIZACJA PŁATNOŚCI ZA SUBSKRYPCJĘ SAAS DLA TENANTA (A LA CARTE) ───
          */
         Route::middleware(['role:admin'])->group(function () {
-            Route::post('/subscription/checkout', [CentralSubscriptionController::class, 'checkoutStripe'])->name('tenant.subscription.checkout');
+            Route::post('/subscription/checkout', [CentralSubscriptionController::class, 'checkoutStripe'])
+                ->name('tenant.subscription.checkout');
+
+            Route::get('/subscription/success', [SubscriptionController::class, 'success'])
+                ->name('subscription.success');
+
+            Route::post('/subscription/portal', [\App\Http\Controllers\Central\CentralStripeBillingController::class, 'portal'])
+                ->name('subscription.portal');
         });
 
         /*
