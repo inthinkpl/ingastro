@@ -12,6 +12,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Inertia\Inertia;
 
 class CentralSubscriptionController extends Controller
 {
@@ -161,6 +162,128 @@ class CentralSubscriptionController extends Controller
     }
 
     /**
+     * Strona podziękowania po płatności Stripe Checkout (synchronicznie pobiera datę ważności)
+     */
+    public function success(Request $request)
+    {
+        $currentTenant = tenant();
+        $centralTenant = Tenant::on('mysql')->findOrFail($currentTenant->id);
+
+        $sessionId = (string) $request->query('session_id', '');
+        $amountPaid = 0.0;
+        $customerEmail = $request->user()?->email ?? '';
+        $moduleKeys = (array) ($centralTenant->enabled_features ?? []);
+
+        $stripeSecret = config('services.stripe.secret');
+
+        if ($sessionId !== '' && str_starts_with($sessionId, 'cs_') && !empty($stripeSecret)) {
+            try {
+                \Stripe\Stripe::setApiKey($stripeSecret);
+                $session = \Stripe\Checkout\Session::retrieve([
+                    'id'     => $sessionId,
+                    'expand' => ['subscription'],
+                ]);
+
+                if (!empty($session->customer_details->email)) {
+                    $customerEmail = $session->customer_details->email;
+                }
+
+                if (isset($session->amount_total)) {
+                    $amountPaid = round(((int) $session->amount_total) / 100, 2);
+                }
+
+                $rawModules = $session->metadata->modules ?? null;
+                $decodedModules = is_string($rawModules)
+                    ? (json_decode($rawModules, true) ?? [])
+                    : (array) ($rawModules ?? []);
+
+                if (!empty($decodedModules)) {
+                    $moduleKeys = array_values($decodedModules);
+                }
+
+                // Jeśli płatność opłacona, a webhook jeszcze nie zaktualizował rekordu (brak stripe_subscription_id),
+                // synchronizujemy stan od razu, aby strona podziękowania miała pewną datę ważności.
+                $stripeSubId = is_object($session->subscription)
+                    ? ($session->subscription->id ?? null)
+                    : ($session->subscription ?? null);
+
+                if (($session->payment_status ?? null) === 'paid' && $stripeSubId) {
+                    $alreadySynced = ($centralTenant->stripe_subscription_id === $stripeSubId)
+                        && ($centralTenant->subscription_status === 'active')
+                        && !is_null($centralTenant->subscription_ends_at);
+
+                    if (!$alreadySynced) {
+                        $remainingDays = (int) ($session->metadata->remaining_trial_days ?? 0);
+
+                        if ($remainingDays > 0) {
+                            $newEndsAt = now()->addDays($remainingDays + 30);
+                        } elseif (is_object($session->subscription) && !empty($session->subscription->current_period_end)) {
+                            $newEndsAt = Carbon::createFromTimestamp($session->subscription->current_period_end);
+                        } else {
+                            $newEndsAt = $this->calculateExtendedEndDate($centralTenant);
+                        }
+
+                        $updatePayload = [
+                            'subscription_status'    => 'active',
+                            'archived_at'            => null,
+                            'subscription_ends_at'   => $newEndsAt,
+                            'stripe_customer_id'     => $session->customer ?? $centralTenant->stripe_customer_id,
+                            'stripe_subscription_id' => $stripeSubId,
+                        ];
+
+                        if (!empty($moduleKeys)) {
+                            $updatePayload['enabled_features'] = $moduleKeys;
+                        }
+
+                        $centralTenant->update($updatePayload);
+                        $centralTenant->refresh();
+                    }
+                }
+            } catch (\Throwable $e) {
+                Log::warning("Nie udało się pobrać sesji Stripe {$sessionId} na stronie podziękowania: " . $e->getMessage());
+            }
+        }
+
+        // Fallback daty ważności na wypadek wejścia na stronę bez session_id
+        $validUntilCarbon = $centralTenant->subscription_ends_at
+            ? Carbon::parse($centralTenant->subscription_ends_at)
+            : ($centralTenant->subscription_status === 'active' ? now()->addDays(30) : null);
+
+        $modulesCollection = !empty($moduleKeys)
+            ? SystemModule::on('mysql')->whereIn('key', $moduleKeys)->get()
+            : collect();
+
+        $recurringAmount = (float) $modulesCollection->sum('price_monthly');
+        if ($amountPaid <= 0) {
+            $amountPaid = $recurringAmount;
+        }
+
+        $restaurantName = class_exists(SystemSetting::class)
+            ? SystemSetting::get('restaurant_name', $centralTenant->restaurant_name ?? $centralTenant->id)
+            : ($centralTenant->restaurant_name ?? $centralTenant->id);
+
+        return Inertia::render('Subscription/Success', [
+            'restaurantName' => $restaurantName,
+            'summary'        => [
+                'is_trial'         => false,
+                'trial_ends_at'    => null,
+                'valid_until'      => $validUntilCarbon ? $validUntilCarbon->format('d.m.Y') : null,
+                'amount_paid'      => $amountPaid,
+                'amount_recurring' => $recurringAmount,
+                'currency'         => 'PLN',
+                'customer_email'   => $customerEmail,
+                'session_id'       => $sessionId ?: null,
+                'modules'          => $modulesCollection->map(fn ($m) => [
+                    'key'           => $m->key,
+                    'name'          => $m->name,
+                    'description'   => $m->description,
+                    'price_monthly' => (float) $m->price_monthly,
+                ])->values()->toArray(),
+            ],
+        ]);
+    }
+
+    /**
      * Webhook odbierający zdarzenia płatności od Stripe
      */
     public function handleStripeWebhook(Request $request)
@@ -189,24 +312,30 @@ class CentralSubscriptionController extends Controller
                             ? (json_decode($rawModules, true) ?? [])
                             : (array) ($rawModules ?? []);
 
-                        // Jeśli lokal ma jeszcze niewykorzystane dni (np. trial), doliczamy 30 dni do tej daty
-                        $remainingDays = (int) ($session->metadata->remaining_trial_days ?? 0);
-                        $newEndsAt = $remainingDays > 0
-                            ? now()->addDays($remainingDays + 30)
-                            : $this->calculateExtendedEndDate($tenant);
+                        // Jeśli strona podziękowania (success) już zsynchronizowała tę subskrypcję, nie dodajemy drugi raz +30 dni
+                        $alreadySynced = ($tenant->stripe_subscription_id === $session->subscription)
+                            && ($tenant->subscription_status === 'active')
+                            && !is_null($tenant->subscription_ends_at);
 
-                        $tenantData = [
-                            'subscription_status'    => 'active',
-                            'archived_at'            => null,
-                            'subscription_ends_at'   => $newEndsAt,
-                            'stripe_subscription_id' => $session->subscription,
-                        ];
+                        if (!$alreadySynced) {
+                            $remainingDays = (int) ($session->metadata->remaining_trial_days ?? 0);
+                            $newEndsAt = $remainingDays > 0
+                                ? now()->addDays($remainingDays + 30)
+                                : $this->calculateExtendedEndDate($tenant);
 
-                        if (!empty($decodedModules)) {
-                            $tenantData['enabled_features'] = array_values($decodedModules);
+                            $tenantData = [
+                                'subscription_status'    => 'active',
+                                'archived_at'            => null,
+                                'subscription_ends_at'   => $newEndsAt,
+                                'stripe_subscription_id' => $session->subscription,
+                            ];
+
+                            if (!empty($decodedModules)) {
+                                $tenantData['enabled_features'] = array_values($decodedModules);
+                            }
+
+                            $tenant->update($tenantData);
                         }
-
-                        $tenant->update($tenantData);
 
                         // Powiadomienie o zmianie/aktywacji pakietu modułów (A la Carte)
                         $contact = $this->getTenantContactData($tenant);
@@ -259,11 +388,17 @@ class CentralSubscriptionController extends Controller
                 $tenant = Tenant::on('mysql')->where('stripe_customer_id', $customerId)->first();
 
                 if ($tenant) {
-                    $tenant->update([
-                        'subscription_status'  => 'active',
-                        'archived_at'          => null,
-                        'subscription_ends_at' => $this->calculateExtendedEndDate($tenant),
-                    ]);
+                    $updateData = [
+                        'subscription_status' => 'active',
+                        'archived_at'         => null,
+                    ];
+
+                    // Przy kolejnej fakturze odnowieniowej (subscription_cycle) wydłużamy okres o 30 dni
+                    if (($invoice->billing_reason ?? null) === 'subscription_cycle' || is_null($tenant->subscription_ends_at)) {
+                        $updateData['subscription_ends_at'] = $this->calculateExtendedEndDate($tenant);
+                    }
+
+                    $tenant->update($updateData);
 
                     // Wygenerowanie faktury VAT PDF i wysyłka do właściciela lokalu
                     $contact = $this->getTenantContactData($tenant);

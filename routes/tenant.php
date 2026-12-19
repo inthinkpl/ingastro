@@ -264,7 +264,7 @@ Route::middleware([
             Route::post('/subscription/checkout', [CentralSubscriptionController::class, 'checkoutStripe'])
                 ->name('tenant.subscription.checkout');
 
-            Route::get('/subscription/success', [SubscriptionController::class, 'success'])
+            Route::get('/subscription/success', [CentralSubscriptionController::class, 'success'])
                 ->name('subscription.success');
 
             Route::post('/subscription/portal', [\App\Http\Controllers\Central\CentralStripeBillingController::class, 'portal'])

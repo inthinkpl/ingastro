@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue';
 import { Head, Link, router } from '@inertiajs/vue3';
 import {
     CheckCircle2, Calendar, CreditCard, PackageCheck,
@@ -14,6 +15,13 @@ const props = defineProps({
         type: String,
         default: 'Twój lokal'
     }
+});
+
+const formattedExpirationDate = computed(() => {
+    if (props.summary?.is_trial) {
+        return props.summary?.trial_ends_at || props.summary?.valid_until || '—';
+    }
+    return props.summary?.valid_until || '—';
 });
 
 const formatCurrency = (val) => {
@@ -93,7 +101,7 @@ const openStripePortal = () => {
                                 {{ summary.is_trial ? 'Koniec okresu próbnego' : 'Subskrypcja ważna do' }}
                             </div>
                             <div class="text-xl font-black font-mono text-slate-900">
-                                {{ summary.is_trial ? (summary.trial_ends_at || summary.valid_until || '—') : (summary.valid_until || '—') }}
+                                {{ formattedExpirationDate }}
                             </div>
                             <div class="text-[11px] text-slate-500">
                                 Automatyczne odnowienie miesięczne
