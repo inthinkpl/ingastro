@@ -47,6 +47,8 @@ const props = defineProps({
     availablePermissions: { type: Object, default: () => ({}) },
     rolePermissions: { type: Object, default: () => ({}) },
     authRole: { type: String, default: 'admin' },
+    onlinePaymentsEnabled: { type: Boolean, default: false },
+    payuWebhookUrl: { type: String, default: '' },
     
     subscription: { type: Object, default: () => null },
     allModules: { type: Array, default: () => [] },
@@ -634,12 +636,13 @@ const handleCheckoutModules = async () => {
 
                 <PaymentGatewaySettings 
                     v-if="activeTab === 'payments' && hasPermission('settings.payments')"
-                    :current-gateway="currentGateway"
+                    :online-payments-enabled="onlinePaymentsEnabled"
                     :payu-env="payuEnv"
                     :payu-pos-id="payuPosId"
                     :payu-client-id="payuClientId"
                     :payu-client-secret="payuClientSecret"
                     :payu-second-key="payuSecondKey"
+                    :payu-webhook-url="payuWebhookUrl"
                 />
 
                 <RolePermissionsMatrix 

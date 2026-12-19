@@ -95,16 +95,18 @@ class ShopController extends Controller
 
     private function hasOnlinePayment(): bool
     {
-        $gateway = SystemSetting::get('payment_gateway', 'simulation');
+        $onlineEnabled = filter_var(SystemSetting::get('online_payments_enabled', '0'), FILTER_VALIDATE_BOOLEAN);
+        if (!$onlineEnabled) {
+            return false;
+        }
+
+        $gateway = SystemSetting::get('payment_gateway', 'payu');
 
         if ($gateway === 'payu') {
             return !empty(SystemSetting::get('payu_pos_id'))
                 && !empty(SystemSetting::get('payu_client_id'))
-                && !empty(SystemSetting::get('payu_client_secret'));
-        }
-
-        if ($gateway === 'stripe') {
-            return !empty(SystemSetting::get('stripe_secret_key'));
+                && !empty(SystemSetting::get('payu_client_secret'))
+                && !empty(SystemSetting::get('payu_second_key'));
         }
 
         return false;

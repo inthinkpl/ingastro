@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers;
 
 use App\Actions\CreateOrderAction;
@@ -15,6 +17,7 @@ use App\Services\LoyaltyService;
 use App\Services\Payment\PaymentFactory;
 use App\Services\PyszneMenuService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 
@@ -97,7 +100,7 @@ class OrderController extends Controller
         $mode = SystemSetting::get('fiscal_mode', 'manual');
 
         if ($mode === 'disabled') {
-            return redirect()->back()->with('error', 'Moduł fiskalizacji jest wyłączony w ustawieniach lokalu.');
+            return redirect()->back()->with('error', 'Moduł fiskalizacji jest wyłączone w ustawieniach lokalu.');
         }
 
         if ($mode === 'local_bridge' && ($validated['action'] ?? 'confirm') === 'prepare_bridge') {
@@ -246,11 +249,25 @@ class OrderController extends Controller
             ]);
         }
 
+        $onlineMethods = ['online', 'blik', 'payu'];
+        $requestedPaymentMethod = $request->input('payment_method');
+        $isOnlinePayment = !$isPosOrder && in_array($requestedPaymentMethod, $onlineMethods, true);
+
+        if ($isOnlinePayment) {
+            $onlineEnabled = filter_var(SystemSetting::get('online_payments_enabled', '0'), FILTER_VALIDATE_BOOLEAN);
+
+            if (!$onlineEnabled) {
+                return back()->withErrors([
+                    'payment_method' => 'Płatności online są obecnie wyłączone w tym lokalu. Wybierz płatność przy odbiorze.'
+                ]);
+            }
+
+            $validated['payment_method'] = 'payu';
+        }
+
         $order = $createOrderAction->execute($validated);
 
-        $onlineMethods = ['online', 'blik', 'payu'];
-
-        if (!in_array($request->input('payment_method'), $onlineMethods, true)) {
+        if (!$isOnlinePayment) {
             if (class_exists('\App\Events\OrderPlaced')) {
                 broadcast(new OrderPlaced($order))->toOthers();
             }
@@ -269,15 +286,28 @@ class OrderController extends Controller
                 ->with('success', "Zamówienie #{$order->id} zostało wysłane na kuchnię (KDS).");
         }
 
-        if (in_array($request->input('payment_method'), $onlineMethods, true)) {
-            $gateway = PaymentFactory::make($request->input('payment_method'));
-            $redirectUrl = $gateway->purchase($order);
+        // Przekierowanie klienta do bramki płatności PayU
+        if ($isOnlinePayment) {
+            try {
+                if ($order->payment_method !== 'payu') {
+                    $order->update(['payment_method' => 'payu']);
+                }
 
-            if (str_starts_with($redirectUrl, 'http') && !str_contains($redirectUrl, request()->getHost())) {
-                return Inertia::location($redirectUrl);
+                $gateway = PaymentFactory::make('payu');
+                $redirectUrl = $gateway->purchase($order);
+
+                if (str_starts_with($redirectUrl, 'http') && !str_contains($redirectUrl, request()->getHost())) {
+                    return Inertia::location($redirectUrl);
+                }
+
+                return redirect($redirectUrl);
+            } catch (\Throwable $e) {
+                Log::error("Błąd inicjalizacji płatności PayU dla zamówienia #{$order->id}: " . $e->getMessage());
+
+                return back()->withErrors([
+                    'payment_method' => 'Nie udało się połączyć z bramką płatności PayU. Spróbuj ponownie za chwilę lub wybierz płatność przy odbiorze.'
+                ]);
             }
-
-            return redirect($redirectUrl);
         }
 
         return redirect()->route('order.status', ['token' => $order->tracking_token]);
@@ -327,7 +357,7 @@ class OrderController extends Controller
             try {
                 $loyaltyService->addPointsForOrder($order);
             } catch (\Exception $e) {
-                \Illuminate\Support\Facades\Log::error("Błąd naliczania punktów lojalnościowych dla zamówienia #{$order->id}: " . $e->getMessage());
+                Log::error("Błąd naliczania punktów lojalnościowych dla zamówienia #{$order->id}: " . $e->getMessage());
             }
         }
 

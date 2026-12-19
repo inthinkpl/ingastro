@@ -128,11 +128,11 @@ const addUpsellItem = (product) => {
     });
 };
 
-// Formularz zamówienia
+// Formularz zamówienia (domyślnie PayU gdy płatności online są włączone)
 const form = useForm({
     type: 'dostawa',
     table_number: null,
-    payment_method: props.hasOnlinePayment ? 'blik' : 'gotówka',
+    payment_method: props.hasOnlinePayment ? 'payu' : 'gotówka',
     location_id: props.selectedLocation?.id || null,
     phone: '',
     delivery_address: '',
@@ -150,6 +150,8 @@ watch(() => props.selectedLocation, (loc) => {
 watch(() => props.hasOnlinePayment, (enabled) => {
     if (!enabled) {
         form.payment_method = 'gotówka';
+    } else if (form.payment_method === 'gotówka') {
+        form.payment_method = 'payu';
     }
 });
 
@@ -336,7 +338,7 @@ const checkout = () => {
                 form.type = 'lokal';
                 form.table_number = detectedTableNumber.value;
             }
-            form.payment_method = props.hasOnlinePayment ? 'blik' : 'gotówka';
+            form.payment_method = props.hasOnlinePayment ? 'payu' : 'gotówka';
             appliedDiscount.value = null;
             discountCodeInput.value = '';
             loyaltyDiscountAmount.value = 0;
@@ -344,6 +346,9 @@ const checkout = () => {
             autoDiscount.value = 0;
             freeItemsFromPromo.value = [];
             currentStep.value = 1;
+        },
+        onError: () => {
+            currentStep.value = 3;
         }
     });
 };

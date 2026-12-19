@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Services\Payment\drivers;
 
 use App\Models\Order;
@@ -7,6 +9,7 @@ use App\Models\SystemSetting;
 use App\Services\Payment\PaymentGatewayInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 
@@ -20,13 +23,11 @@ class PayUDriver implements PaymentGatewayInterface
 
     public function __construct()
     {
-        // Pobieramy klucze konfiguracyjne z tabeli ustawień systemowych lokalu
-        $this->posId        = (string) SystemSetting::get('payu_pos_id', '');
-        $this->clientId     = (string) SystemSetting::get('payu_client_id', '');
-        $this->clientSecret = (string) SystemSetting::get('payu_client_secret', '');
-        $this->secondKey    = (string) SystemSetting::get('payu_second_key', '');
+        $this->posId        = trim((string) SystemSetting::get('payu_pos_id', ''));
+        $this->clientId     = trim((string) SystemSetting::get('payu_client_id', ''));
+        $this->clientSecret = trim((string) SystemSetting::get('payu_client_secret', ''));
+        $this->secondKey    = trim((string) SystemSetting::get('payu_second_key', ''));
 
-        // Dynamiczne przełączanie między środowiskiem testowym (Sandbox) a produkcją
         $env = SystemSetting::get('payu_env', 'sandbox');
         $this->baseUrl = $env === 'production'
             ? 'https://secure.payu.com'
@@ -38,38 +39,63 @@ class PayUDriver implements PaymentGatewayInterface
      */
     public function purchase(Order $order): string
     {
+        if ($this->posId === '' || $this->clientId === '' || $this->clientSecret === '' || $this->secondKey === '') {
+            throw new \Exception('Niekompletna konfiguracja bramki PayU w ustawieniach lokalu.');
+        }
+
         try {
-            // 1. Autoryzacja i pobranie tokena Access Token z PayU
             $accessToken = $this->getAccessToken();
 
-            // 2. Przygotowanie danych zamówienia (PayU wymaga kwot w groszach)
-            $amountInGrosze = (int) round($order->total_price * 100);
-            $restaurantName = SystemSetting::get('restaurant_name', 'restauracji');
+            $amountInGrosze = (int) round(((float) $order->total_price) * 100);
+            if ($amountInGrosze < 100) {
+                throw new \Exception('Minimalna kwota płatności PayU to 1,00 PLN.');
+            }
+
+            $restaurantName = SystemSetting::get('restaurant_name', 'Restauracja');
+
+            $continueUrl = !empty($order->tracking_token)
+                ? route('order.status', ['token' => $order->tracking_token])
+                : route('shop.index');
+
+            // Dane kupującego (wymagane przez PayU dla BLIK / kart / portfeli)
+            $fullName = trim((string) ($order->customer_name ?? 'Klient'));
+            $nameParts = preg_split('/\s+/', $fullName, 2);
+            $firstName = $nameParts[0] ?: 'Klient';
+            $lastName  = $nameParts[1] ?? 'Online';
+
+            $buyer = [
+                'email'     => filter_var($order->customer_email, FILTER_VALIDATE_EMAIL)
+                    ? $order->customer_email
+                    : 'zamowienia@' . (request()->getHost() ?: 'ingastro.pl'),
+                'phone'     => preg_replace('/[^0-9+]/', '', (string) ($order->customer_phone ?? '')),
+                'firstName' => mb_substr($firstName, 0, 60),
+                'lastName'  => mb_substr($lastName, 0, 60),
+                'language'  => 'pl',
+            ];
 
             $payload = [
                 'notifyUrl'     => route('payment.payu.webhook'),
-                'continueUrl'   => route('shop.index'),
-                'customerIp'    => request()->ip() ?? '127.0.0.1',
+                'continueUrl'   => $continueUrl,
+                'customerIp'    => request()->ip() ?: '127.0.0.1',
                 'merchantPosId' => $this->posId,
                 'description'   => "Zamówienie #{$order->id} - {$restaurantName}",
                 'currencyCode'  => 'PLN',
                 'totalAmount'   => $amountInGrosze,
                 'extOrderId'    => (string) $order->id,
+                'buyer'         => $buyer,
                 'products'      => [
                     [
-                        'name'      => "Pozycje z zamówienia #{$order->id}",
+                        'name'      => "Zamówienie #{$order->id} ({$restaurantName})",
                         'unitPrice' => $amountInGrosze,
                         'quantity'  => 1,
                     ],
                 ],
             ];
 
-            // 3. Wysłanie zapytania POST tworzącego zamówienie w PayU
             $response = Http::withToken($accessToken)
                 ->withOptions(['allow_redirects' => false])
                 ->post("{$this->baseUrl}/api/v2_1/orders", $payload);
 
-            // PayU przy sukcesie zwraca kod 302 i obiekt JSON z redirectUri
             if ($response->status() === 302 || $response->successful()) {
                 $responseData = $response->json();
 
@@ -77,7 +103,6 @@ class PayUDriver implements PaymentGatewayInterface
                     throw new \Exception('Brak adresu redirectUri w odpowiedzi PayU: ' . $response->body());
                 }
 
-                // Zapisujemy oficjalny identyfikator transakcji PayU w bazie danych
                 $order->update([
                     'transaction_id' => $responseData['orderId'] ?? null,
                 ]);
@@ -93,74 +118,110 @@ class PayUDriver implements PaymentGatewayInterface
     }
 
     /**
-     * Punkt końcowy HTTP dla powiadomień PayU (zwraca 200 OK po poprawnym przetworzeniu).
+     * Punkt końcowy HTTP dla powiadomień PayU.
+     * Zwraca 200 OK dla każdego poprawnie podpisanego powiadomienia.
      */
     public function webhook(Request $request): JsonResponse
     {
         $verified = $this->verify($request);
 
         return response()->json(
-            ['status' => $verified ? 'OK' : 'IGNORED'],
+            ['status' => $verified ? 'OK' : 'INVALID_SIGNATURE'],
             $verified ? 200 : 400
         );
     }
 
     /**
-     * Weryfikuje asynchroniczny webhook (powiadomienie) przysłany przez serwer PayU.
+     * Weryfikuje podpis MD5 i aktualizuje stan zamówienia w bazie tenanta.
      */
     public function verify(Request $request): bool
     {
-        // 1. Walidacja podpisu cyfrowego (OpenPayU-Signature)
         $signatureHeader = $request->header('OpenPayU-Signature');
         if (!$signatureHeader) {
-            Log::warning('PayU Webhook: Brak nagłówka podpisu cyfrowego.');
+            Log::warning('PayU Webhook: Brak nagłówka OpenPayU-Signature.');
             return false;
         }
 
-        // Wyciągamy sygnaturę MD5 z nagłówka (np. signature=123456...;algorithm=MD5)
         parse_str(str_replace(';', '&', $signatureHeader), $signatureArgs);
         $payuSignature = (string) ($signatureArgs['signature'] ?? '');
 
-        // Obliczamy własną sygnaturę na podstawie surowego body i klucza SecondKey z bazy danych
         $expectedSignature = md5($request->getContent() . $this->secondKey);
 
         if ($payuSignature === '' || !hash_equals($expectedSignature, $payuSignature)) {
-            Log::critical('ALERT: Próba sfałszowania płatności PayU! Sygnatury się nie zgadzają.');
+            Log::critical('ALERT: Nieprawidłowy podpis cyfrowy webhooka PayU!', [
+                'tenant_id' => function_exists('tenant') ? tenant('id') : null,
+            ]);
             return false;
         }
 
-        // 2. Przetwarzanie statusu transakcji
         $notification = $request->all();
-        if (isset($notification['order'])) {
-            $extOrderId = $notification['order']['extOrderId'] ?? null;
-            $payuStatus = $notification['order']['status'] ?? null;
+        if (!isset($notification['order'])) {
+            return true;
+        }
 
-            $order = $extOrderId ? Order::find($extOrderId) : null;
-            if ($order && $payuStatus === 'COMPLETED') {
-                if ($order->payment_status !== 'opłacone') {
-                    // Księgujemy wpłatę w bazie danych
-                    $order->update([
-                        'payment_status' => 'opłacone',
-                    ]);
+        $extOrderId = $notification['order']['extOrderId'] ?? null;
+        $payuStatus = $notification['order']['status'] ?? null;
+        $payuOrderId = $notification['order']['orderId'] ?? null;
 
-                    // Budzimy monitor kucharza (KDS) przez WebSocket
-                    event(new \App\Events\OrderCreatedEvent($order));
+        $order = $extOrderId ? Order::find($extOrderId) : null;
+        if (!$order) {
+            Log::warning("PayU Webhook: Nie znaleziono zamówienia extOrderId={$extOrderId}");
+            return true;
+        }
 
-                    Log::info("PayU: Zamówienie #{$order->id} zostało pomyślnie opłacone online.");
+        if ($payuStatus === 'COMPLETED') {
+            if ($order->payment_status !== 'opłacone') {
+                $updateData = [
+                    'payment_status' => 'opłacone',
+                    'transaction_id' => $payuOrderId ?: $order->transaction_id,
+                ];
+
+                // Jeśli zamówienie czekało na opłacenie przed wejściem na kuchnię, przełączamy na 'nowe'
+                if (in_array($order->status, ['oczekujące', 'oczekujące_na_płatność', 'pending_payment'], true)) {
+                    $updateData['status'] = 'nowe';
                 }
 
-                return true;
+                $order->update($updateData);
+
+                // Powiadomienie KDS / POS i kolejki realizacji
+                if (class_exists(\App\Events\OrderCreatedEvent::class)) {
+                    event(new \App\Events\OrderCreatedEvent($order));
+                }
+                if (class_exists(\App\Events\OrderPlaced::class)) {
+                    broadcast(new \App\Events\OrderPlaced($order))->toOthers();
+                }
+                if (class_exists(\App\Jobs\ProcessOrderJob::class)) {
+                    \App\Jobs\ProcessOrderJob::dispatch($order);
+                }
+                if (class_exists(\App\Jobs\PrintKitchenTicketJob::class)) {
+                    \App\Jobs\PrintKitchenTicketJob::dispatch($order);
+                }
+
+                Log::info("PayU: Zamówienie #{$order->id} zostało pomyślnie opłacone online.");
+            }
+        } elseif ($payuStatus === 'CANCELED') {
+            if ($order->payment_status !== 'opłacone') {
+                $order->update([
+                    'payment_status' => 'anulowane',
+                ]);
+                Log::info("PayU: Płatność dla zamówienia #{$order->id} została anulowana przez klienta lub wygasła.");
             }
         }
 
-        return false;
+        return true;
     }
 
     /**
-     * Pobiera tymczasowy token dostępowy OAuth2 z serwerów PayU.
+     * Pobiera i buforuje tymczasowy token dostępowy OAuth2 z serwerów PayU.
      */
     protected function getAccessToken(): string
     {
+        $cacheKey = 'payu_oauth_token_' . md5($this->baseUrl . '|' . $this->clientId);
+
+        if (Cache::has($cacheKey)) {
+            return (string) Cache::get($cacheKey);
+        }
+
         $response = Http::asForm()->post("{$this->baseUrl}/pl/standard/oauth/authorize", [
             'grant_type'    => 'client_credentials',
             'client_id'     => $this->clientId,
@@ -168,7 +229,13 @@ class PayUDriver implements PaymentGatewayInterface
         ]);
 
         if ($response->successful() && !empty($response->json()['access_token'])) {
-            return $response->json()['access_token'];
+            $data = $response->json();
+            $token = (string) $data['access_token'];
+            $ttl = max(60, ((int) ($data['expires_in'] ?? 3600)) - 120);
+
+            Cache::put($cacheKey, $token, now()->addSeconds($ttl));
+
+            return $token;
         }
 
         throw new \Exception('Nie udało się pobrać tokenu autoryzacji OAuth z PayU: ' . $response->body());

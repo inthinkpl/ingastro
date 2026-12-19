@@ -17,6 +17,8 @@ use App\Services\LoyaltyService;
 use App\Services\SmsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Inertia\Inertia;
 
 class SettingsController extends Controller
@@ -143,12 +145,15 @@ class SettingsController extends Controller
             'upsellEnabled'         => filter_var(SystemSetting::get('upsell_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
             'halfHalfEnabled'       => filter_var(SystemSetting::get('half_half_enabled', '1'), FILTER_VALIDATE_BOOLEAN),
 
-            'currentGateway'        => SystemSetting::get('payment_gateway', 'simulation'),
+            'onlinePaymentsEnabled' => filter_var(SystemSetting::get('online_payments_enabled', '0'), FILTER_VALIDATE_BOOLEAN),
+            'currentGateway'        => SystemSetting::get('payment_gateway', 'payu'),
             'payuEnv'               => SystemSetting::get('payu_env', 'sandbox'),
             'payuPosId'             => SystemSetting::get('payu_pos_id', ''),
             'payuClientId'          => SystemSetting::get('payu_client_id', ''),
             'payuClientSecret'      => SystemSetting::get('payu_client_secret', ''),
             'payuSecondKey'         => SystemSetting::get('payu_second_key', ''),
+            'payuWebhookUrl'        => route('payment.payu.webhook'),
+
             'discountCodes'         => DiscountCode::latest()->get(),
             'notificationSettings'  => NotificationSetting::all(),
             'availablePermissions'  => RolePermissionController::getAvailablePermissions(),
@@ -159,13 +164,9 @@ class SettingsController extends Controller
             'allModules'            => $allModules,
             'pyszneIntegration'     => $pyszneIntegration,
 
-            // 🌐 Własne domeny i statusy DNS / SSL lokalu (Etap 14)
             'customDomains'         => CustomDomainController::getSettingsPayload(),
-
-            // 🖼️ Dane Mini-CMS strony www lokalu
             'cmsSettings'           => $this->getCmsSettings(),
 
-            // 🧾 Ustawienia fiskalizacji i paragonów
             'fiscalSettings'        => [
                 'fiscal_mode'             => SystemSetting::get('fiscal_mode', 'manual'),
                 'fiscal_bridge_url'       => SystemSetting::get('fiscal_bridge_url') ?: 'http://localhost:9100/print',
@@ -173,7 +174,6 @@ class SettingsController extends Controller
                 'fiscal_virtual_api_key'  => SystemSetting::get('fiscal_virtual_api_key', ''),
             ],
 
-            // 📱 Ustawienia bramki SMS (Program Lojalnościowy OTP)
             'smsSettings'           => [
                 'sms_driver'      => SystemSetting::get('sms_driver', 'log'),
                 'sms_api_token'   => SystemSetting::get('sms_api_token', ''),
@@ -184,7 +184,7 @@ class SettingsController extends Controller
     }
 
     /**
-     * Zapisuje lub aktualizuje konfigurację w bazie danych.
+     * Zapisuje ogólne parametry lokalu i e-commerce.
      */
     public function save(Request $request)
     {
@@ -193,8 +193,6 @@ class SettingsController extends Controller
             'restaurant_phone'         => 'nullable|string|max:50',
             'restaurant_address'       => 'nullable|string|max:500',
             'restaurant_nip'           => 'nullable|string|max:20',
-            'payment_gateway'          => 'nullable|string|in:simulation,payu,stripe',
-            'payu_env'                 => 'nullable|string|in:sandbox,production',
             'min_order_amount'         => 'required|numeric|min:0',
             'packaging_fee_enabled'    => 'required|boolean',
             'packaging_fee_amount'     => 'required|numeric|min:0|max:9999.99',
@@ -203,10 +201,6 @@ class SettingsController extends Controller
             'free_delivery_min_amount' => 'required|numeric|min:0',
             'upsell_enabled'           => 'required|boolean',
             'half_half_enabled'        => 'nullable|boolean',
-            'payu_pos_id'              => 'nullable|required_if:payment_gateway,payu|string|max:100',
-            'payu_client_id'           => 'nullable|required_if:payment_gateway,payu|string|max:100',
-            'payu_client_secret'       => 'nullable|required_if:payment_gateway,payu|string|max:255',
-            'payu_second_key'         => 'nullable|required_if:payment_gateway,payu|string|max:255',
         ]);
 
         $booleanKeys = [
@@ -229,8 +223,77 @@ class SettingsController extends Controller
     }
 
     /**
-     * Zapisuje ustawienia fiskalizacji i drukarki paragonów.
+     * Dedykowany zapis konfiguracji bramki płatności PayU dla tenanta.
      */
+    public function updatePayment(Request $request)
+    {
+        $validated = $request->validate([
+            'online_payments_enabled' => 'required|boolean',
+            'payu_env'                => 'required|in:sandbox,production',
+            'payu_pos_id'             => 'nullable|required_if:online_payments_enabled,true|string|max:100',
+            'payu_client_id'          => 'nullable|required_if:online_payments_enabled,true|string|max:100',
+            'payu_client_secret'      => 'nullable|required_if:online_payments_enabled,true|string|max:255',
+            'payu_second_key'         => 'nullable|required_if:online_payments_enabled,true|string|max:255',
+        ], [
+            'payu_pos_id.required_if'        => 'Podaj Merchant POS ID, aby włączyć płatności PayU.',
+            'payu_client_id.required_if'     => 'Podaj OAuth Client ID, aby włączyć płatności PayU.',
+            'payu_client_secret.required_if' => 'Podaj OAuth Client Secret, aby włączyć płatności PayU.',
+            'payu_second_key.required_if'    => 'Podaj Second Key (MD5), aby włączyć płatności PayU.',
+        ]);
+
+        $enabled = filter_var($validated['online_payments_enabled'], FILTER_VALIDATE_BOOLEAN);
+
+        SystemSetting::set('online_payments_enabled', $enabled ? '1' : '0');
+        SystemSetting::set('payment_gateway', 'payu');
+        SystemSetting::set('payu_env', $validated['payu_env']);
+        SystemSetting::set('payu_pos_id', trim((string) ($validated['payu_pos_id'] ?? '')));
+        SystemSetting::set('payu_client_id', trim((string) ($validated['payu_client_id'] ?? '')));
+        SystemSetting::set('payu_client_secret', trim((string) ($validated['payu_client_secret'] ?? '')));
+        SystemSetting::set('payu_second_key', trim((string) ($validated['payu_second_key'] ?? '')));
+
+        // Czyścimy ewentualny bufor starego tokena OAuth po zmianie kluczy
+        Cache::forget('payu_oauth_token_' . md5('https://secure.payu.com|' . trim((string) ($validated['payu_client_id'] ?? ''))));
+        Cache::forget('payu_oauth_token_' . md5('https://secure.snd.payu.com|' . trim((string) ($validated['payu_client_id'] ?? ''))));
+
+        return redirect()->back()->with('success', $enabled
+            ? 'Płatności online PayU zostały zapisane i aktywowane w sklepie.'
+            : 'Ustawienia PayU zapisane. Płatności online w sklepie są obecnie wyłączone.');
+    }
+
+    /**
+     * Testuje poprawność danych dostępowych OAuth2 PayU na żywo.
+     */
+    public function testPayu(Request $request)
+    {
+        $validated = $request->validate([
+            'payu_env'           => 'required|in:sandbox,production',
+            'payu_client_id'     => 'required|string|max:100',
+            'payu_client_secret' => 'required|string|max:255',
+        ]);
+
+        $baseUrl = $validated['payu_env'] === 'production'
+            ? 'https://secure.payu.com'
+            : 'https://secure.snd.payu.com';
+
+        try {
+            $response = Http::asForm()->timeout(10)->post("{$baseUrl}/pl/standard/oauth/authorize", [
+                'grant_type'    => 'client_credentials',
+                'client_id'     => trim($validated['payu_client_id']),
+                'client_secret' => trim($validated['payu_client_secret']),
+            ]);
+
+            if ($response->successful() && !empty($response->json()['access_token'])) {
+                $envLabel = $validated['payu_env'] === 'production' ? 'Produkcyjnym (Live)' : 'Testowym (Sandbox)';
+                return redirect()->back()->with('success', "Połączenie z PayU w środowisku {$envLabel} działa poprawnie! Token OAuth2 został przyznany.");
+            }
+
+            $errorDesc = $response->json()['error_description'] ?? $response->body();
+            return redirect()->back()->with('error', 'PayU odrzuciło autoryzację: ' . $errorDesc);
+        } catch (\Throwable $e) {
+            return redirect()->back()->with('error', 'Błąd połączenia z serwerem PayU: ' . $e->getMessage());
+        }
+    }
+
     public function updateFiscal(Request $request)
     {
         $validated = $request->validate([
@@ -247,9 +310,6 @@ class SettingsController extends Controller
         return redirect()->back()->with('success', 'Konfiguracja fiskalizacji i paragonów została zapisana.');
     }
 
-    /**
-     * Zapisuje konfigurację bramki SMS dla programu lojalnościowego.
-     */
     public function updateSms(Request $request)
     {
         $validated = $request->validate([
@@ -266,9 +326,6 @@ class SettingsController extends Controller
         return redirect()->back()->with('success', 'Konfiguracja bramki SMS została zapisana.');
     }
 
-    /**
-     * Wysyła testową wiadomość SMS na wskazany numer telefonu.
-     */
     public function testSms(Request $request, SmsService $smsService, LoyaltyService $loyaltyService)
     {
         $validated = $request->validate([
@@ -286,9 +343,6 @@ class SettingsController extends Controller
         }
     }
 
-    /**
-     * Zapisuje zaktualizowane szablony powiadomień Web Push.
-     */
     public function updateNotifications(Request $request)
     {
         $validated = $request->validate([

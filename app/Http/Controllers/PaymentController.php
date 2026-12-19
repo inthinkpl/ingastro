@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace App\Http\Controllers;
 
 use App\Models\Order;
@@ -20,6 +22,14 @@ class PaymentController extends Controller
             ], 422);
         }
 
+        if ($order->payment_status === 'opłacone') {
+            return response()->json([
+                'redirect_url' => !empty($order->tracking_token)
+                    ? route('order.status', ['token' => $order->tracking_token])
+                    : route('shop.index'),
+            ]);
+        }
+
         try {
             $gateway = PaymentFactory::make($order->payment_method);
             $redirectUrl = $gateway->purchase($order);
@@ -31,17 +41,11 @@ class PaymentController extends Controller
         }
     }
 
-    /**
-     * Symulacja płatności jest wyłączona na produkcji.
-     */
     public function simulationView(Order $order)
     {
         abort(404, 'Moduł symulacji płatności jest wyłączony.');
     }
 
-    /**
-     * Symulacja płatności jest wyłączona na produkcji.
-     */
     public function simulationConfirm(Order $order)
     {
         abort(404, 'Moduł symulacji płatności jest wyłączony.');
@@ -49,43 +53,7 @@ class PaymentController extends Controller
 
     public function webhook(Request $request)
     {
-        Log::info('Odebrano webhook płatności online:', $request->all());
-
-        $orderId = $request->input('orderId') ?? $request->input('extOrderId');
-        $order = Order::find($orderId);
-
-        if (!$order) {
-            return response()->json(['error' => 'Zamówienie nie istnieje'], 404);
-        }
-
-        $status = $request->input('status');
-
-        if ($status === 'COMPLETED' || $request->input('payment_status') === 'SUCCESS') {
-            if ($order->payment_status !== 'opłacone') {
-                $this->activatePaidOrder($order);
-            }
-        }
-
-        return response()->json(['status' => 'ok']);
-    }
-
-    private function activatePaidOrder(Order $order): void
-    {
-        $order->update([
-            'payment_status' => 'opłacone',
-            'status'         => 'nowe'
-        ]);
-
-        if (class_exists('\App\Events\OrderPlaced')) {
-            broadcast(new \App\Events\OrderPlaced($order))->toOthers();
-        }
-
-        if (class_exists('\App\Jobs\ProcessOrderJob')) {
-            \App\Jobs\ProcessOrderJob::dispatch($order);
-        }
-
-        if (class_exists('\App\Jobs\PrintKitchenTicketJob')) {
-            \App\Jobs\PrintKitchenTicketJob::dispatch($order);
-        }
+        // Przekierowujemy obsługę PayU do zweryfikowanego kryptograficznie PayUDrivera
+        return app(\App\Services\Payment\drivers\PayUDriver::class)->webhook($request);
     }
 }

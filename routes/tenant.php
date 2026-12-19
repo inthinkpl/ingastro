@@ -352,6 +352,12 @@ Route::middleware([
                 Route::post('/permissions', [UserController::class, 'updatePermissions'])->name('permissions.update');
             });
 
+            // 💳 Konfiguracja Bramki Płatności PayU
+            Route::middleware('permission:settings.payments')->group(function () {
+                Route::post('/settings/payment', [SettingsController::class, 'updatePayment'])->name('settings.payment');
+                Route::post('/settings/payment/test', [SettingsController::class, 'testPayu'])->name('settings.payment.test');
+            });
+
             // 🔗 Integracja Pyszne.pl
             Route::middleware('permission:integrations.manage')->group(function () {
                 Route::get('/integrations/pyszne', [PyszneIntegrationController::class, 'index'])->name('integrations.pyszne');

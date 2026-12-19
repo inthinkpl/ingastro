@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import {
-    Gift, Loader2, ShieldCheck, Coins, ArrowLeft, Send, Banknote
+    Gift, Loader2, ShieldCheck, Coins, ArrowLeft, Send, Banknote, CreditCard, AlertCircle
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -33,6 +33,7 @@ defineEmits([
 const isLight = computed(() => props.themeMode === 'light');
 const isTableOrder = computed(() => props.form.type === 'lokal');
 const totalDue = computed(() => props.cartTotal + props.packagingFee);
+const isOnlineSelected = computed(() => ['payu', 'blik', 'online'].includes(props.form.payment_method));
 </script>
 
 <template>
@@ -42,34 +43,41 @@ const totalDue = computed(() => props.cartTotal + props.packagingFee);
                 Forma płatności:
             </label>
 
-            <!-- WARIANT A: PŁATNOŚCI ONLINE SKONFIGUROWANE -->
-            <div v-if="hasOnlinePayment" class="grid grid-cols-3 gap-1.5">
-                <button
-                    type="button"
-                    @click="form.payment_method = 'blik'"
-                    :class="form.payment_method === 'blik'
-                        ? (isLight ? 'bg-amber-50 text-amber-700 border-amber-500 font-bold' : 'bg-amber-500/20 text-amber-400 border-amber-500 font-bold')
-                        : (isLight ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-[#0B0F19] text-slate-400 border-slate-800')"
-                    class="py-2 rounded-xl text-[10px] border text-center cursor-pointer transition"
-                >BLIK</button>
-
+            <!-- WARIANT A: PŁATNOŚCI ONLINE PAYU AKTYWNE -->
+            <div v-if="hasOnlinePayment" class="grid grid-cols-2 gap-2">
                 <button
                     type="button"
                     @click="form.payment_method = 'payu'"
-                    :class="form.payment_method === 'payu'
-                        ? (isLight ? 'bg-emerald-50 text-emerald-700 border-emerald-500 font-bold' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500 font-bold')
-                        : (isLight ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-[#0B0F19] text-slate-400 border-slate-800')"
-                    class="py-2 rounded-xl text-[10px] border text-center cursor-pointer transition"
-                >Online / Karta</button>
+                    :class="isOnlineSelected
+                        ? (isLight ? 'bg-emerald-50 text-emerald-800 border-emerald-500 font-bold shadow-sm' : 'bg-emerald-500/20 text-emerald-400 border-emerald-500 font-bold')
+                        : (isLight ? 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300' : 'bg-[#0B0F19] text-slate-400 border-slate-800 hover:border-slate-700')"
+                    class="p-2.5 rounded-xl border text-left cursor-pointer transition flex flex-col justify-between"
+                >
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] uppercase tracking-wide">PayU Online</span>
+                        <CreditCard class="w-3.5 h-3.5 text-emerald-500" />
+                    </div>
+                    <span class="text-[9px] opacity-80 mt-0.5">BLIK, Szybki przelew, Karta</span>
+                </button>
 
                 <button
                     type="button"
                     @click="form.payment_method = 'gotówka'"
                     :class="form.payment_method === 'gotówka'
-                        ? (isLight ? 'bg-blue-50 text-blue-700 border-blue-500 font-bold' : 'bg-blue-500/20 text-blue-400 border-blue-500 font-bold')
-                        : (isLight ? 'bg-slate-50 text-slate-600 border-slate-200' : 'bg-[#0B0F19] text-slate-400 border-slate-800')"
-                    class="py-2 rounded-xl text-[10px] border text-center cursor-pointer transition"
-                >{{ isTableOrder ? 'U kelnera / Bar' : 'Przy odbiorze' }}</button>
+                        ? (isLight ? 'bg-blue-50 text-blue-800 border-blue-500 font-bold shadow-sm' : 'bg-blue-500/20 text-blue-400 border-blue-500 font-bold')
+                        : (isLight ? 'bg-slate-50 text-slate-600 border-slate-200 hover:border-slate-300' : 'bg-[#0B0F19] text-slate-400 border-slate-800 hover:border-slate-700')"
+                    class="p-2.5 rounded-xl border text-left cursor-pointer transition flex flex-col justify-between"
+                >
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] uppercase tracking-wide">
+                            {{ isTableOrder ? 'Na miejscu' : 'Przy odbiorze' }}
+                        </span>
+                        <Banknote class="w-3.5 h-3.5 text-blue-500" />
+                    </div>
+                    <span class="text-[9px] opacity-80 mt-0.5">
+                        {{ isTableOrder ? 'U kelnera lub przy barze' : 'Gotówka lub karta u kuriera' }}
+                    </span>
+                </button>
             </div>
 
             <!-- WARIANT B: BRAK PŁATNOŚCI ONLINE -> PŁATNOŚĆ NA MIEJSCU / PRZY ODBIORZE -->
@@ -97,6 +105,15 @@ const totalDue = computed(() => props.cartTotal + props.packagingFee);
                     </div>
                 </div>
             </div>
+        </div>
+
+        <!-- KOMUNIKAT BŁĘDU BRAMKI PŁATNOŚCI -->
+        <div
+            v-if="form.errors?.payment_method"
+            class="bg-red-500/15 border border-red-500/40 text-red-600 dark:text-red-400 rounded-xl p-3 text-xs font-semibold flex items-start space-x-2"
+        >
+            <AlertCircle class="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{{ form.errors.payment_method }}</span>
         </div>
 
         <!-- PROGRAM LOJALNOŚCIOWY -->
@@ -282,7 +299,11 @@ const totalDue = computed(() => props.cartTotal + props.packagingFee);
                 class="w-2/3 bg-red-600 hover:bg-red-700 text-white font-bold py-3.5 rounded-xl text-xs uppercase cursor-pointer flex items-center justify-center space-x-2 shadow-lg transition"
             >
                 <Send class="w-4 h-4" />
-                <span>{{ form.processing ? 'Wysyłanie...' : 'Wyślij zamówienie' }}</span>
+                <span>
+                    {{ form.processing
+                        ? (isOnlineSelected ? 'Przekierowanie do PayU...' : 'Wysyłanie...')
+                        : (isOnlineSelected ? 'Zamawiam i płacę' : 'Wyślij zamówienie') }}
+                </span>
             </button>
         </div>
     </div>
