@@ -638,7 +638,7 @@ class CentralAdminController extends Controller
                     'last_payment_error'   => $t->last_payment_error,
                 ])->values(),
 
-
+            'analytics' => app(\App\Services\SaasAnalyticsService::class)->getMetrics(12),
             'industryTemplates' => \App\Services\TenantIndustryTemplateService::getTemplatesCatalog(),
             'currentAdminRole' => $currentAdmin?->role ?? 'support',
             'teamMembers'      => $teamMembers,

@@ -1,12 +1,12 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import { Head, usePage, useForm } from '@inertiajs/vue3';
 import axios from 'axios';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import { 
     MapPin, Ticket, Bell, CreditCard, ShieldCheck, Sparkles, 
     ShoppingCart, Pizza, ChefHat, Truck, PackageCheck, Gift, Clock, Calculator,
-    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info, Receipt, MessageSquare, Globe
+    Share2, Building2, Loader2, FileText, Check, ArrowUpRight, Palette, QrCode, Info, Receipt, MessageSquare, Globe, Utensils
 } from 'lucide-vue-next';
 
 // Komponenty cząstkowe
@@ -19,6 +19,7 @@ import PushNotificationsSettings from './Partials/PushNotificationsSettings.vue'
 import SmsGatewaySettings from './Partials/SmsGatewaySettings.vue';
 import PaymentGatewaySettings from './Partials/PaymentGatewaySettings.vue';
 import RolePermissionsMatrix from './Partials/RolePermissionsMatrix.vue';
+import PyszneIntegrationSettings from './Partials/PyszneIntegrationSettings.vue';
 
 const page = usePage();
 
@@ -83,6 +84,14 @@ const props = defineProps({
 
 const activeTab = ref('general');
 const isProcessingPayment = ref(false);
+
+onMounted(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requestedTab = params.get('tab');
+    if (requestedTab) {
+        activeTab.value = requestedTab;
+    }
+});
 
 const fiscalForm = useForm({
     fiscal_mode: props.fiscalSettings?.fiscal_mode || 'manual',
@@ -195,7 +204,7 @@ const handleCheckoutModules = async () => {
             <!-- NAGŁÓWEK -->
             <header class="border-b border-slate-200 dark:border-slate-800 pb-4">
                 <h1 class="text-xl font-black text-amber-600 dark:text-amber-500 uppercase tracking-wider">Ustawienia Globalne Systemu</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów lokalu, własnej domeny, strony www, e-commerce, promocji, powiadomień, płatności i uprawnień.</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Centrum konfiguracji parametrów lokalu, własnej domeny, strony www, e-commerce, integracji, promocji, powiadomień, płatności i uprawnień.</p>
             </header>
 
             <!-- KOMUNIKATY FLASH -->
@@ -261,6 +270,17 @@ const handleCheckoutModules = async () => {
                 >
                     <Sparkles class="w-4 h-4 text-amber-500" />
                     <span>Subskrypcja & Moduły</span>
+                </button>
+
+                <!-- ZAKŁADKA INTEGRACJI PYSZNE.PL -->
+                <button 
+                    v-if="hasPermission('integrations.manage')"
+                    @click="activeTab = 'pyszne'"
+                    :class="activeTab === 'pyszne' ? 'bg-red-600 text-white font-bold border-red-500 shadow-lg shadow-red-600/30' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 hover:text-slate-900 dark:hover:text-white hover:bg-slate-50 dark:hover:bg-slate-800/50'"
+                    class="px-4 py-2.5 rounded-xl text-xs uppercase tracking-wider font-bold border transition-all flex items-center space-x-2 cursor-pointer"
+                >
+                    <Utensils class="w-4 h-4 text-amber-500" />
+                    <span>Integracja Pyszne.pl</span>
                 </button>
 
                 <!-- KODY RABATOWE -->
@@ -454,7 +474,7 @@ const handleCheckoutModules = async () => {
                                             ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20' 
                                             : 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                                     ]">
-                                        {{ subscription.status === 'active' ? 'Aktywny' : subscription.status === 'trialing' ? 'Okres Próbny' : 'Wygaśnięta' }}
+                                        {{ subscription.status === 'active' ? 'Aktywny' : ['trial', 'trialing'].includes(subscription.status) ? 'Okres Próbny' : 'Wygaśnięta' }}
                                     </span>
                                 </div>
                                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -590,6 +610,12 @@ const handleCheckoutModules = async () => {
                         </div>
                     </div>
                 </div>
+
+                <!-- INTEGRACJA PYSZNE.PL -->
+                <PyszneIntegrationSettings
+                    v-if="activeTab === 'pyszne' && hasPermission('integrations.manage')"
+                    :integration="pyszneIntegration"
+                />
 
                 <DiscountCodesManager 
                     v-if="activeTab === 'discounts' && hasPermission('settings.discounts') && (hasFeature('loyalty') || hasFeature('shop'))"

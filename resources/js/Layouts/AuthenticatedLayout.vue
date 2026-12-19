@@ -71,7 +71,7 @@ const subscription = computed(() => page.props.restaurant?.subscription || {
 const archiveInfo = computed(() => page.props.archive_info || null);
 
 // LOGIKA OKRESU PRÓBNEGO (TRIAL)
-const isTrialing = computed(() => !isDemoMode.value && subscription.value.status === 'trialing');
+const isTrialing = computed(() => !isDemoMode.value && ['trial', 'trialing'].includes(subscription.value.status));
 
 const daysLeft = computed(() => {
     if (!subscription.value.ends_at || subscription.value.ends_at === 'Bezterminowo') return 0;
@@ -502,22 +502,12 @@ const toggleTeamMenu = () => {
                     </Link>
 
                     <Link 
-                        v-if="can('integrations.manage')"
-                        :href="route('admin.integrations.pyszne')" 
-                        :class="[route().current('admin.integrations.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent']"
-                        class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
-                    >
-                        <Utensils class="w-4 h-4 shrink-0" :class="route().current('admin.integrations.*') ? 'text-slate-950' : 'text-amber-500'" />
-                        <span>Integracja Pyszne.pl</span>
-                    </Link>
-
-                    <Link 
-                        v-if="canAny(['settings.general', 'settings.discounts', 'settings.payments'])"
+                        v-if="canAny(['settings.general', 'settings.discounts', 'settings.payments', 'integrations.manage'])"
                         :href="route('admin.settings.edit')" 
-                        :class="route().current('admin.settings.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
+                        :class="route().current('admin.settings.*') || route().current('admin.integrations.*') ? 'bg-amber-500 text-slate-950 font-bold shadow-lg shadow-amber-500/20' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white border-transparent'"
                         class="w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs uppercase tracking-wider transition-all"
                     >
-                        <Settings class="w-4 h-4 shrink-0" :class="route().current('admin.settings.*') ? 'text-slate-950' : 'text-amber-500'" />
+                        <Settings class="w-4 h-4 shrink-0" :class="route().current('admin.settings.*') || route().current('admin.integrations.*') ? 'text-slate-950' : 'text-amber-500'" />
                         <span>Ustawienia Globalne</span>
                     </Link>
                 </nav>

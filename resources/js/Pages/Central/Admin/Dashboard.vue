@@ -22,6 +22,7 @@ import TeamTab from './Partials/TeamTab.vue';
 import AlertsTab from './Partials/AlertsTab.vue';
 import IndustryTemplatesTab from './Partials/IndustryTemplatesTab.vue';
 import BillingTab from './Partials/BillingTab.vue';
+import AnalyticsTab from './Partials/AnalyticsTab.vue';
 
 const props = defineProps({
     tenants: Array,
@@ -79,6 +80,10 @@ const props = defineProps({
     dunningTenants: {
         type: Array,
         default: () => []
+    },
+    analytics: {
+        type: Object,
+        default: () => null
     }
 });
 
@@ -273,6 +278,9 @@ const formatCurrency = (val) => {
                 <button @click="activeTab = 'tenants'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'tenants' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     Lokale & Telemetria
                 </button>
+                <button @click="activeTab = 'analytics'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer', activeTab === 'analytics' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
+                    Analityka SaaS
+                </button>
                 <button @click="activeTab = 'domains'" :class="['px-4 py-3 font-bold text-xs tracking-wider uppercase border-b-2 transition-all whitespace-nowrap cursor-pointer flex items-center space-x-1.5', activeTab === 'domains' ? 'border-amber-500 text-amber-600' : 'border-transparent text-slate-500 hover:text-slate-800']">
                     <span>Domeny & SSL</span>
                     <span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-200 text-slate-700 font-mono">{{ customDomainsCount }}</span>
@@ -395,7 +403,14 @@ const formatCurrency = (val) => {
                 />
             </div>
 
-            <!-- ZAKŁADKA 2: WŁASNE DOMENY LOKALI, TESTER DNS & SSL -->
+            <!-- ZAKŁADKA 2: ANALITYKA ZARZĄDCZA SAAS (MRR, ARR, CHURN, ARPU) -->
+            <AnalyticsTab
+                v-if="activeTab === 'analytics'"
+                :initial-analytics="analytics"
+                :auth-role="currentAdminRole"
+            />
+
+            <!-- ZAKŁADKA 3: WŁASNE DOMENY LOKALI, TESTER DNS & SSL -->
             <DomainsTab
                 v-if="activeTab === 'domains'"
                 :domains="domains"
@@ -403,14 +418,14 @@ const formatCurrency = (val) => {
                 :domain-config="domainConfig"
             />
 
-            <!-- ZAKŁADKA 3: SZABLONY BRANŻOWE & KLONOWANIE LOKALI (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 4: SZABLONY BRANŻOWE & KLONOWANIE LOKALI (TYLKO OWNER) -->
             <IndustryTemplatesTab
                 v-if="activeTab === 'templates' && isOwner"
                 :industry-templates="industryTemplates"
                 :tenants="tenants"
             />
 
-            <!-- ZAKŁADKA 4: MODUŁY, CENNIK & MRR (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 5: MODUŁY, CENNIK & MRR (TYLKO OWNER) -->
             <ModulesTab
                 v-if="activeTab === 'modules' && isOwner"
                 :modules="modules"
@@ -418,14 +433,14 @@ const formatCurrency = (val) => {
                 :total-mrr="stats.monthly_mrr"
             />
 
-            <!-- ZAKŁADKA 5: KODY RABATOWE & PROMOCJE (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 6: KODY RABATOWE & PROMOCJE (TYLKO OWNER) -->
             <CouponsTab
                 v-if="activeTab === 'coupons' && isOwner"
                 :coupons="coupons"
                 :modules="modules"
             />
 
-            <!-- ZAKŁADKA 6: STRIPE BILLING, WEBHOOKI & DUNNING (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 7: STRIPE BILLING, WEBHOOKI & DUNNING (TYLKO OWNER) -->
             <BillingTab
                 v-if="activeTab === 'billing' && isOwner"
                 :stripe-config="stripeConfig"
@@ -433,7 +448,7 @@ const formatCurrency = (val) => {
                 :dunning-tenants="dunningTenants"
             />
 
-            <!-- ZAKŁADKA 7: REJESTR FAKTUR VAT & KSeF -->
+            <!-- ZAKŁADKA 8: REJESTR FAKTUR VAT & KSeF -->
             <InvoicesTab
                 v-if="activeTab === 'invoices'"
                 :invoices="invoices"
@@ -441,32 +456,32 @@ const formatCurrency = (val) => {
                 :ksef-config="ksefConfig"
             />
 
-            <!-- ZAKŁADKA 8: POWIADOMIENIA E-MAIL -->
+            <!-- ZAKŁADKA 9: POWIADOMIENIA E-MAIL -->
             <EmailTemplatesTab
                 v-if="activeTab === 'emails'"
                 :email-templates="emailTemplates"
                 :reminder-logs="reminderLogs"
             />
 
-            <!-- ZAKŁADKA 9: KOMUNIKAT GLOBALNY -->
+            <!-- ZAKŁADKA 10: KOMUNIKAT GLOBALNY -->
             <AnnouncementTab
                 v-if="activeTab === 'announcement'"
                 :announcement="announcement"
             />
 
-            <!-- ZAKŁADKA 10: BAZY DANYCH & KOPIE ZAPASOWE SQL (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 11: BAZY DANYCH & KOPIE ZAPASOWE SQL (TYLKO OWNER) -->
             <DatabaseOpsTab
                 v-if="activeTab === 'database' && isOwner"
                 :database-ops="databaseOps"
             />
 
-            <!-- ZAKŁADKA 11: ZESPÓŁ HQ & 2FA (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 12: ZESPÓŁ HQ & 2FA (TYLKO OWNER) -->
             <TeamTab
                 v-if="activeTab === 'team' && isOwner"
                 :team-members="teamMembers"
             />
 
-            <!-- ZAKŁADKA 12: CENTRUM ALERTÓW OPERACYJNYCH HQ (TYLKO OWNER) -->
+            <!-- ZAKŁADKA 13: CENTRUM ALERTÓW OPERACYJNYCH HQ (TYLKO OWNER) -->
             <AlertsTab
                 v-if="activeTab === 'alerts' && isOwner"
                 :alert-recipients="alertRecipients"
@@ -474,13 +489,13 @@ const formatCurrency = (val) => {
                 :alert-event-types="alertEventTypes"
             />
 
-            <!-- ZAKŁADKA 13: DZIENNIK AUDYTU -->
+            <!-- ZAKŁADKA 14: DZIENNIK AUDYTU -->
             <AuditLogsTab
                 v-if="activeTab === 'audit'"
                 :audit-logs="auditLogs"
             />
 
-            <!-- ZAKŁADKA 14: SYSTEM & KOLEJKI -->
+            <!-- ZAKŁADKA 15: SYSTEM & KOLEJKI -->
             <SystemHealthTab
                 v-if="activeTab === 'system'"
                 :system-health="systemHealth"

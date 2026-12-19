@@ -9,6 +9,7 @@ use App\Http\Controllers\Central\SuperAdminTwoFactorController;
 use App\Http\Controllers\Central\SuperAdminTeamController;
 use App\Http\Controllers\Central\CentralAlertController;
 use App\Http\Controllers\Central\CentralTenantTemplateController;
+use App\Http\Controllers\Central\SaasAnalyticsController;
 use App\Models\TenantDomain;
 use App\Services\DomainVerificationService;
 use Illuminate\Http\Request;
@@ -144,6 +145,10 @@ foreach ($centralDomains as $index => $domain) {
                 $primaryDomainRoute      = Route::patch('/domains/{domain}/primary', [CentralAdminController::class, 'setPrimaryDomain']);
                 $destroyDomainRoute      = Route::delete('/domains/{domain}', [CentralAdminController::class, 'destroyDomain']);
 
+                // Etap 19: Analityka Zarządcza SaaS (MRR, ARR, Trial-to-Paid, Churn, ARPU)
+                $analyticsIndexRoute     = Route::get('/analytics', [SaasAnalyticsController::class, 'index']);
+                $analyticsExportRoute    = Route::get('/analytics/export', [SaasAnalyticsController::class, 'exportCsv']);
+
                 if ($index === 0) {
                     $dashRoute->name('central.admin.dashboard');
                     $refreshStatsRoute->name('central.admin.stats.refresh');
@@ -174,6 +179,8 @@ foreach ($centralDomains as $index => $domain) {
                     $verifyDomainRoute->name('central.admin.domains.verify');
                     $primaryDomainRoute->name('central.admin.domains.primary');
                     $destroyDomainRoute->name('central.admin.domains.destroy');
+                    $analyticsIndexRoute->name('central.admin.analytics.index');
+                    $analyticsExportRoute->name('central.admin.analytics.export');
                 }
 
                 // Etap 15: Strefa krytyczna — WYŁĄCZNIE dla roli `owner`

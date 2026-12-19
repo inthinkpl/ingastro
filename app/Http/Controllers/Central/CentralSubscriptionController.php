@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use App\Services\InvoiceService;
 use App\Services\SaaSMailer;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -72,6 +73,15 @@ class CentralSubscriptionController extends Controller
             ], 400);
         }
 
+        // Wyliczenie pozostałych dni okresu próbnego (do doliczenia po natychmiastowej płatności)
+        $remainingTrialDays = 0;
+        if ($tenant->subscription_status === 'trial' && $tenant->subscription_ends_at) {
+            $trialEndsAt = Carbon::parse($tenant->subscription_ends_at);
+            if ($trialEndsAt->isFuture()) {
+                $remainingTrialDays = (int) now()->diffInDays($trialEndsAt);
+            }
+        }
+
         \Stripe\Stripe::setApiKey($stripeSecret);
 
         try {
@@ -113,24 +123,25 @@ class CentralSubscriptionController extends Controller
 
             $moduleKeysJson = json_encode($selectedModules->pluck('key')->toArray());
 
-            // Utworzenie sesji Checkout w Stripe
+            // Utworzenie sesji Checkout w Stripe — płatność pobierana OD RAZU (bez trial_period_days)
             $session = \Stripe\Checkout\Session::create([
                 'customer'             => $tenant->stripe_customer_id,
                 'payment_method_types' => ['card'],
                 'line_items'           => $lineItems,
                 'mode'                 => 'subscription',
                 'subscription_data'    => [
-                    'trial_period_days' => 14,
-                    'metadata'          => [
-                        'tenant_id' => $tenant->id,
-                        'modules'   => $moduleKeysJson,
+                    'metadata' => [
+                        'tenant_id'            => $tenant->id,
+                        'modules'              => $moduleKeysJson,
+                        'remaining_trial_days' => $remainingTrialDays,
                     ],
                 ],
-                'success_url' => route('subscription.success') . '?session_id={CHECKOUT_SESSION_ID}',
-                'cancel_url'           => route('admin.settings.edit') . '?subscription=cancel',
+                'success_url'          => route('subscription.success') . '?session_id={CHECKOUT_SESSION_ID}',
+                'cancel_url'           => route('admin.settings.edit', ['tab' => 'subscription', 'subscription' => 'cancel']),
                 'metadata'             => [
-                    'tenant_id' => $tenant->id,
-                    'modules'   => $moduleKeysJson,
+                    'tenant_id'            => $tenant->id,
+                    'modules'              => $moduleKeysJson,
+                    'remaining_trial_days' => $remainingTrialDays,
                 ],
             ]);
 
@@ -178,10 +189,16 @@ class CentralSubscriptionController extends Controller
                             ? (json_decode($rawModules, true) ?? [])
                             : (array) ($rawModules ?? []);
 
+                        // Jeśli lokal ma jeszcze niewykorzystane dni (np. trial), doliczamy 30 dni do tej daty
+                        $remainingDays = (int) ($session->metadata->remaining_trial_days ?? 0);
+                        $newEndsAt = $remainingDays > 0
+                            ? now()->addDays($remainingDays + 30)
+                            : $this->calculateExtendedEndDate($tenant);
+
                         $tenantData = [
                             'subscription_status'    => 'active',
                             'archived_at'            => null,
-                            'subscription_ends_at'   => now()->addMonth(),
+                            'subscription_ends_at'   => $newEndsAt,
                             'stripe_subscription_id' => $session->subscription,
                         ];
 
@@ -224,7 +241,7 @@ class CentralSubscriptionController extends Controller
                     $newStatus = $subscription->status === 'active' ? 'active' : $subscription->status;
                     $updateData = [
                         'subscription_status'  => $newStatus,
-                        'subscription_ends_at' => \Carbon\Carbon::createFromTimestamp($subscription->current_period_end),
+                        'subscription_ends_at' => Carbon::createFromTimestamp($subscription->current_period_end),
                     ];
 
                     if ($newStatus === 'active') {
@@ -245,7 +262,7 @@ class CentralSubscriptionController extends Controller
                     $tenant->update([
                         'subscription_status'  => 'active',
                         'archived_at'          => null,
-                        'subscription_ends_at' => now()->addMonth(),
+                        'subscription_ends_at' => $this->calculateExtendedEndDate($tenant),
                     ]);
 
                     // Wygenerowanie faktury VAT PDF i wysyłka do właściciela lokalu
@@ -285,6 +302,18 @@ class CentralSubscriptionController extends Controller
         }
 
         return response()->json(['status' => 'success']);
+    }
+
+    /**
+     * Oblicza nową datę ważności: zachowuje pozostałe dni (np. trial) i dolicza 30 opłaconych dni.
+     */
+    private function calculateExtendedEndDate(Tenant $tenant): Carbon
+    {
+        $baseDate = ($tenant->subscription_ends_at && Carbon::parse($tenant->subscription_ends_at)->isFuture())
+            ? Carbon::parse($tenant->subscription_ends_at)
+            : now();
+
+        return $baseDate->copy()->addDays(30);
     }
 
     /**
