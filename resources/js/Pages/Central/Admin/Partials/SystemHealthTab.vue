@@ -5,7 +5,7 @@ import {
     Server, Layers, AlertTriangle, CheckCircle2,
     RefreshCw, Trash2, RotateCcw, Clock, Play, Terminal,
     ChevronDown, ChevronUp, Printer, LogIn, ShieldCheck, Sparkles,
-    Globe, ShieldAlert, ExternalLink
+    Globe, ShieldAlert, ExternalLink, Cpu, MemoryStick, HardDrive
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -29,6 +29,10 @@ const props = defineProps({
             last_demo_reset_at: null,
             demo_exists: false,
             archived_count: 0,
+            vps: null,
+            services_ping: null,
+            backup_audit: null,
+            production_checks: [],
         }),
     },
 });
@@ -216,6 +220,147 @@ const impersonateTenant = (tenantId) => {
             </div>
         </div>
 
+        <!-- KONDYCJA SPRZĘTOWA VPS & PULS USŁUG -->
+        <div v-if="systemHealth.vps" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
+                        CPU ({{ systemHealth.vps.cpu_cores }} vCPU)
+                    </span>
+                    <Cpu class="w-4 h-4 text-slate-400" />
+                </div>
+                <div class="text-lg font-black font-mono text-slate-900 mt-1">
+                    {{ systemHealth.vps.load_1m }}
+                    <span class="text-xs font-normal text-slate-400">/ {{ systemHealth.vps.load_5m }} / {{ systemHealth.vps.load_15m }}</span>
+                </div>
+                <div class="text-[11px] text-slate-400 mt-1">Load average (1m / 5m / 15m)</div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Pamięć RAM VPS</span>
+                    <span
+                        class="font-mono text-xs font-black"
+                        :class="systemHealth.vps.ram_used_percent >= 85 ? 'text-red-600' : 'text-emerald-600'"
+                    >
+                        {{ systemHealth.vps.ram_used_percent }}%
+                    </span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-2">
+                    <div
+                        class="h-full transition-all"
+                        :class="systemHealth.vps.ram_used_percent >= 85 ? 'bg-red-500' : 'bg-emerald-500'"
+                        :style="{ width: `${Math.min(100, systemHealth.vps.ram_used_percent)}%` }"
+                    />
+                </div>
+                <div class="text-[11px] font-mono text-slate-500 flex items-center justify-between">
+                    <span>{{ systemHealth.vps.ram_used_mb }} / {{ systemHealth.vps.ram_total_mb }} MB</span>
+                    <MemoryStick class="w-3.5 h-3.5 text-slate-400" />
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Dysk VPS (Storage)</span>
+                    <span
+                        class="font-mono text-xs font-black"
+                        :class="systemHealth.vps.disk_used_percent >= 85 ? 'text-red-600' : 'text-emerald-600'"
+                    >
+                        {{ systemHealth.vps.disk_used_percent }}%
+                    </span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-2">
+                    <div
+                        class="h-full transition-all"
+                        :class="systemHealth.vps.disk_used_percent >= 85 ? 'bg-red-500' : 'bg-emerald-500'"
+                        :style="{ width: `${Math.min(100, systemHealth.vps.disk_used_percent)}%` }"
+                    />
+                </div>
+                <div class="text-[11px] font-mono text-slate-500 flex items-center justify-between">
+                    <span>Wolne: {{ systemHealth.vps.disk_free_gb }} / {{ systemHealth.vps.disk_total_gb }} GB</span>
+                    <HardDrive class="w-3.5 h-3.5 text-slate-400" />
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-1.5">
+                <div class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Puls Usług & Cron</div>
+                <div class="flex items-center justify-between text-xs font-mono">
+                    <span class="text-slate-600">MySQL / Redis:</span>
+                    <span
+                        class="font-bold"
+                        :class="systemHealth.services_ping?.mysql_ok && systemHealth.services_ping?.redis_ok ? 'text-emerald-600' : 'text-red-600'"
+                    >
+                        {{ systemHealth.services_ping?.mysql_ok ? `${systemHealth.services_ping.mysql_ms} ms` : 'ERR' }} · {{ systemHealth.services_ping?.redis_ok ? 'OK' : 'ERR' }}
+                    </span>
+                </div>
+                <div
+                    class="text-[11px] font-mono"
+                    :class="systemHealth.services_ping?.cron_alive ? 'text-emerald-700' : 'text-amber-600'"
+                >
+                    Cron: {{ systemHealth.services_ping?.cron_alive ? 'Aktywny' : systemHealth.services_ping?.cron_last_at }}
+                </div>
+            </div>
+        </div>
+
+        <!-- ALERT O BRAKU ŚWIEŻYCH KOPII W TENANT-BACKUPS (>26H) -->
+        <div
+            v-if="systemHealth.backup_audit && !systemHealth.backup_audit.all_fresh"
+            class="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-start space-x-3"
+        >
+            <AlertTriangle class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <div>
+                <div class="font-black uppercase tracking-wider">
+                    Lokale bez świeżej kopii zapasowej (&gt; 26h) w repozytorium backupów:
+                </div>
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                    <span
+                        v-for="item in systemHealth.backup_audit.stale_tenants"
+                        :key="item.tenant_id"
+                        class="px-2 py-0.5 rounded bg-white border border-amber-200 font-mono text-[11px]"
+                    >
+                        <strong>{{ item.tenant_id }}</strong> ({{ item.last_backup_at }})
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- AUDYT KONFIGURACJI PRODUKCYJNEJ (.ENV) -->
+        <div v-if="systemHealth.production_checks?.length" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center space-x-2.5">
+                <ShieldCheck class="w-5 h-5 text-emerald-600" />
+                <div>
+                    <h3 class="text-sm font-black uppercase tracking-wider text-slate-900">
+                        Lista Kontrolna Startu Produkcyjnego (.env & Bezpieczeństwo)
+                    </h3>
+                    <p class="text-[11px] text-slate-500">
+                        Automatyczna weryfikacja ustawień bezpieczeństwa środowiska produkcyjnego
+                    </p>
+                </div>
+            </div>
+            <div class="divide-y divide-slate-100">
+                <div
+                    v-for="check in systemHealth.production_checks"
+                    :key="check.key"
+                    class="px-6 py-3.5 flex items-center justify-between gap-4 text-xs"
+                >
+                    <div class="flex items-center space-x-3">
+                        <CheckCircle2 v-if="check.passed" class="w-4 h-4 text-emerald-600 shrink-0" />
+                        <AlertTriangle v-else class="w-4 h-4 shrink-0" :class="check.level === 'critical' ? 'text-red-600' : 'text-amber-500'" />
+                        <div>
+                            <div class="font-bold text-slate-900">{{ check.label }}</div>
+                            <div class="font-mono text-[11px] text-slate-500">{{ check.details }}</div>
+                        </div>
+                    </div>
+                    <span
+                        class="px-2.5 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-wider shrink-0"
+                        :class="check.passed ? 'bg-emerald-50 text-emerald-700' : (check.level === 'critical' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700')"
+                    >
+                        {{ check.passed ? 'OK' : 'Wymaga uwagi' }}
+                    </span>
+                </div>
+            </div>
+        </div>
+
         <!-- HARMONOGRAM ZADAŃ CRON & RĘCZNE WYZWALACZE -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
             <div class="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
@@ -269,7 +414,7 @@ const impersonateTenant = (tenantId) => {
                                 app:check-subscriptions
                             </code>
                             <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
-                                codziennie 00:00
+                                codziennie 01:30
                             </span>
                             <span class="text-xs font-bold text-slate-800">Weryfikacja wygasłych subskrypcji i aktualizacja statusów</span>
                         </div>
@@ -289,7 +434,7 @@ const impersonateTenant = (tenantId) => {
                     </button>
                 </div>
 
-                <!-- CRON 3: MONITORING CERTYFIKATÓW SSL I DELEGACJI DNS (ETAP 14) -->
+                <!-- CRON 3: MONITORING CERTYFIKATÓW SSL I DELEGACJI DNS -->
                 <div class="px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-slate-50/70 transition">
                     <div class="space-y-1">
                         <div class="flex flex-wrap items-center gap-2">
@@ -297,7 +442,7 @@ const impersonateTenant = (tenantId) => {
                                 tenants:verify-domains
                             </code>
                             <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
-                                codziennie 03:30
+                                co 15 min / 03:30
                             </span>
                             <span class="text-xs font-bold text-slate-800">Audyt rekordów DNS oraz ważności certyfikatów SSL</span>
                         </div>
@@ -326,7 +471,7 @@ const impersonateTenant = (tenantId) => {
                                 tenants:check-expiring-subscriptions
                             </code>
                             <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
-                                codziennie 09:00
+                                codziennie 08:00
                             </span>
                             <span class="text-xs font-bold text-slate-800">Wysyłka przypomnień e-mail (7, 3 i 1 dzień przed wygaśnięciem)</span>
                         </div>
@@ -354,7 +499,7 @@ const impersonateTenant = (tenantId) => {
                                 demo:reset
                             </code>
                             <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
-                                co 3 godziny
+                                codziennie 04:30
                             </span>
                             <span class="text-xs font-bold text-slate-800">Reset środowiska demonstracyjnego (tenant: demo)</span>
                             <span
@@ -389,7 +534,7 @@ const impersonateTenant = (tenantId) => {
                                 tenants:purge-archived
                             </code>
                             <span class="px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-mono text-[10px] font-bold">
-                                codziennie 00:00
+                                codziennie 04:00
                             </span>
                             <span class="text-xs font-bold text-slate-800">Czyszczenie lokali w archiwum powyżej 60 dni</span>
                         </div>
@@ -411,7 +556,7 @@ const impersonateTenant = (tenantId) => {
             </div>
         </div>
 
-        <!-- ALERTY DOMEN & CERTYFIKATÓW SSL (ETAP 14) -->
+        <!-- ALERTY DOMEN & CERTYFIKATÓW SSL -->
         <div
             v-if="systemHealth.domain_alerts && systemHealth.domain_alerts.length > 0"
             class="bg-white rounded-2xl border border-amber-200 shadow-sm overflow-hidden"

@@ -512,6 +512,8 @@ class CentralAdminController extends Controller
         } catch (\Throwable $e) {
         }
 
+        $vpsDiagnostics = app(\App\Services\VpsHealthService::class)->getVpsAndAuditData();
+
         $systemHealth = [
             'php_version'          => PHP_VERSION,
             'laravel_version'      => app()->version(),
@@ -530,6 +532,10 @@ class CentralAdminController extends Controller
             'last_demo_reset_at'   => $lastDemoResetAt,
             'demo_exists'          => Tenant::on('mysql')->where('id', 'demo')->exists(),
             'archived_count'       => Tenant::on('mysql')->archived()->count(),
+            'vps'                  => $vpsDiagnostics['vps'],
+            'services_ping'        => $vpsDiagnostics['services_ping'],
+            'backup_audit'         => $vpsDiagnostics['backup_audit'],
+            'production_checks'    => $vpsDiagnostics['production_checks'],
         ];
 
         $allActiveTenants = Tenant::on('mysql')->active()->where('id', '!=', 'demo')->get();
